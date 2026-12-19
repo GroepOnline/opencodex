@@ -127,9 +127,9 @@ describe("ocx droid Codex Direct credential boundary", () => {
   });
 
   test("does not offer a Direct-only catalog to Factory BYOK", () => {
-    expect(
-      droidByokCompatibleModels(openaiDirectConfig, [routed[0]!]),
-    ).toEqual([]);
+    expect(droidByokCompatibleModels(openaiDirectConfig, [routed[0]!])).toEqual(
+      [],
+    );
   });
 
   test("retains OpenAI pool routes and other providers", () => {

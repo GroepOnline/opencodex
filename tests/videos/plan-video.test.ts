@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { planVideoBridge } from "../../src/images/plan";
-import type { OcxConfig, OcxParsedRequest, OcxProviderConfig } from "../../src/types";
+import type {
+  OcxConfig,
+  OcxParsedRequest,
+  OcxProviderConfig,
+} from "../../src/types";
 import { VIDEO_GEN_TOOL_NAME } from "../../src/images/synthetic-tool";
 
 function makeConfig(overrides: Partial<OcxConfig> = {}): OcxConfig {
@@ -17,29 +21,52 @@ function makeConfig(overrides: Partial<OcxConfig> = {}): OcxConfig {
 }
 
 function makeParsed(): OcxParsedRequest {
-  return { stream: true, context: { messages: [] } } as unknown as OcxParsedRequest;
+  return {
+    stream: true,
+    context: { messages: [] },
+  } as unknown as OcxParsedRequest;
 }
 
 function makeProvider(host: string): OcxProviderConfig {
-  return { baseUrl: `https://${host}`, authMode: "key", apiKey: "other-key" } as unknown as OcxProviderConfig;
+  return {
+    baseUrl: `https://${host}`,
+    authMode: "key",
+    apiKey: "other-key",
+  } as unknown as OcxProviderConfig;
 }
 
 describe("planVideoBridge", () => {
   test("returns undefined when videoBridgeEnabled is not true", async () => {
-    const config = makeConfig({ images: { videoBridgeEnabled: false } } as unknown as OcxConfig);
-    const plan = await planVideoBridge(config, makeParsed(), makeProvider("api.anthropic.com"));
+    const config = makeConfig({
+      images: { videoBridgeEnabled: false },
+    } as unknown as OcxConfig);
+    const plan = await planVideoBridge(
+      config,
+      makeParsed(),
+      makeProvider("api.anthropic.com"),
+    );
     expect(plan).toBeUndefined();
   });
 
   test("returns undefined when videoBridgeEnabled is missing", async () => {
     const config = makeConfig({ images: {} } as unknown as OcxConfig);
-    const plan = await planVideoBridge(config, makeParsed(), makeProvider("api.anthropic.com"));
+    const plan = await planVideoBridge(
+      config,
+      makeParsed(),
+      makeProvider("api.anthropic.com"),
+    );
     expect(plan).toBeUndefined();
   });
 
   test("returns plan when enabled with valid xAI provider", async () => {
-    const config = makeConfig({ images: { videoBridgeEnabled: true } } as unknown as OcxConfig);
-    const plan = await planVideoBridge(config, makeParsed(), makeProvider("api.anthropic.com"));
+    const config = makeConfig({
+      images: { videoBridgeEnabled: true },
+    } as unknown as OcxConfig);
+    const plan = await planVideoBridge(
+      config,
+      makeParsed(),
+      makeProvider("api.anthropic.com"),
+    );
     expect(plan).toBeDefined();
     expect(plan!.model).toBe("grok-imagine-video");
     expect(plan!.auth.token).toBe("xai-test-key");
@@ -48,8 +75,14 @@ describe("planVideoBridge", () => {
   });
 
   test("returns undefined for OpenAI native passthrough", async () => {
-    const config = makeConfig({ images: { videoBridgeEnabled: true } } as unknown as OcxConfig);
-    const plan = await planVideoBridge(config, makeParsed(), makeProvider("api.openai.com"));
+    const config = makeConfig({
+      images: { videoBridgeEnabled: true },
+    } as unknown as OcxConfig);
+    const plan = await planVideoBridge(
+      config,
+      makeParsed(),
+      makeProvider("api.openai.com"),
+    );
     expect(plan).toBeUndefined();
   });
 
@@ -58,22 +91,45 @@ describe("planVideoBridge", () => {
       providers: { anthropic: makeProvider("api.anthropic.com") },
       images: { videoBridgeEnabled: true },
     } as unknown as OcxConfig;
-    const plan = await planVideoBridge(config, makeParsed(), makeProvider("api.anthropic.com"));
+    const plan = await planVideoBridge(
+      config,
+      makeParsed(),
+      makeProvider("api.anthropic.com"),
+    );
     expect(plan).toBeUndefined();
   });
 
   test("returns undefined when xAI provider uses oauth (no API key)", async () => {
     const config: OcxConfig = {
-      providers: { xai: { baseUrl: "https://api.x.ai/v1", authMode: "oauth", apiKey: undefined } },
+      providers: {
+        xai: {
+          baseUrl: "https://api.x.ai/v1",
+          authMode: "oauth",
+          apiKey: undefined,
+        },
+      },
       images: { videoBridgeEnabled: true },
     } as unknown as OcxConfig;
-    const plan = await planVideoBridge(config, makeParsed(), makeProvider("api.anthropic.com"));
+    const plan = await planVideoBridge(
+      config,
+      makeParsed(),
+      makeProvider("api.anthropic.com"),
+    );
     expect(plan).toBeUndefined();
   });
 
   test("respects custom videoBridgeModel", async () => {
-    const config = makeConfig({ images: { videoBridgeEnabled: true, videoBridgeModel: "custom-video-model" } } as unknown as OcxConfig);
-    const plan = await planVideoBridge(config, makeParsed(), makeProvider("api.anthropic.com"));
+    const config = makeConfig({
+      images: {
+        videoBridgeEnabled: true,
+        videoBridgeModel: "custom-video-model",
+      },
+    } as unknown as OcxConfig);
+    const plan = await planVideoBridge(
+      config,
+      makeParsed(),
+      makeProvider("api.anthropic.com"),
+    );
     expect(plan).toBeDefined();
     expect(plan!.model).toBe("custom-video-model");
   });

@@ -23,7 +23,10 @@ function nowMs(): number {
   return Date.now();
 }
 
-function isUsableLease(lease: CredentialLease | undefined, at = nowMs()): lease is CredentialLease {
+function isUsableLease(
+  lease: CredentialLease | undefined,
+  at = nowMs(),
+): lease is CredentialLease {
   return !!lease && lease.phase !== "revoked" && lease.expiresAt > at;
 }
 
@@ -62,7 +65,11 @@ export function renewalJitterMs(seed = Math.random()): number {
   return Math.floor(seed * RENEWAL_JITTER_MS);
 }
 
-export function shouldRenewLease(lease: CredentialLease | undefined, at = nowMs(), jitterMs = 0): boolean {
+export function shouldRenewLease(
+  lease: CredentialLease | undefined,
+  at = nowMs(),
+  jitterMs = 0,
+): boolean {
   if (!isUsableLease(lease, at)) return false;
   return lease.expiresAt - at <= RENEWAL_LEAD_MS + jitterMs;
 }
@@ -122,10 +129,17 @@ export class CredentialSlotStore {
     return null;
   }
 
-  applyResolve(ref: string, response: ChefVaultResolveResponse, at = nowMs()): CredentialLease {
+  applyResolve(
+    ref: string,
+    response: ChefVaultResolveResponse,
+    at = nowMs(),
+  ): CredentialLease {
     const state = this.ensure(ref);
     if (response.fencingToken <= state.lastFencingToken) {
-      throw new ProviderSecurityError("stale_fencing_token", "fencing token is stale");
+      throw new ProviderSecurityError(
+        "stale_fencing_token",
+        "fencing token is stale",
+      );
     }
 
     const targetPhase = response.slotHint ?? "active";
@@ -148,10 +162,18 @@ export class CredentialSlotStore {
     return lease;
   }
 
-  applyRenew(ref: string, response: ChefVaultRenewResponse, phase: CredentialSlotPhase, at = nowMs()): CredentialLease {
+  applyRenew(
+    ref: string,
+    response: ChefVaultRenewResponse,
+    phase: CredentialSlotPhase,
+    at = nowMs(),
+  ): CredentialLease {
     const state = this.ensure(ref);
     if (response.fencingToken <= state.lastFencingToken) {
-      throw new ProviderSecurityError("stale_fencing_token", "fencing token is stale");
+      throw new ProviderSecurityError(
+        "stale_fencing_token",
+        "fencing token is stale",
+      );
     }
     const lease = toLease(ref, response, phase, at);
     state.slots[phase] = lease;
@@ -168,7 +190,11 @@ export class CredentialSlotStore {
     if (previousActive) {
       state.slots.retiring = { ...previousActive, phase: "retiring" };
     }
-    const promoted: CredentialLease = { ...next, phase: "active", resolvedAt: at };
+    const promoted: CredentialLease = {
+      ...next,
+      phase: "active",
+      resolvedAt: at,
+    };
     state.slots.active = promoted;
     delete state.slots.next;
     return promoted;
@@ -197,18 +223,22 @@ export class CredentialSlotStore {
   /** Read-only: reporting on a ref must not create slot state for it. */
   redactedStatus(ref: string, at = nowMs()): RedactedProviderSecurityStatus {
     const state = this.stores.get(ref);
-    const slots: RedactedSlotSummary[] = (["active", "next", "retiring", "revoked"] as const).flatMap(phase => {
+    const slots: RedactedSlotSummary[] = (
+      ["active", "next", "retiring", "revoked"] as const
+    ).flatMap((phase) => {
       const lease = state?.slots[phase];
       if (!lease) return [];
-      return [{
-        // Report the lease's own phase: a revoked lease stays stored under its slot key,
-        // and operators must be able to tell "revoked" apart from "expired".
-        phase: lease.phase,
-        leaseId: lease.leaseId,
-        expiresAt: lease.expiresAt,
-        fencingToken: lease.fencingToken,
-        valid: isUsableLease(lease, at),
-      }];
+      return [
+        {
+          // Report the lease's own phase: a revoked lease stays stored under its slot key,
+          // and operators must be able to tell "revoked" apart from "expired".
+          phase: lease.phase,
+          leaseId: lease.leaseId,
+          expiresAt: lease.expiresAt,
+          fencingToken: lease.fencingToken,
+          valid: isUsableLease(lease, at),
+        },
+      ];
     });
     return {
       ref,
@@ -216,7 +246,9 @@ export class CredentialSlotStore {
       degradedSince: state?.degradedSince ?? null,
       lastFencingToken: state?.lastFencingToken ?? 0,
       slots,
-      hasUsableCredential: slots.some(slot => slot.valid && slot.phase !== "revoked"),
+      hasUsableCredential: slots.some(
+        (slot) => slot.valid && slot.phase !== "revoked",
+      ),
     };
   }
 }

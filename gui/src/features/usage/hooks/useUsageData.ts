@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TFn } from "../../../i18n/shared";
-import { usagePayloadKey, type Range, type UsageResponse, type UsageSurface } from "../model/usage-report";
+import {
+  usagePayloadKey,
+  type Range,
+  type UsageResponse,
+  type UsageSurface,
+} from "../model/usage-report";
 
 /** Owns polling, request cancellation and last-good values scoped to one usage query. */
-export function useUsageData({ apiBase, range, surface, t }: {
+export function useUsageData({
+  apiBase,
+  range,
+  surface,
+  t,
+}: {
   apiBase: string;
   range: Range;
   surface: UsageSurface;

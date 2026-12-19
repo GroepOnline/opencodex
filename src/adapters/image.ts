@@ -5,7 +5,9 @@ import type { OcxContentPart } from "../types";
  * data URLs (`into_data_url()`), which Anthropic/Google need split into media_type + raw base64.
  * Returns null for non-data URLs (e.g. a remote https image), which callers pass through differently.
  */
-export function parseDataUrl(url: string): { mediaType: string; base64: string } | null {
+export function parseDataUrl(
+  url: string,
+): { mediaType: string; base64: string } | null {
   const m = url.match(/^data:([^;,]+);base64,(.*)$/s);
   if (!m) return null;
   return { mediaType: m[1], base64: m[2] };
@@ -18,6 +20,8 @@ export function parseDataUrl(url: string): { mediaType: string; base64: string }
  */
 export function contentPartsToText(content: string | OcxContentPart[]): string {
   if (typeof content === "string") return content;
-  const text = content.map(p => (p.type === "text" ? p.text : "[image]")).join("");
+  const text = content
+    .map((p) => (p.type === "text" ? p.text : "[image]"))
+    .join("");
   return text || "[image]";
 }

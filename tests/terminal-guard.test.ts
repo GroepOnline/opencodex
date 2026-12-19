@@ -14,7 +14,17 @@ function parsed(userText: string, withTools = true): OcxParsedRequest {
     options: {},
     context: {
       messages: [{ role: "user", content: userText, timestamp: 1 }],
-      ...(withTools ? { tools: [{ name: "exec_command", description: "run a command", parameters: {} }] } : {}),
+      ...(withTools
+        ? {
+            tools: [
+              {
+                name: "exec_command",
+                description: "run a command",
+                parameters: {},
+              },
+            ],
+          }
+        : {}),
     },
   };
 }
@@ -40,10 +50,10 @@ describe("terminal guard", () => {
   });
 
   test("does not continue when the user explicitly requested a plan without tool execution", () => {
-    const analysis = analyzeTerminalTurn(parsed("先给我一个修改方案，暂时不要调用工具，只回复计划"), [
-      { type: "text_delta", text: "我会先列出修改计划。" },
-      { type: "done" },
-    ]);
+    const analysis = analyzeTerminalTurn(
+      parsed("先给我一个修改方案，暂时不要调用工具，只回复计划"),
+      [{ type: "text_delta", text: "我会先列出修改计划。" }, { type: "done" }],
+    );
 
     expect(analysis.decision).toBe("pass");
   });
@@ -74,8 +84,26 @@ describe("terminal guard", () => {
     const request = parsed("继续");
     request.context.messages = [
       { role: "user", content: "请检查代码", timestamp: 1 },
-      { role: "assistant", content: [{ type: "toolCall", id: "call_1", name: "exec_command", arguments: {} }], timestamp: 2 },
-      { role: "toolResult", toolCallId: "call_1", toolName: "exec_command", content: "ok", isError: false, timestamp: 3 },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "toolCall",
+            id: "call_1",
+            name: "exec_command",
+            arguments: {},
+          },
+        ],
+        timestamp: 2,
+      },
+      {
+        role: "toolResult",
+        toolCallId: "call_1",
+        toolName: "exec_command",
+        content: "ok",
+        isError: false,
+        timestamp: 3,
+      },
       { role: "user", content: "继续", timestamp: 4 },
     ];
 
@@ -92,9 +120,31 @@ describe("terminal guard", () => {
     const request = parsed("继续");
     request.context.messages = [
       { role: "user", content: "请检查代码", timestamp: 1 },
-      { role: "assistant", content: [{ type: "toolCall", id: "call_1", name: "exec_command", arguments: {} }], timestamp: 2 },
-      { role: "toolResult", toolCallId: "call_1", toolName: "exec_command", content: "ok", isError: false, timestamp: 3 },
-      { role: "assistant", content: [{ type: "text", text: "Let me verify the final result." }], timestamp: 4 },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "toolCall",
+            id: "call_1",
+            name: "exec_command",
+            arguments: {},
+          },
+        ],
+        timestamp: 2,
+      },
+      {
+        role: "toolResult",
+        toolCallId: "call_1",
+        toolName: "exec_command",
+        content: "ok",
+        isError: false,
+        timestamp: 3,
+      },
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "Let me verify the final result." }],
+        timestamp: 4,
+      },
       { role: "user", content: "继续", timestamp: 5 },
     ];
 
@@ -107,17 +157,23 @@ describe("terminal guard", () => {
   });
 
   test("does not continue a normal explanatory answer", () => {
-    const analysis = analyzeTerminalTurn(parsed("为什么会出现这个错误？", false), [
-      { type: "text_delta", text: "这是因为请求在上游被限流。" },
-      { type: "done" },
-    ]);
+    const analysis = analyzeTerminalTurn(
+      parsed("为什么会出现这个错误？", false),
+      [
+        { type: "text_delta", text: "这是因为请求在上游被限流。" },
+        { type: "done" },
+      ],
+    );
 
     expect(analysis.decision).toBe("pass");
   });
 
   test("does not continue a substantive final answer that merely contains a completion phrase", () => {
     const analysis = analyzeTerminalTurn(parsed("请检查这个问题并给出分析"), [
-      { type: "text_delta", text: `已完成分析。${"这是完整结论和依据。".repeat(30)}` },
+      {
+        type: "text_delta",
+        text: `已完成分析。${"这是完整结论和依据。".repeat(30)}`,
+      },
       { type: "done" },
     ]);
 
@@ -167,34 +223,58 @@ describe("terminal guard", () => {
     for await (const event of guardTerminalEventStream({
       parsed: parsed("请检查这个问题并修复代码"),
       firstEvents: (async function* () {
-        yield { type: "text_delta", text: "我接下来会修改相关文件。" } as AdapterEvent;
-        yield { type: "done", usage: { inputTokens: 10, outputTokens: 2 } } as AdapterEvent;
+        yield {
+          type: "text_delta",
+          text: "我接下来会修改相关文件。",
+        } as AdapterEvent;
+        yield {
+          type: "done",
+          usage: { inputTokens: 10, outputTokens: 2 },
+        } as AdapterEvent;
       })(),
-      continuation: next => {
+      continuation: (next) => {
         continuations += 1;
-        expect(next.context.messages.at(-1)).toMatchObject({ role: "developer" });
+        expect(next.context.messages.at(-1)).toMatchObject({
+          role: "developer",
+        });
         return (async function* () {
-          yield { type: "tool_call_start", id: "call_1", name: "exec_command" } as AdapterEvent;
+          yield {
+            type: "tool_call_start",
+            id: "call_1",
+            name: "exec_command",
+          } as AdapterEvent;
           yield { type: "tool_call_end" } as AdapterEvent;
-          yield { type: "done", usage: { inputTokens: 20, outputTokens: 3 } } as AdapterEvent;
+          yield {
+            type: "done",
+            usage: { inputTokens: 20, outputTokens: 3 },
+          } as AdapterEvent;
         })();
       },
       adapterName: "anthropic",
-    })) actual.push(event);
+    }))
+      actual.push(event);
 
     expect(continuations).toBe(1);
-    expect(actual.filter(event => event.type === "done")).toHaveLength(1);
-    expect(actual.some(event => event.type === "assistant_boundary")).toBe(true);
-    expect(actual.at(-1)).toMatchObject({ usage: { inputTokens: 30, outputTokens: 5, totalTokens: 35 } });
+    expect(actual.filter((event) => event.type === "done")).toHaveLength(1);
+    expect(actual.some((event) => event.type === "assistant_boundary")).toBe(
+      true,
+    );
+    expect(actual.at(-1)).toMatchObject({
+      usage: { inputTokens: 30, outputTokens: 5, totalTokens: 35 },
+    });
   });
 
   test("stops after the configured continuation bound", async () => {
     let continuations = 0;
     const actual: AdapterEvent[] = [];
-    const suspicious = () => (async function* () {
-      yield { type: "text_delta", text: "Let me check again." } as AdapterEvent;
-      yield { type: "done" } as AdapterEvent;
-    })();
+    const suspicious = () =>
+      (async function* () {
+        yield {
+          type: "text_delta",
+          text: "Let me check again.",
+        } as AdapterEvent;
+        yield { type: "done" } as AdapterEvent;
+      })();
 
     for await (const event of guardTerminalEventStream({
       parsed: parsed("继续"),
@@ -205,22 +285,30 @@ describe("terminal guard", () => {
       },
       adapterName: "anthropic",
       maxAutoContinuations: 1,
-    })) actual.push(event);
+    }))
+      actual.push(event);
 
     expect(continuations).toBe(1);
-    expect(actual.filter(event => event.type === "assistant_boundary")).toHaveLength(1);
-    expect(actual.filter(event => event.type === "done")).toHaveLength(1);
+    expect(
+      actual.filter((event) => event.type === "assistant_boundary"),
+    ).toHaveLength(1);
+    expect(actual.filter((event) => event.type === "done")).toHaveLength(1);
   });
 
   test("serializes the guarded boundary as separate assistant output items", () => {
-    const response = buildResponseJSON([
-      { type: "text_delta", text: "我接下来会修改。" },
-      { type: "assistant_boundary" },
-      { type: "tool_call_start", id: "call_1", name: "exec_command" },
-      { type: "tool_call_end" },
-      { type: "done" },
-    ], "se-claude-opus-4.8");
+    const response = buildResponseJSON(
+      [
+        { type: "text_delta", text: "我接下来会修改。" },
+        { type: "assistant_boundary" },
+        { type: "tool_call_start", id: "call_1", name: "exec_command" },
+        { type: "tool_call_end" },
+        { type: "done" },
+      ],
+      "se-claude-opus-4.8",
+    );
 
-    expect((response.output as { type: string }[]).map(item => item.type)).toEqual(["message", "function_call"]);
+    expect(
+      (response.output as { type: string }[]).map((item) => item.type),
+    ).toEqual(["message", "function_call"]);
   });
 });

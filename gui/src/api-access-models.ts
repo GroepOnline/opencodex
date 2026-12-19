@@ -23,12 +23,12 @@ export function classifyExternalModel(row: {
   owned_by?: string;
 }): ExternalModelRow {
   const slashIndex = row.id.indexOf("/");
-  const ownedBy = typeof row.owned_by === "string" && row.owned_by.trim()
-    ? row.owned_by.trim()
-    : undefined;
-  const provider = slashIndex > 0
-    ? row.id.slice(0, slashIndex)
-    : (ownedBy ?? "openai");
+  const ownedBy =
+    typeof row.owned_by === "string" && row.owned_by.trim()
+      ? row.owned_by.trim()
+      : undefined;
+  const provider =
+    slashIndex > 0 ? row.id.slice(0, slashIndex) : (ownedBy ?? "openai");
   const native = slashIndex < 0 && provider === "openai";
   const custom = provider !== "openai" && provider !== "combo";
   return {
@@ -52,7 +52,9 @@ export function externalModelId(model: ExternalModelRow): string {
  * or client-hidden) return null. `namespaced` carries the callable slug
  * (alias-first, same precedence as the public list).
  */
-export function externalModelFromAdminRow(row: unknown): ExternalModelRow | null {
+export function externalModelFromAdminRow(
+  row: unknown,
+): ExternalModelRow | null {
   if (typeof row !== "object" || row === null) return null;
   const r = row as Record<string, unknown>;
   if (typeof r.namespaced !== "string" || !r.namespaced) return null;

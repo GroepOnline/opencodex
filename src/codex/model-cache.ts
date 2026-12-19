@@ -25,11 +25,7 @@ interface FailureBackoff {
 }
 
 export type ProviderModelDiscoveryFailureReason =
-  | "http"
-  | "blocked"
-  | "invalid_response"
-  | "network"
-  | "provider";
+  "http" | "blocked" | "invalid_response" | "network" | "provider";
 
 export type ProviderModelDiscoveryStatus =
   | { status: "ok" }
@@ -40,11 +36,12 @@ export type ProviderModelDiscoveryStatus =
       httpStatus?: never;
     };
 
-export type ProviderModelDiscoveryFailure = ProviderModelDiscoveryStatus extends infer Status
-  ? Status extends { status: "failed" }
-    ? Omit<Status, "status">
-    : never
-  : never;
+export type ProviderModelDiscoveryFailure =
+  ProviderModelDiscoveryStatus extends infer Status
+    ? Status extends { status: "failed" }
+      ? Omit<Status, "status">
+      : never
+    : never;
 
 const cache = new Map<string, CacheEntry>();
 
@@ -73,7 +70,10 @@ function clearFailureBackoff(provider: string): void {
  * Record a live discovery probe failure and schedule the next probe with exponential backoff.
  * Resets only on the next successful discovery ({@link markProviderDiscoveryOk}).
  */
-export function markModelsFetchFailure(provider: string, now = Date.now()): void {
+export function markModelsFetchFailure(
+  provider: string,
+  now = Date.now(),
+): void {
   const prev = failureBackoff.get(provider);
   const attempts = (prev?.attempts ?? 0) + 1;
   const delayMs = Math.min(
@@ -90,7 +90,10 @@ export function getDiscoveryFailStreak(provider: string): number {
 
 /** `liveModelCount` is required so a caller that forgets to pass it fails typecheck instead of
  * silently recording zero and misclassifying the provider as having no live catalog. */
-export function markProviderDiscoveryOk(provider: string, liveModelCount: number): void {
+export function markProviderDiscoveryOk(
+  provider: string,
+  liveModelCount: number,
+): void {
   clearFailureBackoff(provider);
   discoveryStatus.set(provider, { status: "ok" });
   liveModelCounts.set(provider, Math.max(0, Math.floor(liveModelCount)));
@@ -132,13 +135,17 @@ export function clearProviderDiscoveryStatus(provider: string): void {
   liveModelCounts.delete(provider);
 }
 
-export function getProviderDiscoveryStatus(provider: string): ProviderModelDiscoveryStatus | undefined {
+export function getProviderDiscoveryStatus(
+  provider: string,
+): ProviderModelDiscoveryStatus | undefined {
   return discoveryStatus.get(provider);
 }
 
 /** Undefined when discovery has never succeeded for this provider. A failed refresh keeps the
  * last successful count so a stale catalog is still recognised as live-origin. */
-export function getProviderLiveModelCount(provider: string): number | undefined {
+export function getProviderLiveModelCount(
+  provider: string,
+): number | undefined {
   return liveModelCounts.get(provider);
 }
 
@@ -157,7 +164,11 @@ export function isModelsFetchCoolingDown(
 }
 
 /** Fresh cached models for a provider, or null when absent/stale (caller should re-fetch). */
-export function getFreshCached(provider: string, ttlMs: number, now = Date.now()): CatalogModel[] | null {
+export function getFreshCached(
+  provider: string,
+  ttlMs: number,
+  now = Date.now(),
+): CatalogModel[] | null {
   const entry = cache.get(provider);
   if (!entry) return null;
   return now - entry.fetchedAt < ttlMs ? entry.models : null;
@@ -168,7 +179,11 @@ export function getStaleCached(provider: string): CatalogModel[] | null {
   return cache.get(provider)?.models ?? null;
 }
 
-export function setCached(provider: string, models: CatalogModel[], now = Date.now()): void {
+export function setCached(
+  provider: string,
+  models: CatalogModel[],
+  now = Date.now(),
+): void {
   cache.set(provider, { models, fetchedAt: now });
 }
 

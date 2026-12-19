@@ -66,7 +66,10 @@ function schemaPropertyNames(schema: unknown): Set<string> | undefined {
  *
  * Returns the original object reference if no changes were needed (cheap identity check for callers).
  */
-export function normalizeArgKeys(args: Record<string, unknown>, toolSchema: unknown): Record<string, unknown> {
+export function normalizeArgKeys(
+  args: Record<string, unknown>,
+  toolSchema: unknown,
+): Record<string, unknown> {
   const declared = schemaPropertyNames(toolSchema);
   if (!declared || declared.size === 0) return args;
 

@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 
 test("landing returns before dashboard health polling is ever mounted", async () => {
   const app = await Bun.file(new URL("../src/App.tsx", import.meta.url)).text();
-  const shell = await Bun.file(new URL("../src/app/DashboardShell.tsx", import.meta.url)).text();
+  const shell = await Bun.file(
+    new URL("../src/app/DashboardShell.tsx", import.meta.url),
+  ).text();
   const landingGuard = app.indexOf('if (route.view === "landing")');
   const shellCall = app.indexOf("<DashboardShell");
   expect(landingGuard).toBeGreaterThan(-1);
@@ -12,7 +14,9 @@ test("landing returns before dashboard health polling is ever mounted", async ()
   expect(landingBlock).toContain("<Suspense");
   expect(landingBlock).not.toContain("useKeyedClientResource");
   expect(app).not.toContain("useKeyedClientResource");
-  const status = await Bun.file(new URL("../src/app/use-shell-status.ts", import.meta.url)).text();
+  const status = await Bun.file(
+    new URL("../src/app/use-shell-status.ts", import.meta.url),
+  ).text();
   expect(shell).toContain("useShellStatus()");
   expect(status).toContain("const healthPoll = useKeyedClientResource");
   expect(status).toContain("const identityPoll = useKeyedClientResource");

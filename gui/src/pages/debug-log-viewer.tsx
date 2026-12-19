@@ -59,10 +59,7 @@ export function DebugLogViewer({
   }
 
   return (
-    <div
-      ref={scrollContainerRef}
-      className="log-detail-json debug-log-viewer"
-    >
+    <div ref={scrollContainerRef} className="log-detail-json debug-log-viewer">
       <div
         className="debug-log-virtual"
         style={{
@@ -71,7 +68,7 @@ export function DebugLogViewer({
           width: "100%",
         }}
       >
-        {lineVirtualizer.getVirtualItems().map(virtualRow => (
+        {lineVirtualizer.getVirtualItems().map((virtualRow) => (
           <div
             key={virtualRow.key}
             ref={lineVirtualizer.measureElement}

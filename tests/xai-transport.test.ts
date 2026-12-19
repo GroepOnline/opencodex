@@ -10,9 +10,14 @@ import {
   XAI_GROK_CLIENT_VERSION,
 } from "../src/providers/xai-transport";
 import { getProviderRegistryEntry } from "../src/providers/registry";
-import type { OcxAssistantMessage, OcxParsedRequest, OcxProviderConfig } from "../src/types";
+import type {
+  OcxAssistantMessage,
+  OcxParsedRequest,
+  OcxProviderConfig,
+} from "../src/types";
 
-const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_V4 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const OMITTED = [
   "x-grok-model-override",
   "x-grok-agent-id",
@@ -81,7 +86,9 @@ describe("xAI auth-mode transport selection", () => {
       "Content-Type": "application/json",
       Authorization: "Bearer xai-api-key",
     });
-    expect(modelsRequest.headers).toEqual({ Authorization: "Bearer xai-api-key" });
+    expect(modelsRequest.headers).toEqual({
+      Authorization: "Bearer xai-api-key",
+    });
   });
 
   test("custom providers and configured header overrides remain untouched", () => {
@@ -100,33 +107,85 @@ describe("xAI auth-mode transport selection", () => {
   test("flattens nested root tool unions for xAI without changing other providers", () => {
     const schema = {
       oneOf: [
-        { type: "object", properties: { mode: { type: "string", enum: ["view"] } } },
-        { oneOf: [{ type: "object", properties: { path: { type: "string" } } }, { type: "object", properties: {} }] },
+        {
+          type: "object",
+          properties: { mode: { type: "string", enum: ["view"] } },
+        },
+        {
+          oneOf: [
+            { type: "object", properties: { path: { type: "string" } } },
+            { type: "object", properties: {} },
+          ],
+        },
       ],
       $defs: { shared: { type: "string" } },
     };
     const request = createOpenAIChatAdapter(provider("key")).buildRequest({
       ...parsed(),
-      context: { messages: [], tools: [{ name: "automation_update", description: "Update", parameters: schema }] },
+      context: {
+        messages: [],
+        tools: [
+          {
+            name: "automation_update",
+            description: "Update",
+            parameters: schema,
+          },
+        ],
+      },
     });
-    const xaiParameters = (JSON.parse(request.body) as { tools: Array<{ function: { parameters: Record<string, unknown> } }> }).tools[0].function.parameters;
+    const xaiParameters = (
+      JSON.parse(request.body) as {
+        tools: Array<{ function: { parameters: Record<string, unknown> } }>;
+      }
+    ).tools[0].function.parameters;
 
     expect(xaiParameters.type).toBeUndefined();
     expect(xaiParameters.oneOf).toHaveLength(3);
-    expect((xaiParameters.oneOf as Record<string, unknown>[]).every(branch => branch.type === "object")).toBe(true);
+    expect(
+      (xaiParameters.oneOf as Record<string, unknown>[]).every(
+        (branch) => branch.type === "object",
+      ),
+    ).toBe(true);
     expect(xaiParameters.$defs).toEqual(schema.$defs);
 
-    const otherRequest = createOpenAIChatAdapter({ ...provider("key"), baseUrl: "https://example.test/v1" }).buildRequest({
+    const otherRequest = createOpenAIChatAdapter({
+      ...provider("key"),
+      baseUrl: "https://example.test/v1",
+    }).buildRequest({
       ...parsed(),
-      context: { messages: [], tools: [{ name: "automation_update", description: "Update", parameters: schema }] },
+      context: {
+        messages: [],
+        tools: [
+          {
+            name: "automation_update",
+            description: "Update",
+            parameters: schema,
+          },
+        ],
+      },
     });
-    expect((JSON.parse(otherRequest.body) as { tools: Array<{ function: { parameters: unknown } }> }).tools[0].function.parameters).toEqual(schema);
+    expect(
+      (
+        JSON.parse(otherRequest.body) as {
+          tools: Array<{ function: { parameters: unknown } }>;
+        }
+      ).tools[0].function.parameters,
+    ).toEqual(schema);
   });
 
   test("omits an xAI tool whose root schema cannot be normalized safely", () => {
     const request = createOpenAIChatAdapter(provider("key")).buildRequest({
       ...parsed(),
-      context: { messages: [], tools: [{ name: "unsafe", description: "Unsafe", parameters: { oneOf: [{ type: "string" }] } }] },
+      context: {
+        messages: [],
+        tools: [
+          {
+            name: "unsafe",
+            description: "Unsafe",
+            parameters: { oneOf: [{ type: "string" }] },
+          },
+        ],
+      },
     });
     expect(JSON.parse(request.body).tools).toBeUndefined();
   });
@@ -135,50 +194,97 @@ describe("xAI auth-mode transport selection", () => {
     const parsedRequest = parseRequest({
       model: "xai/grok-4.5",
       input: [
-        { type: "tool_search_call", call_id: "search-1", arguments: { query: "automation" } },
+        {
+          type: "tool_search_call",
+          call_id: "search-1",
+          arguments: { query: "automation" },
+        },
         {
           type: "tool_search_output",
           call_id: "search-1",
           status: "completed",
-          tools: [{
-            type: "function",
-            name: "automation_update",
-            description: "Update an automation",
-            parameters: { oneOf: [{ type: "object", properties: {} }, { oneOf: [{ type: "object", properties: {} }] }] },
-          }],
+          tools: [
+            {
+              type: "function",
+              name: "automation_update",
+              description: "Update an automation",
+              parameters: {
+                oneOf: [
+                  { type: "object", properties: {} },
+                  { oneOf: [{ type: "object", properties: {} }] },
+                ],
+              },
+            },
+          ],
         },
-        { type: "message", role: "user", content: [{ type: "input_text", text: "continue" }] },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "continue" }],
+        },
       ],
     });
-    const request = createOpenAIChatAdapter(provider("key")).buildRequest(parsedRequest);
-    const body = JSON.parse(request.body) as { tools: Array<{ function: { name: string; parameters: Record<string, unknown> } }> };
-    const tool = body.tools.find(entry => entry.function.name === "automation_update");
+    const request = createOpenAIChatAdapter(provider("key")).buildRequest(
+      parsedRequest,
+    );
+    const body = JSON.parse(request.body) as {
+      tools: Array<{
+        function: { name: string; parameters: Record<string, unknown> };
+      }>;
+    };
+    const tool = body.tools.find(
+      (entry) => entry.function.name === "automation_update",
+    );
 
     expect(tool?.function.parameters.oneOf).toHaveLength(2);
-    expect((tool?.function.parameters.oneOf as Record<string, unknown>[]).every(branch => branch.type === "object")).toBe(true);
+    expect(
+      (tool?.function.parameters.oneOf as Record<string, unknown>[]).every(
+        (branch) => branch.type === "object",
+      ),
+    ).toBe(true);
   });
 });
 
 describe("xAI prompt-cache conv-id affinity", () => {
   test("promptCacheKey derives a stable hashed x-grok-conv-id in oauth mode", () => {
-    const effective = resolveProviderTransport("xai", provider("oauth"), "codex-session-abc");
-    const again = resolveProviderTransport("xai", provider("oauth"), "codex-session-abc");
+    const effective = resolveProviderTransport(
+      "xai",
+      provider("oauth"),
+      "codex-session-abc",
+    );
+    const again = resolveProviderTransport(
+      "xai",
+      provider("oauth"),
+      "codex-session-abc",
+    );
 
-    expect(effective.headers?.[XAI_CONV_ID_HEADER]).toBe(deriveXaiConvId("codex-session-abc"));
+    expect(effective.headers?.[XAI_CONV_ID_HEADER]).toBe(
+      deriveXaiConvId("codex-session-abc"),
+    );
     expect(effective.headers?.[XAI_CONV_ID_HEADER]).toMatch(/^[0-9a-f]{32}$/);
     // Stable across requests (cache affinity) and never the raw session id.
-    expect(again.headers?.[XAI_CONV_ID_HEADER]).toBe(effective.headers?.[XAI_CONV_ID_HEADER]);
-    expect(effective.headers?.[XAI_CONV_ID_HEADER]).not.toContain("codex-session-abc");
+    expect(again.headers?.[XAI_CONV_ID_HEADER]).toBe(
+      effective.headers?.[XAI_CONV_ID_HEADER],
+    );
+    expect(effective.headers?.[XAI_CONV_ID_HEADER]).not.toContain(
+      "codex-session-abc",
+    );
   });
 
   test("key mode gains conv-id affinity without touching baseUrl or CLI headers", () => {
     const configured = provider("key");
-    const effective = resolveProviderTransport("xai", configured, "codex-session-abc");
+    const effective = resolveProviderTransport(
+      "xai",
+      configured,
+      "codex-session-abc",
+    );
     const request = createOpenAIChatAdapter(effective).buildRequest(parsed());
 
     expect(effective.baseUrl).toBe("https://api.x.ai/v1");
     expect(request.url).toBe("https://api.x.ai/v1/chat/completions");
-    expect(effective.headers?.[XAI_CONV_ID_HEADER]).toBe(deriveXaiConvId("codex-session-abc"));
+    expect(effective.headers?.[XAI_CONV_ID_HEADER]).toBe(
+      deriveXaiConvId("codex-session-abc"),
+    );
     expect(effective.headers?.["x-grok-client-identifier"]).toBeUndefined();
     expect(effective.headers?.["x-grok-client-version"]).toBeUndefined();
     expect(effective.headers?.["x-xai-token-auth"]).toBeUndefined();
@@ -190,8 +296,16 @@ describe("xAI prompt-cache conv-id affinity", () => {
 
   test("missing, empty, and whitespace-only cache keys never emit a conv-id", () => {
     const noKeyOauth = resolveProviderTransport("xai", provider("oauth"));
-    const emptyKeyOauth = resolveProviderTransport("xai", provider("oauth"), "");
-    const blankKeyOauth = resolveProviderTransport("xai", provider("oauth"), "   ");
+    const emptyKeyOauth = resolveProviderTransport(
+      "xai",
+      provider("oauth"),
+      "",
+    );
+    const blankKeyOauth = resolveProviderTransport(
+      "xai",
+      provider("oauth"),
+      "   ",
+    );
     const configuredKey = provider("key");
     const emptyKeyApi = resolveProviderTransport("xai", configuredKey, "");
 
@@ -208,14 +322,24 @@ describe("xAI prompt-cache conv-id affinity", () => {
     const mixed = provider("key");
     mixed.headers = { "X-Grok-Conv-Id": "user-pinned-mixed" };
 
-    const lowerResolved = resolveProviderTransport("xai", lower, "codex-session-abc");
-    const mixedResolved = resolveProviderTransport("xai", mixed, "codex-session-abc");
+    const lowerResolved = resolveProviderTransport(
+      "xai",
+      lower,
+      "codex-session-abc",
+    );
+    const mixedResolved = resolveProviderTransport(
+      "xai",
+      mixed,
+      "codex-session-abc",
+    );
 
     expect(lowerResolved.headers?.[XAI_CONV_ID_HEADER]).toBe("user-pinned");
     // Mixed casing: the generated lowercase header must be suppressed entirely.
     expect(mixedResolved.headers?.["X-Grok-Conv-Id"]).toBe("user-pinned-mixed");
     expect(mixedResolved.headers?.[XAI_CONV_ID_HEADER]).toBeUndefined();
-    const convIdKeys = Object.keys(mixedResolved.headers ?? {}).filter(k => k.toLowerCase() === XAI_CONV_ID_HEADER);
+    const convIdKeys = Object.keys(mixedResolved.headers ?? {}).filter(
+      (k) => k.toLowerCase() === XAI_CONV_ID_HEADER,
+    );
     expect(convIdKeys).toHaveLength(1);
   });
 
@@ -224,7 +348,9 @@ describe("xAI prompt-cache conv-id affinity", () => {
     custom.headers = { "X-Grok-Client-Version": "0.2.94" };
 
     const resolved = resolveProviderTransport("xai", custom);
-    const versionKeys = Object.keys(resolved.headers ?? {}).filter(k => k.toLowerCase() === "x-grok-client-version");
+    const versionKeys = Object.keys(resolved.headers ?? {}).filter(
+      (k) => k.toLowerCase() === "x-grok-client-version",
+    );
     expect(versionKeys).toEqual(["X-Grok-Client-Version"]);
     expect(resolved.headers?.["X-Grok-Client-Version"]).toBe("0.2.94");
     // Untouched defaults still apply.
@@ -233,17 +359,25 @@ describe("xAI prompt-cache conv-id affinity", () => {
 });
 
 function lower(headers: Headers): Record<string, string> {
-  return Object.fromEntries([...headers.entries()].sort(([a], [b]) => a.localeCompare(b)));
+  return Object.fromEntries(
+    [...headers.entries()].sort(([a], [b]) => a.localeCompare(b)),
+  );
 }
 
 async function capture(authMode: "oauth" | "key", calls = 1) {
   const seen: Headers[] = [];
-  const configured = provider(authMode) as OcxProviderConfig & { fetch?: typeof globalThis.fetch };
+  const configured = provider(authMode) as OcxProviderConfig & {
+    fetch?: typeof globalThis.fetch;
+  };
   configured.fetch = async (_input, init) => {
     seen.push(new Headers(init?.headers));
     return new Response("{}", { status: 200 });
   };
-  const effective = resolveProviderTransport("xai", configured, "codex-session-abc");
+  const effective = resolveProviderTransport(
+    "xai",
+    configured,
+    "codex-session-abc",
+  );
   const request = createOpenAIChatAdapter(effective).buildRequest(parsed());
   for (let index = 0; index < calls; index += 1) {
     await effective.fetch!(request.url, {
@@ -291,7 +425,8 @@ describe("xAI outbound compatibility headers", () => {
       "x-grok-client-version",
       "x-xai-token-auth",
       ...OMITTED,
-    ]) expect(seen[0].has(name)).toBe(false);
+    ])
+      expect(seen[0].has(name)).toBe(false);
   });
 
   test("same resolved transport refreshes req-id but keeps conv-id stable", async () => {
@@ -300,39 +435,60 @@ describe("xAI outbound compatibility headers", () => {
     expect(seen[0].get("x-grok-req-id")).toMatch(UUID_V4);
     expect(seen[1].get("x-grok-req-id")).toMatch(UUID_V4);
     expect(seen[1].get("x-grok-req-id")).not.toBe(seen[0].get("x-grok-req-id"));
-    expect(seen[0].get("x-grok-conv-id")).toBe(deriveXaiConvId("codex-session-abc"));
+    expect(seen[0].get("x-grok-conv-id")).toBe(
+      deriveXaiConvId("codex-session-abc"),
+    );
     expect(seen[1].get("x-grok-conv-id")).toBe(seen[0].get("x-grok-conv-id"));
-    expect(seen[1].get("x-grok-session-id")).toBe(seen[0].get("x-grok-session-id"));
+    expect(seen[1].get("x-grok-session-id")).toBe(
+      seen[0].get("x-grok-session-id"),
+    );
     for (const headers of seen) {
-      expect(headers.get("user-agent")).toBe(`opencodex-grok/${XAI_GROK_CLIENT_VERSION}`);
+      expect(headers.get("user-agent")).toBe(
+        `opencodex-grok/${XAI_GROK_CLIENT_VERSION}`,
+      );
       for (const name of OMITTED) expect(headers.has(name)).toBe(false);
     }
   });
 
   test("mixed-case caller overrides win without duplicates", async () => {
     const seen: Headers[] = [];
-    const configured = provider("oauth") as OcxProviderConfig & { fetch?: typeof globalThis.fetch };
-    configured.headers = { "user-agent": "custom-agent", "X-Grok-Req-Id": "caller-id" };
+    const configured = provider("oauth") as OcxProviderConfig & {
+      fetch?: typeof globalThis.fetch;
+    };
+    configured.headers = {
+      "user-agent": "custom-agent",
+      "X-Grok-Req-Id": "caller-id",
+    };
     configured.fetch = async (_input, init) => {
       seen.push(new Headers(init?.headers));
       return new Response("{}", { status: 200 });
     };
-    const effective = resolveProviderTransport("xai", configured, "codex-session-abc");
+    const effective = resolveProviderTransport(
+      "xai",
+      configured,
+      "codex-session-abc",
+    );
     const request = createOpenAIChatAdapter(effective).buildRequest(parsed());
     await effective.fetch!(request.url, { headers: request.headers });
     await effective.fetch!(request.url, { headers: request.headers });
     for (const headers of seen) {
       expect(headers.get("user-agent")).toBe("custom-agent");
       expect(headers.get("x-grok-req-id")).toBe("caller-id");
-      expect([...headers.keys()].filter(name => name === "user-agent")).toHaveLength(1);
-      expect([...headers.keys()].filter(name => name === "x-grok-req-id")).toHaveLength(1);
+      expect(
+        [...headers.keys()].filter((name) => name === "user-agent"),
+      ).toHaveLength(1);
+      expect(
+        [...headers.keys()].filter((name) => name === "x-grok-req-id"),
+      ).toHaveLength(1);
     }
   });
 
   test("blank cache keys omit affinity but retain UA and fresh req-id in both modes", async () => {
     for (const authMode of ["oauth", "key"] as const) {
       const seen: Headers[] = [];
-      const configured = provider(authMode) as OcxProviderConfig & { fetch?: typeof globalThis.fetch };
+      const configured = provider(authMode) as OcxProviderConfig & {
+        fetch?: typeof globalThis.fetch;
+      };
       configured.fetch = async (_input, init) => {
         seen.push(new Headers(init?.headers));
         return new Response("{}", { status: 200 });
@@ -342,7 +498,9 @@ describe("xAI outbound compatibility headers", () => {
       await effective.fetch!(request.url, { headers: request.headers });
       expect(seen[0].has("x-grok-conv-id")).toBe(false);
       expect(seen[0].has("x-grok-session-id")).toBe(false);
-      expect(seen[0].get("user-agent")).toBe(`opencodex-grok/${XAI_GROK_CLIENT_VERSION}`);
+      expect(seen[0].get("user-agent")).toBe(
+        `opencodex-grok/${XAI_GROK_CLIENT_VERSION}`,
+      );
       expect(seen[0].get("x-grok-req-id")).toMatch(UUID_V4);
       for (const name of OMITTED) expect(seen[0].has(name)).toBe(false);
     }
@@ -367,40 +525,86 @@ describe("xAI reasoning_content cache preservation", () => {
   test("parseRequest folds summary reasoning into one Grok assistant wire message", () => {
     const prov: OcxProviderConfig = {
       ...provider("oauth"),
-      preserveReasoningContentModels: getProviderRegistryEntry("xai")?.preserveReasoningContentModels ?? [],
+      preserveReasoningContentModels:
+        getProviderRegistryEntry("xai")?.preserveReasoningContentModels ?? [],
     };
     const req = parseRequest({
       model: "grok-4.5",
       input: [
-        { type: "message", role: "user", content: [{ type: "input_text", text: "q1" }] },
-        { type: "reasoning", id: "r1", summary: [{ type: "summary_text", text: "cached chain" }] },
-        { type: "message", role: "assistant", content: [{ type: "output_text", text: "answer" }] },
-        { type: "message", role: "user", content: [{ type: "input_text", text: "q2" }] },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "q1" }],
+        },
+        {
+          type: "reasoning",
+          id: "r1",
+          summary: [{ type: "summary_text", text: "cached chain" }],
+        },
+        {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: "answer" }],
+        },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "q2" }],
+        },
       ],
     });
-    const body = JSON.parse(createOpenAIChatAdapter(prov).buildRequest(req).body as string) as { messages: Array<Record<string, unknown>> };
-    const assistants = body.messages.filter(message => message.role === "assistant");
+    const body = JSON.parse(
+      createOpenAIChatAdapter(prov).buildRequest(req).body as string,
+    ) as { messages: Array<Record<string, unknown>> };
+    const assistants = body.messages.filter(
+      (message) => message.role === "assistant",
+    );
 
     expect(assistants).toHaveLength(1);
-    expect(assistants[0]).toMatchObject({ content: "answer", reasoning_content: "cached chain" });
+    expect(assistants[0]).toMatchObject({
+      content: "answer",
+      reasoning_content: "cached chain",
+    });
   });
 
   test("parseRequest drops opaque encrypted-only reasoning without detaching an assistant wire message", () => {
     const prov: OcxProviderConfig = {
       ...provider("oauth"),
-      preserveReasoningContentModels: getProviderRegistryEntry("xai")?.preserveReasoningContentModels ?? [],
+      preserveReasoningContentModels:
+        getProviderRegistryEntry("xai")?.preserveReasoningContentModels ?? [],
     };
     const req = parseRequest({
       model: "grok-4.5",
       input: [
-        { type: "message", role: "user", content: [{ type: "input_text", text: "q1" }] },
-        { type: "reasoning", id: "r-opaque", summary: [], encrypted_content: "opaque-native-blob" },
-        { type: "message", role: "assistant", content: [{ type: "output_text", text: "answer" }] },
-        { type: "message", role: "user", content: [{ type: "input_text", text: "q2" }] },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "q1" }],
+        },
+        {
+          type: "reasoning",
+          id: "r-opaque",
+          summary: [],
+          encrypted_content: "opaque-native-blob",
+        },
+        {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: "answer" }],
+        },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "q2" }],
+        },
       ],
     });
-    const body = JSON.parse(createOpenAIChatAdapter(prov).buildRequest(req).body as string) as { messages: Array<Record<string, unknown>> };
-    const assistants = body.messages.filter(message => message.role === "assistant");
+    const body = JSON.parse(
+      createOpenAIChatAdapter(prov).buildRequest(req).body as string,
+    ) as { messages: Array<Record<string, unknown>> };
+    const assistants = body.messages.filter(
+      (message) => message.role === "assistant",
+    );
 
     expect(assistants).toHaveLength(1);
     expect(assistants[0]).toEqual({ role: "assistant", content: "answer" });
@@ -410,18 +614,35 @@ describe("xAI reasoning_content cache preservation", () => {
   test("parseRequest clears pending reasoning at a user boundary", () => {
     const prov: OcxProviderConfig = {
       ...provider("oauth"),
-      preserveReasoningContentModels: getProviderRegistryEntry("xai")?.preserveReasoningContentModels ?? [],
+      preserveReasoningContentModels:
+        getProviderRegistryEntry("xai")?.preserveReasoningContentModels ?? [],
     };
     const req = parseRequest({
       model: "grok-4.5",
       input: [
-        { type: "reasoning", id: "r-orphan", summary: [{ type: "summary_text", text: "must drop" }] },
-        { type: "message", role: "user", content: [{ type: "input_text", text: "new turn" }] },
-        { type: "message", role: "assistant", content: [{ type: "output_text", text: "answer" }] },
+        {
+          type: "reasoning",
+          id: "r-orphan",
+          summary: [{ type: "summary_text", text: "must drop" }],
+        },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "new turn" }],
+        },
+        {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: "answer" }],
+        },
       ],
     });
-    const body = JSON.parse(createOpenAIChatAdapter(prov).buildRequest(req).body as string) as { messages: Array<Record<string, unknown>> };
-    const assistants = body.messages.filter(message => message.role === "assistant");
+    const body = JSON.parse(
+      createOpenAIChatAdapter(prov).buildRequest(req).body as string,
+    ) as { messages: Array<Record<string, unknown>> };
+    const assistants = body.messages.filter(
+      (message) => message.role === "assistant",
+    );
 
     expect(assistants).toEqual([{ role: "assistant", content: "answer" }]);
     expect(assistants[0]).not.toHaveProperty("reasoning_content");
@@ -430,25 +651,49 @@ describe("xAI reasoning_content cache preservation", () => {
   test("parseRequest folds pending reasoning into the assistant turn that carries the call", () => {
     const prov: OcxProviderConfig = {
       ...provider("oauth"),
-      preserveReasoningContentModels: getProviderRegistryEntry("xai")?.preserveReasoningContentModels ?? [],
+      preserveReasoningContentModels:
+        getProviderRegistryEntry("xai")?.preserveReasoningContentModels ?? [],
     };
     const req = parseRequest({
       model: "grok-4.5",
       input: [
-        { type: "reasoning", id: "r-call", summary: [{ type: "summary_text", text: "call chain" }] },
-        { type: "function_call", call_id: "call_1", name: "lookup", arguments: "{\"q\":\"x\"}" },
-        { type: "message", role: "assistant", content: [{ type: "output_text", text: "answer" }] },
+        {
+          type: "reasoning",
+          id: "r-call",
+          summary: [{ type: "summary_text", text: "call chain" }],
+        },
+        {
+          type: "function_call",
+          call_id: "call_1",
+          name: "lookup",
+          arguments: '{"q":"x"}',
+        },
+        {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: "answer" }],
+        },
       ],
     });
-    const body = JSON.parse(createOpenAIChatAdapter(prov).buildRequest(req).body as string) as { messages: Array<Record<string, unknown>> };
-    const assistants = body.messages.filter(message => message.role === "assistant");
+    const body = JSON.parse(
+      createOpenAIChatAdapter(prov).buildRequest(req).body as string,
+    ) as { messages: Array<Record<string, unknown>> };
+    const assistants = body.messages.filter(
+      (message) => message.role === "assistant",
+    );
 
     expect(assistants).toHaveLength(2);
     // Grok wire shape: a reasoning model emits reasoning_content and tool_calls on the SAME
     // assistant message (and Anthropic replay requires thinking before tool_use in one turn).
     expect(assistants[0]).toMatchObject({
       reasoning_content: "call chain",
-      tool_calls: [{ id: "call_1", type: "function", function: { name: "lookup", arguments: "{\"q\":\"x\"}" } }],
+      tool_calls: [
+        {
+          id: "call_1",
+          type: "function",
+          function: { name: "lookup", arguments: '{"q":"x"}' },
+        },
+      ],
     });
     expect(assistants[1]).toMatchObject({ content: "answer" });
     expect(assistants[1]).not.toHaveProperty("reasoning_content");
@@ -457,37 +702,74 @@ describe("xAI reasoning_content cache preservation", () => {
   test("parseRequest newline-joins reasoning siblings before one assistant", () => {
     const prov: OcxProviderConfig = {
       ...provider("oauth"),
-      preserveReasoningContentModels: getProviderRegistryEntry("xai")?.preserveReasoningContentModels ?? [],
+      preserveReasoningContentModels:
+        getProviderRegistryEntry("xai")?.preserveReasoningContentModels ?? [],
     };
     const req = parseRequest({
       model: "grok-4.5",
       input: [
-        { type: "reasoning", id: "r1", summary: [{ type: "summary_text", text: "first" }] },
-        { type: "reasoning", id: "r2", summary: [{ type: "summary_text", text: "second" }] },
-        { type: "message", role: "assistant", content: [{ type: "output_text", text: "answer" }] },
+        {
+          type: "reasoning",
+          id: "r1",
+          summary: [{ type: "summary_text", text: "first" }],
+        },
+        {
+          type: "reasoning",
+          id: "r2",
+          summary: [{ type: "summary_text", text: "second" }],
+        },
+        {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: "answer" }],
+        },
       ],
     });
-    const body = JSON.parse(createOpenAIChatAdapter(prov).buildRequest(req).body as string) as { messages: Array<Record<string, unknown>> };
-    const assistants = body.messages.filter(message => message.role === "assistant");
-    const parsedAssistant = req.context.messages.find(message => message.role === "assistant") as OcxAssistantMessage;
-    const thinkingParts = parsedAssistant.content.filter(part => part.type === "thinking");
+    const body = JSON.parse(
+      createOpenAIChatAdapter(prov).buildRequest(req).body as string,
+    ) as { messages: Array<Record<string, unknown>> };
+    const assistants = body.messages.filter(
+      (message) => message.role === "assistant",
+    );
+    const parsedAssistant = req.context.messages.find(
+      (message) => message.role === "assistant",
+    ) as OcxAssistantMessage;
+    const thinkingParts = parsedAssistant.content.filter(
+      (part) => part.type === "thinking",
+    );
 
     expect(thinkingParts).toHaveLength(1);
-    expect(thinkingParts[0]).toMatchObject({ thinking: "first\nsecond", itemId: "r2" });
+    expect(thinkingParts[0]).toMatchObject({
+      thinking: "first\nsecond",
+      itemId: "r2",
+    });
     expect(assistants).toHaveLength(1);
-    expect(assistants[0]).toMatchObject({ content: "answer", reasoning_content: "first\nsecond" });
+    expect(assistants[0]).toMatchObject({
+      content: "answer",
+      reasoning_content: "first\nsecond",
+    });
   });
 
   test("parseRequest drops trailing reasoning without creating an assistant", () => {
     const req = parseRequest({
       model: "xai/grok-4.5",
       input: [
-        { type: "message", role: "user", content: [{ type: "input_text", text: "q1" }] },
-        { type: "reasoning", id: "r-trailing", summary: [{ type: "summary_text", text: "unfinished" }] },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "q1" }],
+        },
+        {
+          type: "reasoning",
+          id: "r-trailing",
+          summary: [{ type: "summary_text", text: "unfinished" }],
+        },
       ],
     });
 
-    expect(req.context.messages.filter(message => message.role === "assistant")).toHaveLength(0);
+    expect(
+      req.context.messages.filter((message) => message.role === "assistant"),
+    ).toHaveLength(0);
     expect(req.context.messages).toHaveLength(1);
   });
 });

@@ -6,7 +6,14 @@
 export type ComboStrategy = "failover" | "round-robin";
 export type ComboEffort = "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
 
-export const COMBO_EFFORTS: ComboEffort[] = ["low", "medium", "high", "xhigh", "max", "ultra"];
+export const COMBO_EFFORTS: ComboEffort[] = [
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+  "ultra",
+];
 
 /** Intersection of per-member effort ladders; unknown ladders contribute no selectable efforts. */
 export function intersectComboEfforts(
@@ -22,9 +29,10 @@ export function intersectComboEfforts(
     const listed = modelEfforts.get(key);
     // Missing metadata must not invent a full ladder — runtime omits the combo default when
     // supportedLadderFor is undefined (#488 / Codex review).
-    const member: string[] = listed === undefined
-      ? []
-      : listed.filter((effort) => effortSet.has(effort));
+    const member: string[] =
+      listed === undefined
+        ? []
+        : listed.filter((effort) => effortSet.has(effort));
     if (common === null) {
       common = member;
     } else {
@@ -46,7 +54,9 @@ export interface ComboTarget {
 
 let comboTargetKeySeq = 0;
 
-export function newComboTarget(partial: Partial<ComboTarget> = {}): ComboTarget {
+export function newComboTarget(
+  partial: Partial<ComboTarget> = {},
+): ComboTarget {
   return {
     provider: partial.provider ?? "",
     model: partial.model ?? "",
@@ -80,7 +90,8 @@ export interface ComboAttentionItem {
 
 export const COMBO_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 /** One optional "/" segment, each segment id-shaped — mirrors src/combos/types.ts. */
-export const COMBO_ALIAS_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}(\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,63})?$/;
+export const COMBO_ALIAS_RE =
+  /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}(\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,63})?$/;
 const NATIVE_OPENAI_FAMILY_RE = /^(?:gpt-|o1-|o3-|o4-|codex-)/;
 
 export function isValidComboId(id: string): boolean {
@@ -92,7 +103,10 @@ export function comboModelId(id: string): string {
 }
 
 /** Public model id clients request: the alias when set, else the default combo/<id>. */
-export function comboPublicModelId(id: string, alias: string | null | undefined): string {
+export function comboPublicModelId(
+  id: string,
+  alias: string | null | undefined,
+): string {
   const trimmed = typeof alias === "string" ? alias.trim() : "";
   return trimmed || comboModelId(id);
 }
@@ -106,7 +120,10 @@ export function normalizeStrategy(raw: unknown): ComboStrategy {
 }
 
 export function normalizeStickyLimit(raw: unknown): number {
-  return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 100
+  return typeof raw === "number" &&
+    Number.isInteger(raw) &&
+    raw >= 1 &&
+    raw <= 100
     ? raw
     : 1;
 }
@@ -118,7 +135,10 @@ export function normalizeDefaultEffort(raw: unknown): ComboEffort | null {
 }
 
 export function normalizeWeight(raw: unknown): number | undefined {
-  return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 10000
+  return typeof raw === "number" &&
+    Number.isInteger(raw) &&
+    raw >= 1 &&
+    raw <= 10000
     ? raw
     : undefined;
 }
@@ -138,17 +158,23 @@ export function parseComboList(payload: unknown): ComboItem[] {
     for (const t of targetsRaw) {
       if (!t || typeof t !== "object") continue;
       const tr = t as Record<string, unknown>;
-      const provider = typeof tr.provider === "string" ? tr.provider.trim() : "";
+      const provider =
+        typeof tr.provider === "string" ? tr.provider.trim() : "";
       const model = typeof tr.model === "string" ? tr.model.trim() : "";
       if (!provider || !model) continue;
       const weight = normalizeWeight(tr.weight);
-      targets.push(weight !== undefined ? newComboTarget({ provider, model, weight }) : newComboTarget({ provider, model }));
+      targets.push(
+        weight !== undefined
+          ? newComboTarget({ provider, model, weight })
+          : newComboTarget({ provider, model }),
+      );
     }
     out.push({
       id,
-      model: typeof r.model === "string" && r.model.trim()
-        ? r.model.trim()
-        : comboPublicModelId(id, normalizeAlias(r.alias)),
+      model:
+        typeof r.model === "string" && r.model.trim()
+          ? r.model.trim()
+          : comboPublicModelId(id, normalizeAlias(r.alias)),
       alias: normalizeAlias(r.alias),
       strategy: normalizeStrategy(r.strategy),
       stickyLimit: normalizeStickyLimit(r.stickyLimit),
@@ -156,7 +182,9 @@ export function parseComboList(payload: unknown): ComboItem[] {
       targets,
     });
   }
-  return out.sort((a, b) => a.id.localeCompare(b.id, undefined, { sensitivity: "base" }));
+  return out.sort((a, b) =>
+    a.id.localeCompare(b.id, undefined, { sensitivity: "base" }),
+  );
 }
 
 export function groupCombos(items: ComboItem[]): ComboSections {
@@ -176,7 +204,9 @@ export function filterCombos(items: ComboItem[], query: string): ComboItem[] {
     if (item.id.toLowerCase().includes(q)) return true;
     if (item.model.toLowerCase().includes(q)) return true;
     return item.targets.some(
-      (t) => t.provider.toLowerCase().includes(q) || t.model.toLowerCase().includes(q),
+      (t) =>
+        t.provider.toLowerCase().includes(q) ||
+        t.model.toLowerCase().includes(q),
     );
   });
 }
@@ -205,20 +235,28 @@ export function buildComboAttention(
 
 export function draftEquals(a: ComboItem, b: ComboItem): boolean {
   if (
-    a.id !== b.id
-    || a.alias !== b.alias
-    || a.strategy !== b.strategy
-    || a.stickyLimit !== b.stickyLimit
-    || a.defaultEffort !== b.defaultEffort
-  ) return false;
+    a.id !== b.id ||
+    a.alias !== b.alias ||
+    a.strategy !== b.strategy ||
+    a.stickyLimit !== b.stickyLimit ||
+    a.defaultEffort !== b.defaultEffort
+  )
+    return false;
   if (a.targets.length !== b.targets.length) return false;
   return a.targets.every((t, i) => {
     const o = b.targets[i]!;
-    return t.provider === o.provider && t.model === o.model && (t.weight ?? 1) === (o.weight ?? 1);
+    return (
+      t.provider === o.provider &&
+      t.model === o.model &&
+      (t.weight ?? 1) === (o.weight ?? 1)
+    );
   });
 }
 
-export function toPutBody(item: ComboItem, options: { renameFrom?: string } = {}): {
+export function toPutBody(
+  item: ComboItem,
+  options: { renameFrom?: string } = {},
+): {
   id: string;
   renameFrom?: string;
   combo: {
@@ -233,12 +271,20 @@ export function toPutBody(item: ComboItem, options: { renameFrom?: string } = {}
     id: item.id.trim(),
     ...(options.renameFrom ? { renameFrom: options.renameFrom } : {}),
     combo: {
-      targets: item.targets.map((target) => item.strategy === "round-robin"
-        ? { provider: target.provider.trim(), model: target.model.trim(), weight: target.weight ?? 1 }
-        : { provider: target.provider.trim(), model: target.model.trim() }),
+      targets: item.targets.map((target) =>
+        item.strategy === "round-robin"
+          ? {
+              provider: target.provider.trim(),
+              model: target.model.trim(),
+              weight: target.weight ?? 1,
+            }
+          : { provider: target.provider.trim(), model: target.model.trim() },
+      ),
       strategy: item.strategy,
       defaultEffort: item.defaultEffort,
-      ...(item.strategy === "round-robin" ? { stickyLimit: item.stickyLimit } : {}),
+      ...(item.strategy === "round-robin"
+        ? { stickyLimit: item.stickyLimit }
+        : {}),
       ...(item.alias && item.alias.trim() ? { alias: item.alias.trim() } : {}),
     },
   };
@@ -284,15 +330,19 @@ export function validateComboDraft(
   const alias = item.alias?.trim() ?? "";
   if (alias) {
     if (!COMBO_ALIAS_RE.test(alias)) return "invalidAlias";
-    if (alias === "combo" || alias.startsWith("combo/")) return "aliasReservedNamespace";
-    if (!alias.includes("/") && NATIVE_OPENAI_FAMILY_RE.test(alias)) return "aliasNativeFamily";
-    if ((options.existingAliases ?? []).includes(alias)) return "duplicateAlias";
+    if (alias === "combo" || alias.startsWith("combo/"))
+      return "aliasReservedNamespace";
+    if (!alias.includes("/") && NATIVE_OPENAI_FAMILY_RE.test(alias))
+      return "aliasNativeFamily";
+    if ((options.existingAliases ?? []).includes(alias))
+      return "duplicateAlias";
   }
   if (item.targets.length < 1) return "noTargets";
 
   for (const t of item.targets) {
     if (!t.provider.trim() || !t.model.trim()) return "incompleteTarget";
-    if (!Object.hasOwn(options.providers, t.provider.trim())) return "unknownProvider";
+    if (!Object.hasOwn(options.providers, t.provider.trim()))
+      return "unknownProvider";
   }
 
   const targets = new Set<string>();
@@ -303,16 +353,25 @@ export function validateComboDraft(
   }
 
   if (item.strategy === "round-robin") {
-    if (!Number.isInteger(item.stickyLimit) || item.stickyLimit < 1 || item.stickyLimit > 100) {
+    if (
+      !Number.isInteger(item.stickyLimit) ||
+      item.stickyLimit < 1 ||
+      item.stickyLimit > 100
+    ) {
       return "invalidStickyLimit";
     }
     for (const target of item.targets) {
       const weight = target.weight ?? 1;
-      if (!Number.isInteger(weight) || weight < 1 || weight > 10000) return "invalidWeight";
+      if (!Number.isInteger(weight) || weight < 1 || weight > 10000)
+        return "invalidWeight";
     }
   }
 
-  if (!item.targets.some((target) => options.providers[target.provider.trim()]?.disabled !== true)) {
+  if (
+    !item.targets.some(
+      (target) => options.providers[target.provider.trim()]?.disabled !== true,
+    )
+  ) {
     return "noEnabledTarget";
   }
   return null;

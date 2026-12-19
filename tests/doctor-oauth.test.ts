@@ -1,18 +1,33 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, readdirSync, rmSync, writeFileSync, readFileSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectOAuthDoctorChecks } from "../src/cli/doctor";
 import { MAIN_CODEX_ACCOUNT_ID } from "../src/codex/main-account";
 import { CODEX_REAUTH_ACTION } from "../src/oauth/health";
-import { getAccountSet, getAuthStorePath, markAccountNeedsReauth, saveCredential } from "../src/oauth/store";
+import {
+  getAccountSet,
+  getAuthStorePath,
+  markAccountNeedsReauth,
+  saveCredential,
+} from "../src/oauth/store";
 
 const origHome = process.env.HOME;
 const origOcxHome = process.env.OPENCODEX_HOME;
 let tmp: string;
 
 beforeEach(() => {
-  tmp = join(tmpdir(), `doctor-oauth-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+  tmp = join(
+    tmpdir(),
+    `doctor-oauth-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+  );
   mkdirSync(tmp, { recursive: true });
   process.env.HOME = tmp;
   process.env.OPENCODEX_HOME = join(tmp, "ocx");
@@ -44,7 +59,8 @@ describe("collectOAuthDoctorChecks", () => {
       findLiveProxyImpl: async () => null,
     });
     const warn = checks.find(
-      (c) => c.level === "WARN" && c.message.includes("requires reauthentication"),
+      (c) =>
+        c.level === "WARN" && c.message.includes("requires reauthentication"),
     );
     expect(warn).toBeTruthy();
     expect(warn!.message).toContain("Action:");
@@ -59,17 +75,42 @@ describe("collectOAuthDoctorChecks", () => {
     const checks = await collectOAuthDoctorChecks(Date.now(), {
       findLiveProxyImpl: async () => null,
     });
-    expect(checks.some((c) => c.level === "OK" && c.message.includes("atomic auth.json updates"))).toBe(true);
-    expect(checks.some((c) => c.level === "OK" && c.message.includes("Token refresh single-flight is active"))).toBe(true);
-    expect(checks.some((c) => c.level === "OK" && c.message.includes("pass-through client metadata"))).toBe(true);
-    expect(checks.some((c) => c.message.includes("No fabricated official-client metadata detected"))).toBe(false);
+    expect(
+      checks.some(
+        (c) =>
+          c.level === "OK" && c.message.includes("atomic auth.json updates"),
+      ),
+    ).toBe(true);
+    expect(
+      checks.some(
+        (c) =>
+          c.level === "OK" &&
+          c.message.includes("Token refresh single-flight is active"),
+      ),
+    ).toBe(true);
+    expect(
+      checks.some(
+        (c) =>
+          c.level === "OK" &&
+          c.message.includes("pass-through client metadata"),
+      ),
+    ).toBe(true);
+    expect(
+      checks.some((c) =>
+        c.message.includes("No fabricated official-client metadata detected"),
+      ),
+    ).toBe(false);
   });
 
   test("labels Codex health unavailable when proxy is down", async () => {
     const checks = await collectOAuthDoctorChecks(Date.now(), {
       findLiveProxyImpl: async () => null,
     });
-    const warn = checks.find((c) => c.level === "WARN" && c.message.includes("Codex account health unavailable"));
+    const warn = checks.find(
+      (c) =>
+        c.level === "WARN" &&
+        c.message.includes("Codex account health unavailable"),
+    );
     expect(warn).toBeTruthy();
     expect(warn!.message).toContain("Action:");
     expect(warn!.message).toContain("management API unavailable");
@@ -79,22 +120,36 @@ describe("collectOAuthDoctorChecks", () => {
 
   test("Codex needsReauth WARN comes from management API, not CLI process maps", async () => {
     const checks = await collectOAuthDoctorChecks(Date.now(), {
-      findLiveProxyImpl: async () => ({ hostname: "127.0.0.1", port: 19191, pid: null }),
+      findLiveProxyImpl: async () => ({
+        hostname: "127.0.0.1",
+        port: 19191,
+        pid: null,
+      }),
       fetchImpl: async () =>
-        new Response(JSON.stringify({
-          accounts: [{
-            id: MAIN_CODEX_ACCOUNT_ID,
-            health: { status: "reauth_required", reason: "refresh_failed" },
-          }],
-        }), { status: 200 }),
+        new Response(
+          JSON.stringify({
+            accounts: [
+              {
+                id: MAIN_CODEX_ACCOUNT_ID,
+                health: { status: "reauth_required", reason: "refresh_failed" },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
     });
     const warn = checks.find(
-      (c) => c.level === "WARN" && c.message.includes("requires reauthentication"),
+      (c) =>
+        c.level === "WARN" && c.message.includes("requires reauthentication"),
     );
     expect(warn).toBeTruthy();
     expect(warn!.message).toContain(`Action: ${CODEX_REAUTH_ACTION}`);
     expect(warn!.message).not.toContain("ocx login codex");
-    expect(checks.some((c) => c.message.includes("Codex account health unavailable"))).toBe(false);
+    expect(
+      checks.some((c) =>
+        c.message.includes("Codex account health unavailable"),
+      ),
+    ).toBe(false);
   });
 
   test("every WARN includes a recovery Action", async () => {
@@ -108,9 +163,11 @@ describe("collectOAuthDoctorChecks", () => {
     const set = getAccountSet("xai")!;
     await markAccountNeedsReauth("xai", set.activeAccountId, true);
 
-    const warns = (await collectOAuthDoctorChecks(Date.now(), {
-      findLiveProxyImpl: async () => null,
-    })).filter((c) => c.level === "WARN");
+    const warns = (
+      await collectOAuthDoctorChecks(Date.now(), {
+        findLiveProxyImpl: async () => null,
+      })
+    ).filter((c) => c.level === "WARN");
     expect(warns.length).toBeGreaterThan(0);
     for (const warn of warns) {
       expect(warn.message).toMatch(/Action:/);
@@ -129,7 +186,9 @@ describe("collectOAuthDoctorChecks", () => {
     const before = readFileSync(path);
     const beforeStat = statSync(path);
 
-    await collectOAuthDoctorChecks(Date.now(), { findLiveProxyImpl: async () => null });
+    await collectOAuthDoctorChecks(Date.now(), {
+      findLiveProxyImpl: async () => null,
+    });
 
     expect(readFileSync(path)).toEqual(before);
     expect(statSync(path).mtimeMs).toBe(beforeStat.mtimeMs);
@@ -141,7 +200,9 @@ describe("collectOAuthDoctorChecks", () => {
     const path = getAuthStorePath();
     writeFileSync(path, "{not-json", { mode: 0o600 });
 
-    await collectOAuthDoctorChecks(Date.now(), { findLiveProxyImpl: async () => null });
+    await collectOAuthDoctorChecks(Date.now(), {
+      findLiveProxyImpl: async () => null,
+    });
 
     expect(readFileSync(path, "utf8")).toBe("{not-json");
     // loadAuthStore would create auth.json.bak*; peek must not.

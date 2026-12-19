@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -7,7 +13,9 @@ import {
   syncClaudePersistentSessionEnv,
 } from "../src/claude/persistent-session-env";
 
-function withTempDirs(run: (claudeDir: string, stateDir: string) => void): void {
+function withTempDirs(
+  run: (claudeDir: string, stateDir: string) => void,
+): void {
   const root = mkdtempSync(join(tmpdir(), "ocx-claude-persistent-env-"));
   const claudeDir = join(root, ".claude");
   const stateDir = join(root, ".opencodex");
@@ -21,7 +29,9 @@ function withTempDirs(run: (claudeDir: string, stateDir: string) => void): void 
 }
 
 function readSettings(claudeDir: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(claudeDir, "settings.json"), "utf8")) as Record<string, unknown>;
+  return JSON.parse(
+    readFileSync(join(claudeDir, "settings.json"), "utf8"),
+  ) as Record<string, unknown>;
 }
 
 describe("Claude supervisor environment persistence", () => {
@@ -47,17 +57,28 @@ describe("Claude supervisor environment persistence", () => {
 
   test("merges into settings.json without disturbing unrelated settings", () => {
     withTempDirs((claudeDir, stateDir) => {
-      writeFileSync(join(claudeDir, "settings.json"), JSON.stringify({
-        theme: "dark",
-        permissions: { allow: ["Bash(git status)"] },
-        env: { KEEP_ME: "yes" },
-      }, null, 2));
+      writeFileSync(
+        join(claudeDir, "settings.json"),
+        JSON.stringify(
+          {
+            theme: "dark",
+            permissions: { allow: ["Bash(git status)"] },
+            env: { KEEP_ME: "yes" },
+          },
+          null,
+          2,
+        ),
+      );
 
-      const result = syncClaudePersistentSessionEnv({
-        ANTHROPIC_BASE_URL: "http://127.0.0.1:10123",
-        ANTHROPIC_AUTH_TOKEN: "opencodex-proxy",
-        CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1",
-      }, stateDir, claudeDir);
+      const result = syncClaudePersistentSessionEnv(
+        {
+          ANTHROPIC_BASE_URL: "http://127.0.0.1:10123",
+          ANTHROPIC_AUTH_TOKEN: "opencodex-proxy",
+          CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1",
+        },
+        stateDir,
+        claudeDir,
+      );
 
       expect(result.synced).toBe(true);
       const settings = readSettings(claudeDir);
@@ -75,21 +96,40 @@ describe("Claude supervisor environment persistence", () => {
 
   test("restores the user's prior token when OCX switches to subscription mode", () => {
     withTempDirs((claudeDir, stateDir) => {
-      writeFileSync(join(claudeDir, "settings.json"), JSON.stringify({
-        env: {
-          ANTHROPIC_AUTH_TOKEN: "user-token",
-          CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
-        },
-      }, null, 2));
+      writeFileSync(
+        join(claudeDir, "settings.json"),
+        JSON.stringify(
+          {
+            env: {
+              ANTHROPIC_AUTH_TOKEN: "user-token",
+              CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
+            },
+          },
+          null,
+          2,
+        ),
+      );
 
-      expect(syncClaudePersistentSessionEnv({
-        ANTHROPIC_BASE_URL: "http://127.0.0.1:10100",
-        ANTHROPIC_AUTH_TOKEN: "opencodex-proxy",
-      }, stateDir, claudeDir).synced).toBe(true);
+      expect(
+        syncClaudePersistentSessionEnv(
+          {
+            ANTHROPIC_BASE_URL: "http://127.0.0.1:10100",
+            ANTHROPIC_AUTH_TOKEN: "opencodex-proxy",
+          },
+          stateDir,
+          claudeDir,
+        ).synced,
+      ).toBe(true);
 
-      expect(syncClaudePersistentSessionEnv({
-        ANTHROPIC_BASE_URL: "http://127.0.0.1:10101",
-      }, stateDir, claudeDir).synced).toBe(true);
+      expect(
+        syncClaudePersistentSessionEnv(
+          {
+            ANTHROPIC_BASE_URL: "http://127.0.0.1:10101",
+          },
+          stateDir,
+          claudeDir,
+        ).synced,
+      ).toBe(true);
 
       const env = readSettings(claudeDir).env as Record<string, unknown>;
       expect(env.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:10101");
@@ -100,17 +140,30 @@ describe("Claude supervisor environment persistence", () => {
 
   test("drops stale opencodex-loopback markers left in settings.env", () => {
     withTempDirs((claudeDir, stateDir) => {
-      writeFileSync(join(claudeDir, "settings.json"), JSON.stringify({
-        env: {
-          ANTHROPIC_AUTH_TOKEN: "opencodex-loopback",
-          ANTHROPIC_BASE_URL: "http://127.0.0.1:10100",
-          CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "0",
-        },
-      }, null, 2));
+      writeFileSync(
+        join(claudeDir, "settings.json"),
+        JSON.stringify(
+          {
+            env: {
+              ANTHROPIC_AUTH_TOKEN: "opencodex-loopback",
+              ANTHROPIC_BASE_URL: "http://127.0.0.1:10100",
+              CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "0",
+            },
+          },
+          null,
+          2,
+        ),
+      );
 
-      expect(syncClaudePersistentSessionEnv({
-        ANTHROPIC_BASE_URL: "http://127.0.0.1:10100",
-      }, stateDir, claudeDir).synced).toBe(true);
+      expect(
+        syncClaudePersistentSessionEnv(
+          {
+            ANTHROPIC_BASE_URL: "http://127.0.0.1:10100",
+          },
+          stateDir,
+          claudeDir,
+        ).synced,
+      ).toBe(true);
 
       const env = readSettings(claudeDir).env as Record<string, unknown>;
       expect(env.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
@@ -123,18 +176,43 @@ describe("Claude supervisor environment persistence", () => {
     withTempDirs((claudeDir, stateDir) => {
       // An older launch journaled our own dummy as the "user's" prior token. Restoring
       // it would reinstate the marker on every subscription-mode sync.
-      writeFileSync(join(claudeDir, "settings.json"), JSON.stringify({
-        env: { ANTHROPIC_AUTH_TOKEN: "opencodex-loopback" },
-      }, null, 2));
-      writeFileSync(join(stateDir, "claude-persistent-env.json"), JSON.stringify({
-        version: 1,
-        settingsPath: join(claudeDir, "settings.json"),
-        previous: { ANTHROPIC_AUTH_TOKEN: { present: true, value: "opencodex-loopback" } },
-      }, null, 2));
+      writeFileSync(
+        join(claudeDir, "settings.json"),
+        JSON.stringify(
+          {
+            env: { ANTHROPIC_AUTH_TOKEN: "opencodex-loopback" },
+          },
+          null,
+          2,
+        ),
+      );
+      writeFileSync(
+        join(stateDir, "claude-persistent-env.json"),
+        JSON.stringify(
+          {
+            version: 1,
+            settingsPath: join(claudeDir, "settings.json"),
+            previous: {
+              ANTHROPIC_AUTH_TOKEN: {
+                present: true,
+                value: "opencodex-loopback",
+              },
+            },
+          },
+          null,
+          2,
+        ),
+      );
 
-      expect(syncClaudePersistentSessionEnv({
-        ANTHROPIC_BASE_URL: "http://127.0.0.1:10100",
-      }, stateDir, claudeDir).synced).toBe(true);
+      expect(
+        syncClaudePersistentSessionEnv(
+          {
+            ANTHROPIC_BASE_URL: "http://127.0.0.1:10100",
+          },
+          stateDir,
+          claudeDir,
+        ).synced,
+      ).toBe(true);
 
       const env = readSettings(claudeDir).env as Record<string, unknown>;
       expect(env.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
@@ -147,9 +225,13 @@ describe("Claude supervisor environment persistence", () => {
       const path = join(claudeDir, "settings.json");
       writeFileSync(path, "{broken-json");
 
-      const result = syncClaudePersistentSessionEnv({
-        ANTHROPIC_BASE_URL: "http://127.0.0.1:10100",
-      }, stateDir, claudeDir);
+      const result = syncClaudePersistentSessionEnv(
+        {
+          ANTHROPIC_BASE_URL: "http://127.0.0.1:10100",
+        },
+        stateDir,
+        claudeDir,
+      );
 
       expect(result.synced).toBe(false);
       expect(result.warning).toContain("could not be persisted");

@@ -1,9 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { createGoogleAdapter } from "../src/adapters/google";
-import { getDebugLogEntries, resetDebugLogBufferForTests } from "../src/lib/debug-log-buffer";
-import { resetDebugSettingsForTests, setDebugSettings } from "../src/lib/debug-settings";
+import {
+  getDebugLogEntries,
+  resetDebugLogBufferForTests,
+} from "../src/lib/debug-log-buffer";
+import {
+  resetDebugSettingsForTests,
+  setDebugSettings,
+} from "../src/lib/debug-settings";
 import { PROVIDER_REGISTRY } from "../src/providers/registry";
-import type { AdapterEvent, OcxParsedRequest, OcxProviderConfig } from "../src/types";
+import type {
+  AdapterEvent,
+  OcxParsedRequest,
+  OcxProviderConfig,
+} from "../src/types";
 
 function parsed(stream = false): OcxParsedRequest {
   return {
@@ -14,7 +24,9 @@ function parsed(stream = false): OcxParsedRequest {
   } as OcxParsedRequest;
 }
 
-function provider(overrides: Partial<OcxProviderConfig> = {}): OcxProviderConfig {
+function provider(
+  overrides: Partial<OcxProviderConfig> = {},
+): OcxProviderConfig {
   return {
     adapter: "google",
     baseUrl: "https://generativelanguage.googleapis.com",
@@ -24,7 +36,9 @@ function provider(overrides: Partial<OcxProviderConfig> = {}): OcxProviderConfig
   };
 }
 
-function antigravityProvider(overrides: Partial<OcxProviderConfig> = {}): OcxProviderConfig {
+function antigravityProvider(
+  overrides: Partial<OcxProviderConfig> = {},
+): OcxProviderConfig {
   return provider({
     baseUrl: "https://daily-cloudcode-pa.googleapis.com",
     apiKey: "antigravity-test-token",
@@ -36,20 +50,29 @@ function antigravityProvider(overrides: Partial<OcxProviderConfig> = {}): OcxPro
 }
 
 function sseResponse(chunks: unknown[]): Response {
-  const body = chunks.map(chunk => `data: ${JSON.stringify(chunk)}\n`).join("\n") + "\n";
-  return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+  const body =
+    chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n`).join("\n") + "\n";
+  return new Response(body, {
+    status: 200,
+    headers: { "content-type": "text/event-stream" },
+  });
 }
 
 function byteStreamResponse(chunks: Uint8Array[]): Response {
-  return new Response(new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const chunk of chunks) controller.enqueue(chunk);
-      controller.close();
-    },
-  }), { status: 200, headers: { "content-type": "text/event-stream" } });
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(chunk);
+        controller.close();
+      },
+    }),
+    { status: 200, headers: { "content-type": "text/event-stream" } },
+  );
 }
 
-async function collect(events: AsyncGenerator<AdapterEvent>): Promise<AdapterEvent[]> {
+async function collect(
+  events: AsyncGenerator<AdapterEvent>,
+): Promise<AdapterEvent[]> {
   const collected: AdapterEvent[] = [];
   for await (const event of events) collected.push(event);
   return collected;
@@ -73,7 +96,9 @@ describe("google provider hardening", () => {
   });
 
   test("Antigravity rejects a blank baseUrl instead of substituting a default", async () => {
-    const adapter = createGoogleAdapter(antigravityProvider({ baseUrl: "   " }));
+    const adapter = createGoogleAdapter(
+      antigravityProvider({ baseUrl: "   " }),
+    );
 
     await expect(adapter.buildRequest(parsed())).rejects.toThrow(
       "google-antigravity requires a non-empty baseUrl",
@@ -82,73 +107,93 @@ describe("google provider hardening", () => {
 
   test("Antigravity rejects flat Gemini payloads without the response wrapper", async () => {
     const adapter = createGoogleAdapter(antigravityProvider());
-    const flatPayload = { candidates: [{ content: { parts: [{ text: "unexpected" }] } }] };
+    const flatPayload = {
+      candidates: [{ content: { parts: [{ text: "unexpected" }] } }],
+    };
 
-    const streamEvents = await collect(adapter.parseStream(sseResponse([flatPayload])));
+    const streamEvents = await collect(
+      adapter.parseStream(sseResponse([flatPayload])),
+    );
     const responseEvents = await adapter.parseResponse!(
       new Response(JSON.stringify(flatPayload), { status: 200 }),
     );
 
-    const expected = [{
-      type: "error",
-      message: "google-antigravity response missing response wrapper",
-    }];
+    const expected = [
+      {
+        type: "error",
+        message: "google-antigravity response missing response wrapper",
+      },
+    ];
     expect(streamEvents).toEqual(expected);
     expect(responseEvents).toEqual(expected);
   });
 
   test("truncated final JSON is a terminal stream error", async () => {
-    const events = await collect(createGoogleAdapter(provider()).parseStream(
-      new Response('data: {"candidates":[{"finishReason":"STOP"}', {
-        headers: { "content-type": "text/event-stream" },
-      }),
-    ));
+    const events = await collect(
+      createGoogleAdapter(provider()).parseStream(
+        new Response('data: {"candidates":[{"finishReason":"STOP"}', {
+          headers: { "content-type": "text/event-stream" },
+        }),
+      ),
+    );
 
     expect(events.at(-1)).toEqual({
       type: "error",
       message: "malformed upstream SSE data frame",
     });
-    expect(events.some(event => event.type === "done")).toBe(false);
+    expect(events.some((event) => event.type === "done")).toBe(false);
   });
 
   test("EOF residual data frame without a trailing newline is parsed", async () => {
-    const events = await collect(createGoogleAdapter(provider()).parseStream(
-      new Response('data:{"candidates":[{"content":{"parts":[{"text":"final"}]},"finishReason":"STOP"}]}', {
-        headers: { "content-type": "text/event-stream" },
-      }),
-    ));
+    const events = await collect(
+      createGoogleAdapter(provider()).parseStream(
+        new Response(
+          'data:{"candidates":[{"content":{"parts":[{"text":"final"}]},"finishReason":"STOP"}]}',
+          {
+            headers: { "content-type": "text/event-stream" },
+          },
+        ),
+      ),
+    );
 
     expect(events).toContainEqual({ type: "text_delta", text: "final" });
     expect(events.at(-1)?.type).toBe("done");
-    expect(events.some(event => event.type === "error")).toBe(false);
+    expect(events.some((event) => event.type === "error")).toBe(false);
   });
 
   test("comment and blank keepalives emit at most one heartbeat per read batch", async () => {
     const encoder = new TextEncoder();
-    const events = await collect(createGoogleAdapter(provider()).parseStream(
-      byteStreamResponse([
-        encoder.encode(": keepalive\n\n"),
-        encoder.encode("\n"),
-      ]),
-    ));
+    const events = await collect(
+      createGoogleAdapter(provider()).parseStream(
+        byteStreamResponse([
+          encoder.encode(": keepalive\n\n"),
+          encoder.encode("\n"),
+        ]),
+      ),
+    );
 
-    expect(events.filter(event => event.type === "heartbeat")).toEqual([
+    expect(events.filter((event) => event.type === "heartbeat")).toEqual([
       { type: "heartbeat" },
       { type: "heartbeat" },
     ]);
   });
 
   test("keepalives do not add a heartbeat to a batch that emitted content", async () => {
-    const events = await collect(createGoogleAdapter(provider()).parseStream(
-      new Response([
-        ": keepalive",
-        'data: {"candidates":[{"content":{"parts":[{"text":"final"}]},"finishReason":"STOP"}]}',
-        "",
-        "",
-      ].join("\n"), { headers: { "content-type": "text/event-stream" } }),
-    ));
+    const events = await collect(
+      createGoogleAdapter(provider()).parseStream(
+        new Response(
+          [
+            ": keepalive",
+            'data: {"candidates":[{"content":{"parts":[{"text":"final"}]},"finishReason":"STOP"}]}',
+            "",
+            "",
+          ].join("\n"),
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+      ),
+    );
 
-    expect(events.filter(event => event.type === "heartbeat")).toEqual([]);
+    expect(events.filter((event) => event.type === "heartbeat")).toEqual([]);
     expect(events).toContainEqual({ type: "text_delta", text: "final" });
   });
 
@@ -156,18 +201,25 @@ describe("google provider hardening", () => {
     resetDebugLogBufferForTests();
     setDebugSettings({ debug: true });
     try {
-      const events = await collect(createGoogleAdapter(provider()).parseStream(
-        new Response([
-          ": keepalive",
-          "garbage",
-          'data: {"candidates":[{"finishReason":"STOP"}]}',
-          "",
-          "",
-        ].join("\n"), { headers: { "content-type": "text/event-stream" } }),
-      ));
+      const events = await collect(
+        createGoogleAdapter(provider()).parseStream(
+          new Response(
+            [
+              ": keepalive",
+              "garbage",
+              'data: {"candidates":[{"finishReason":"STOP"}]}',
+              "",
+              "",
+            ].join("\n"),
+            { headers: { "content-type": "text/event-stream" } },
+          ),
+        ),
+      );
 
       expect(events).toContainEqual({ type: "heartbeat" });
-      const dropped = getDebugLogEntries().filter(entry => entry.line.includes("[ocx:frame-drop] google"));
+      const dropped = getDebugLogEntries().filter((entry) =>
+        entry.line.includes("[ocx:frame-drop] google"),
+      );
       expect(dropped).toHaveLength(1);
       expect(dropped[0]?.line).toContain("bytes=7");
     } finally {
@@ -177,53 +229,73 @@ describe("google provider hardening", () => {
   });
 
   test("EOF comment residual is liveness instead of a truncation error", async () => {
-    const events = await collect(createGoogleAdapter(provider()).parseStream(
-      new Response([
-        'data: {"candidates":[{"content":{"parts":[{"text":"final"}]},"finishReason":"STOP"}]}',
-        "",
-        ": trailing keepalive",
-      ].join("\n"), { headers: { "content-type": "text/event-stream" } }),
-    ));
+    const events = await collect(
+      createGoogleAdapter(provider()).parseStream(
+        new Response(
+          [
+            'data: {"candidates":[{"content":{"parts":[{"text":"final"}]},"finishReason":"STOP"}]}',
+            "",
+            ": trailing keepalive",
+          ].join("\n"),
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+      ),
+    );
 
     expect(events).toContainEqual({ type: "heartbeat" });
     expect(events.at(-1)?.type).toBe("done");
-    expect(events.some(event => event.type === "error")).toBe(false);
+    expect(events.some((event) => event.type === "error")).toBe(false);
   });
 
   test("EOF after content without a terminal signal fails closed", async () => {
-    const events = await collect(createGoogleAdapter(provider()).parseStream(
-      new Response('data: {"candidates":[{"content":{"parts":[{"text":"partial"}]}}]}\n\n', {
-        headers: { "content-type": "text/event-stream" },
-      }),
-    ));
+    const events = await collect(
+      createGoogleAdapter(provider()).parseStream(
+        new Response(
+          'data: {"candidates":[{"content":{"parts":[{"text":"partial"}]}}]}\n\n',
+          {
+            headers: { "content-type": "text/event-stream" },
+          },
+        ),
+      ),
+    );
 
     expect(events.at(-1)).toEqual({
       type: "error",
-      message: "upstream stream ended without a terminal signal — possible truncation",
+      message:
+        "upstream stream ended without a terminal signal — possible truncation",
     });
-    expect(events.some(event => event.type === "done")).toBe(false);
+    expect(events.some((event) => event.type === "done")).toBe(false);
   });
 
   test("partial UTF-8 bytes after a valid STOP terminal fail closed", async () => {
     const encoder = new TextEncoder();
-    const terminal = encoder.encode('data: {"candidates":[{"finishReason":"STOP"}]}\n\n');
-    const events = await collect(createGoogleAdapter(provider()).parseStream(
-      byteStreamResponse([terminal, new Uint8Array([0xe2, 0x82])]),
-    ));
+    const terminal = encoder.encode(
+      'data: {"candidates":[{"finishReason":"STOP"}]}\n\n',
+    );
+    const events = await collect(
+      createGoogleAdapter(provider()).parseStream(
+        byteStreamResponse([terminal, new Uint8Array([0xe2, 0x82])]),
+      ),
+    );
 
     expect(events.at(-1)?.type).toBe("error");
-    expect(events.some(event => event.type === "done")).toBe(false);
+    expect(events.some((event) => event.type === "done")).toBe(false);
   });
 
   test("non-frame garbage after a valid STOP terminal fails closed", async () => {
-    const events = await collect(createGoogleAdapter(provider()).parseStream(
-      new Response('data: {"candidates":[{"finishReason":"STOP"}]}\n\ngarbage', {
-        headers: { "content-type": "text/event-stream" },
-      }),
-    ));
+    const events = await collect(
+      createGoogleAdapter(provider()).parseStream(
+        new Response(
+          'data: {"candidates":[{"finishReason":"STOP"}]}\n\ngarbage',
+          {
+            headers: { "content-type": "text/event-stream" },
+          },
+        ),
+      ),
+    );
 
     expect(events.at(-1)?.type).toBe("error");
-    expect(events.some(event => event.type === "done")).toBe(false);
+    expect(events.some((event) => event.type === "done")).toBe(false);
   });
 
   test("non-streaming responses surface the upstream error message", async () => {
@@ -260,30 +332,41 @@ describe("google provider hardening", () => {
 
     const events = await adapter.parseResponse!(oversized);
 
-    expect(events).toEqual([{ type: "error", message: expect.stringContaining("google response too large") }]);
+    expect(events).toEqual([
+      {
+        type: "error",
+        message: expect.stringContaining("google response too large"),
+      },
+    ]);
     expect(events[0].type).toBe("error");
   });
 
   test("non-streaming responses accept Content-Length under the cap", async () => {
     const adapter = createGoogleAdapter(provider());
-    const body = { candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }] };
+    const body = {
+      candidates: [
+        { content: { parts: [{ text: "ok" }] }, finishReason: "STOP" },
+      ],
+    };
     const response = new Response(JSON.stringify(body), {
       status: 200,
       headers: { "content-length": String(JSON.stringify(body).length) },
     });
 
     const events = await adapter.parseResponse!(response);
-    expect(events.some(e => e.type === "done")).toBe(true);
-    expect(events.some(e => e.type === "error")).toBe(false);
+    expect(events.some((e) => e.type === "done")).toBe(true);
+    expect(events.some((e) => e.type === "error")).toBe(false);
   });
 
   test("sends Gemini Flash thinkingLevel only for direct AI Studio requests", async () => {
-    const direct = createGoogleAdapter(provider({
-      modelReasoningEfforts: {
-        "gemini-3.5-flash": ["minimal", "low", "medium", "high"],
-        "gemini-3.6-flash": ["minimal", "low", "medium", "high"],
-      },
-    }));
+    const direct = createGoogleAdapter(
+      provider({
+        modelReasoningEfforts: {
+          "gemini-3.5-flash": ["minimal", "low", "medium", "high"],
+          "gemini-3.6-flash": ["minimal", "low", "medium", "high"],
+        },
+      }),
+    );
     const high = await direct.buildRequest({
       ...parsed(),
       modelId: "gemini-3.6-flash",
@@ -298,51 +381,87 @@ describe("google provider hardening", () => {
       modelId: "gemini-3.5-flash",
       options: { reasoning: "medium" },
     });
-    const antigravity = await createGoogleAdapter(antigravityProvider()).buildRequest({
+    const antigravity = await createGoogleAdapter(
+      antigravityProvider(),
+    ).buildRequest({
       ...parsed(),
       modelId: "gemini-3.6-flash-high",
       options: { reasoning: "high" },
     });
 
-    expect(JSON.parse(high.body).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "high" });
+    expect(JSON.parse(high.body).generationConfig.thinkingConfig).toEqual({
+      thinkingLevel: "high",
+    });
     expect(JSON.parse(unset.body).generationConfig).toBeUndefined();
-    expect(JSON.parse(legacy.body).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "medium" });
-    expect(JSON.parse(antigravity.body).request.generationConfig).toBeUndefined();
+    expect(JSON.parse(legacy.body).generationConfig.thinkingConfig).toEqual({
+      thinkingLevel: "medium",
+    });
+    expect(
+      JSON.parse(antigravity.body).request.generationConfig,
+    ).toBeUndefined();
   });
 
   test("publishes audited AI Studio metadata while Vertex stays frozen", () => {
-    const google = PROVIDER_REGISTRY.find(entry => entry.id === "google");
-    const vertex = PROVIDER_REGISTRY.find(entry => entry.id === "google-vertex");
+    const google = PROVIDER_REGISTRY.find((entry) => entry.id === "google");
+    const vertex = PROVIDER_REGISTRY.find(
+      (entry) => entry.id === "google-vertex",
+    );
 
     expect(google?.defaultModel).toBe("gemini-3.5-flash");
-    expect(google?.models).toEqual(["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-pro-preview"]);
+    expect(google?.models).toEqual([
+      "gemini-3.6-flash",
+      "gemini-3.5-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-pro-preview",
+    ]);
     expect(google?.modelContextWindows?.["gemini-3.6-flash"]).toBe(1_048_576);
     expect(google?.modelContextWindows?.["gemini-3.5-flash"]).toBe(1_000_000);
     // Combo members (google-combo) require a positive contextWindow on every target.
-    expect(google?.modelContextWindows?.["gemini-3.1-pro-preview"]).toBe(1_048_576);
-    expect(google?.modelInputModalities?.["gemini-3.6-flash"]).toEqual(["text", "image"]);
-    expect(google?.modelInputModalities?.["gemini-3.1-pro-preview"]).toEqual(["text", "image"]);
+    expect(google?.modelContextWindows?.["gemini-3.1-pro-preview"]).toBe(
+      1_048_576,
+    );
+    expect(google?.modelInputModalities?.["gemini-3.6-flash"]).toEqual([
+      "text",
+      "image",
+    ]);
+    expect(google?.modelInputModalities?.["gemini-3.1-pro-preview"]).toEqual([
+      "text",
+      "image",
+    ]);
     expect(google?.modelDiscovery?.envelopeKeys).toEqual(["models"]);
     expect(google?.modelDiscovery?.idField).toBe("name");
     expect(google?.modelDiscovery?.idStripPrefix).toBe("models/");
     expect(google?.modelReasoningEfforts?.["gemini-3.6-flash"]).toEqual([
-      "minimal", "low", "medium", "high",
+      "minimal",
+      "low",
+      "medium",
+      "high",
     ]);
     expect(google?.modelReasoningEfforts?.["gemini-3.5-flash"]).toEqual([
-      "minimal", "low", "medium", "high",
+      "minimal",
+      "low",
+      "medium",
+      "high",
     ]);
     expect(google?.modelReasoningEfforts?.["gemini-3.1-pro-preview"]).toEqual([
-      "low", "medium", "high",
+      "low",
+      "medium",
+      "high",
     ]);
     expect(vertex?.defaultModel).toBe("gemini-3-pro");
   });
 
   test("registers gemini-3.5-flash-lite with its multimodal context metadata", () => {
-    const google = PROVIDER_REGISTRY.find(entry => entry.id === "google");
+    const google = PROVIDER_REGISTRY.find((entry) => entry.id === "google");
 
     expect(google?.models).toContain("gemini-3.5-flash-lite");
-    expect(google?.modelContextWindows?.["gemini-3.5-flash-lite"]).toBe(1_048_576);
-    expect(google?.modelInputModalities?.["gemini-3.5-flash-lite"]).toEqual(["text", "image"]);
+    expect(google?.modelContextWindows?.["gemini-3.5-flash-lite"]).toBe(
+      1_048_576,
+    );
+    expect(google?.modelInputModalities?.["gemini-3.5-flash-lite"]).toEqual([
+      "text",
+      "image",
+    ]);
   });
 });
 
@@ -352,20 +471,30 @@ describe("google SSE framing via the shared decoder", () => {
     setDebugSettings({ debug: true });
     try {
       const encoder = new TextEncoder();
-      const events = await collect(createGoogleAdapter(provider()).parseStream(
-        byteStreamResponse([
-          encoder.encode('data: {"candidates":[{"content":{"parts":[{"text":"he"}]}}]}\r'),
-          encoder.encode('\n\r\ndata:{"candidates":[{"content":{"parts":[{"text":"llo"}]},"finishReason":"STOP"}]}\r\n'),
-          encoder.encode("\r\n"),
-        ]),
-      ));
+      const events = await collect(
+        createGoogleAdapter(provider()).parseStream(
+          byteStreamResponse([
+            encoder.encode(
+              'data: {"candidates":[{"content":{"parts":[{"text":"he"}]}}]}\r',
+            ),
+            encoder.encode(
+              '\n\r\ndata:{"candidates":[{"content":{"parts":[{"text":"llo"}]},"finishReason":"STOP"}]}\r\n',
+            ),
+            encoder.encode("\r\n"),
+          ]),
+        ),
+      );
 
-      expect(events.filter(event => event.type === "text_delta")).toEqual([
+      expect(events.filter((event) => event.type === "text_delta")).toEqual([
         { type: "text_delta", text: "he" },
         { type: "text_delta", text: "llo" },
       ]);
       expect(events.at(-1)?.type).toBe("done");
-      expect(getDebugLogEntries().some(entry => entry.line.includes("[ocx:frame-drop] google"))).toBe(false);
+      expect(
+        getDebugLogEntries().some((entry) =>
+          entry.line.includes("[ocx:frame-drop] google"),
+        ),
+      ).toBe(false);
     } finally {
       resetDebugSettingsForTests();
       resetDebugLogBufferForTests();
@@ -373,15 +502,20 @@ describe("google SSE framing via the shared decoder", () => {
   });
 
   test("data lines without blank-line delimiters still parse one frame per line", async () => {
-    const events = await collect(createGoogleAdapter(provider()).parseStream(
-      new Response([
-        'data: {"candidates":[{"content":{"parts":[{"text":"a"}]}}]}',
-        'data: {"candidates":[{"content":{"parts":[{"text":"b"}]},"finishReason":"STOP"}]}',
-        "",
-      ].join("\n"), { headers: { "content-type": "text/event-stream" } }),
-    ));
+    const events = await collect(
+      createGoogleAdapter(provider()).parseStream(
+        new Response(
+          [
+            'data: {"candidates":[{"content":{"parts":[{"text":"a"}]}}]}',
+            'data: {"candidates":[{"content":{"parts":[{"text":"b"}]},"finishReason":"STOP"}]}',
+            "",
+          ].join("\n"),
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+      ),
+    );
 
-    expect(events.filter(event => event.type === "text_delta")).toEqual([
+    expect(events.filter((event) => event.type === "text_delta")).toEqual([
       { type: "text_delta", text: "a" },
       { type: "text_delta", text: "b" },
     ]);

@@ -1,5 +1,8 @@
 import type { TFn } from "../../../i18n/shared";
-import { SegmentedControl, SegmentedOption } from "../../../components/primitives/segmented-control";
+import {
+  SegmentedControl,
+  SegmentedOption,
+} from "../../../components/primitives/segmented-control";
 import type { Range, UsageSurface } from "../model/usage-report";
 export default function UsageFilters({
   surface,

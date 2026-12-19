@@ -11,7 +11,9 @@ let previousGlobals: Record<(typeof globals)[number], unknown>;
 let testWindow: Window;
 
 function install() {
-  previousGlobals = Object.fromEntries(globals.map(key => [key, Reflect.get(globalThis, key)])) as typeof previousGlobals;
+  previousGlobals = Object.fromEntries(
+    globals.map((key) => [key, Reflect.get(globalThis, key)]),
+  ) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/" });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
@@ -25,7 +27,10 @@ function install() {
 function restore() {
   testWindow.close();
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previousGlobals[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previousGlobals[key],
+    });
   }
 }
 
@@ -34,7 +39,11 @@ afterEach(restore);
 test("session list cache round-trips non-secret JSON shapes", () => {
   install();
   writeSessionListCache("ocx.test", { range: "30d", surface: "claude", n: 3 });
-  expect(readSessionListCache<{ range: string; surface: string; n: number }>("ocx.test")).toEqual({
+  expect(
+    readSessionListCache<{ range: string; surface: string; n: number }>(
+      "ocx.test",
+    ),
+  ).toEqual({
     range: "30d",
     surface: "claude",
     n: 3,

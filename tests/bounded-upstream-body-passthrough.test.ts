@@ -8,18 +8,31 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { saveCodexAccountCredential } from "../src/codex/account-store";
-import { clearAccountNeedsReauth, clearAccountQuota, updateAccountQuota } from "../src/codex/auth-api";
-import { clearCodexUpstreamHealth, clearThreadAccountMap } from "../src/codex/routing";
+import {
+  clearAccountNeedsReauth,
+  clearAccountQuota,
+  updateAccountQuota,
+} from "../src/codex/auth-api";
+import {
+  clearCodexUpstreamHealth,
+  clearThreadAccountMap,
+} from "../src/codex/routing";
 import { saveConfig } from "../src/config";
 import { UPSTREAM_SUCCESS_BODY_MAX_BYTES } from "../src/lib/bounded-body";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 const previousApiToken = process.env.OPENCODEX_API_AUTH_TOKEN;
 const previousOpencodexHome = process.env.OPENCODEX_HOME;
 const originalGlobalFetch = globalThis.fetch;
-const TEST_DIR = join(import.meta.dir, ".tmp-bounded-upstream-body-passthrough");
+const TEST_DIR = join(
+  import.meta.dir,
+  ".tmp-bounded-upstream-body-passthrough",
+);
 let isolatedCodexHome: IsolatedCodexHome | null = null;
 
 beforeEach(() => {
@@ -28,7 +41,8 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalGlobalFetch;
-  if (previousApiToken === undefined) delete process.env.OPENCODEX_API_AUTH_TOKEN;
+  if (previousApiToken === undefined)
+    delete process.env.OPENCODEX_API_AUTH_TOKEN;
   else process.env.OPENCODEX_API_AUTH_TOKEN = previousApiToken;
   if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousOpencodexHome;
@@ -45,19 +59,26 @@ afterEach(() => {
  * In-process upstream body that re-enqueues one shared chunk, so a large logical
  * body costs one chunk of memory. `pulls` records how much the proxy consumed.
  */
-function countingUpstreamBody(chunk: Uint8Array, count: number, counter: { pulls: number }) {
+function countingUpstreamBody(
+  chunk: Uint8Array,
+  count: number,
+  counter: { pulls: number },
+) {
   let sent = 0;
-  return new ReadableStream<Uint8Array>({
-    pull(controller) {
-      if (sent >= count) {
-        controller.close();
-        return;
-      }
-      sent++;
-      counter.pulls++;
-      controller.enqueue(chunk);
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (sent >= count) {
+          controller.close();
+          return;
+        }
+        sent++;
+        counter.pulls++;
+        controller.enqueue(chunk);
+      },
     },
-  }, { highWaterMark: 0 });
+    { highWaterMark: 0 },
+  );
 }
 
 async function withPoolPassthrough(
@@ -76,9 +97,17 @@ async function withPoolPassthrough(
   // Answer the canonical Codex backend in-process so the test controls the
   // upstream body stream directly.
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const requestUrl =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
     const url = new URL(requestUrl);
-    if (url.hostname === "chatgpt.com" && url.pathname.startsWith("/backend-api/codex")) {
+    if (
+      url.hostname === "chatgpt.com" &&
+      url.pathname.startsWith("/backend-api/codex")
+    ) {
       return Promise.resolve(reply());
     }
     return originalGlobalFetch(input, init);
@@ -98,7 +127,12 @@ async function withPoolPassthrough(
     },
     codexAccounts: [
       { id: "main", email: "main@example.test", isMain: true },
-      { id: "pool-a", email: "pool-a@example.test", isMain: false, chatgptAccountId: "acct-pool-a" },
+      {
+        id: "pool-a",
+        email: "pool-a@example.test",
+        isMain: false,
+        chatgptAccountId: "acct-pool-a",
+      },
     ],
     activeCodexAccountId: "pool-a",
   } as OcxConfig);
@@ -121,7 +155,10 @@ async function withPoolPassthrough(
 async function postResponses(serverUrl: string): Promise<Response> {
   return originalGlobalFetch(new URL("/v1/responses", serverUrl), {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: "Bearer inbound-token" },
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer inbound-token",
+    },
     body: JSON.stringify({ model: "gpt-5.6-sol", input: "hi", stream: false }),
   });
 }
@@ -132,10 +169,14 @@ describe("bounded upstream body reads on the passthrough path", () => {
     const chunk = new Uint8Array(16 * 1024).fill(0x61);
     const totalChunks = 256; // 4 MiB logical error body
     await withPoolPassthrough(
-      () => new Response(countingUpstreamBody(chunk, totalChunks, counter), {
-        status: 400,
-        headers: { "content-type": "text/plain", "x-upstream-error": "verbatim" },
-      }),
+      () =>
+        new Response(countingUpstreamBody(chunk, totalChunks, counter), {
+          status: 400,
+          headers: {
+            "content-type": "text/plain",
+            "x-upstream-error": "verbatim",
+          },
+        }),
       async (serverUrl) => {
         const response = await postResponses(serverUrl);
         expect(response.status).toBe(400);
@@ -157,16 +198,21 @@ describe("bounded upstream body reads on the passthrough path", () => {
     const chunk = new Uint8Array(1024 * 1024).fill(0x20);
     const totalChunks = UPSTREAM_SUCCESS_BODY_MAX_BYTES / chunk.byteLength + 16;
     await withPoolPassthrough(
-      () => new Response(countingUpstreamBody(chunk, totalChunks, counter), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
+      () =>
+        new Response(countingUpstreamBody(chunk, totalChunks, counter), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
       async (serverUrl) => {
         const response = await postResponses(serverUrl);
         expect(response.status).toBe(502);
-        const json = await response.json() as { error?: { message?: string; type?: string } };
+        const json = (await response.json()) as {
+          error?: { message?: string; type?: string };
+        };
         expect(json.error?.message).toContain("exceeded");
-        expect(json.error?.message).toContain(String(UPSTREAM_SUCCESS_BODY_MAX_BYTES));
+        expect(json.error?.message).toContain(
+          String(UPSTREAM_SUCCESS_BODY_MAX_BYTES),
+        );
       },
     );
     expect(counter.pulls).toBeLessThan(totalChunks);

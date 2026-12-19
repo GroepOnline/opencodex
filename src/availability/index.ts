@@ -23,7 +23,14 @@ export {
   canHopNativeClaudePierce,
   type HopChain,
 } from "./chain";
-export { resolveOutcome, recordCapOutcome, keyPoolCanHop, selectKeyPoolCandidate, type ResolveOutcomeInput, type KeyPoolCandidateResult } from "./resolve";
+export {
+  resolveOutcome,
+  recordCapOutcome,
+  keyPoolCanHop,
+  selectKeyPoolCandidate,
+  type ResolveOutcomeInput,
+  type KeyPoolCandidateResult,
+} from "./resolve";
 export {
   selectCandidate,
   type SelectCandidateInput,

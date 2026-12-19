@@ -63,15 +63,17 @@ describe("runtime metrics", () => {
   test("records counters, cumulative histograms, tokens, and process gauges", () => {
     const metrics = new RuntimeMetrics(fixedProcess, () => 1_234);
     metrics.recordRequest(entry());
-    metrics.recordRequest(entry({
-      requestId: "another-secret-id",
-      surface: "claude",
-      status: 429,
-      terminalStatus: "failed",
-      durationMs: 2_000,
-      firstOutputMs: undefined,
-      usage: { inputTokens: 6, outputTokens: 2 },
-    }));
+    metrics.recordRequest(
+      entry({
+        requestId: "another-secret-id",
+        surface: "claude",
+        status: 429,
+        terminalStatus: "failed",
+        durationMs: 2_000,
+        firstOutputMs: undefined,
+        usage: { inputTokens: 6, outputTokens: 2 },
+      }),
+    );
 
     const snapshot = metrics.snapshot();
 
@@ -80,26 +82,56 @@ describe("runtime metrics", () => {
       generatedAt: 1_234,
       process: fixedProcess(),
       requests: [
-        { surface: "codex", statusClass: "2xx", terminalStatus: "completed", count: 1 },
-        { surface: "claude", statusClass: "4xx", terminalStatus: "failed", count: 1 },
+        {
+          surface: "codex",
+          statusClass: "2xx",
+          terminalStatus: "completed",
+          count: 1,
+        },
+        {
+          surface: "claude",
+          statusClass: "4xx",
+          terminalStatus: "failed",
+          count: 1,
+        },
       ],
     });
 
-    const codexDuration = snapshot.requestDurationMs.find(value => value.surface === "codex");
+    const codexDuration = snapshot.requestDurationMs.find(
+      (value) => value.surface === "codex",
+    );
     expect(codexDuration?.count).toBe(1);
     expect(codexDuration?.sum).toBe(125);
-    expect(codexDuration?.buckets).toHaveLength(REQUEST_DURATION_BUCKETS_MS.length);
-    expect(codexDuration?.buckets.find(bucket => bucket.le === 100)?.count).toBe(0);
-    expect(codexDuration?.buckets.find(bucket => bucket.le === 250)?.count).toBe(1);
+    expect(codexDuration?.buckets).toHaveLength(
+      REQUEST_DURATION_BUCKETS_MS.length,
+    );
+    expect(
+      codexDuration?.buckets.find((bucket) => bucket.le === 100)?.count,
+    ).toBe(0);
+    expect(
+      codexDuration?.buckets.find((bucket) => bucket.le === 250)?.count,
+    ).toBe(1);
 
-    const claudeDuration = snapshot.requestDurationMs.find(value => value.surface === "claude");
-    expect(claudeDuration?.buckets.find(bucket => bucket.le === 1_000)?.count).toBe(0);
-    expect(claudeDuration?.buckets.find(bucket => bucket.le === 2_500)?.count).toBe(1);
+    const claudeDuration = snapshot.requestDurationMs.find(
+      (value) => value.surface === "claude",
+    );
+    expect(
+      claudeDuration?.buckets.find((bucket) => bucket.le === 1_000)?.count,
+    ).toBe(0);
+    expect(
+      claudeDuration?.buckets.find((bucket) => bucket.le === 2_500)?.count,
+    ).toBe(1);
 
-    const codexFirstOutput = snapshot.firstOutputMs.find(value => value.surface === "codex");
+    const codexFirstOutput = snapshot.firstOutputMs.find(
+      (value) => value.surface === "codex",
+    );
     expect(codexFirstOutput?.count).toBe(1);
-    expect(codexFirstOutput?.buckets).toHaveLength(FIRST_OUTPUT_BUCKETS_MS.length);
-    expect(snapshot.firstOutputMs.some(value => value.surface === "claude")).toBe(false);
+    expect(codexFirstOutput?.buckets).toHaveLength(
+      FIRST_OUTPUT_BUCKETS_MS.length,
+    );
+    expect(
+      snapshot.firstOutputMs.some((value) => value.surface === "claude"),
+    ).toBe(false);
 
     expect(snapshot.tokens).toEqual([
       { surface: "codex", type: "input", count: 10 },
@@ -116,27 +148,32 @@ describe("runtime metrics", () => {
   });
 
   test("normalizes malformed numeric input and resets process counters", () => {
-    const metrics = new RuntimeMetrics(() => ({
-      uptimeSeconds: Number.NaN,
-      residentMemoryBytes: Number.POSITIVE_INFINITY,
-      heapUsedBytes: -1,
-      heapTotalBytes: 4.9,
-      externalMemoryBytes: 5.9,
-      arrayBuffersBytes: -10,
-      activeTurns: 2.9,
-      draining: false,
-    }), () => Number.POSITIVE_INFINITY);
+    const metrics = new RuntimeMetrics(
+      () => ({
+        uptimeSeconds: Number.NaN,
+        residentMemoryBytes: Number.POSITIVE_INFINITY,
+        heapUsedBytes: -1,
+        heapTotalBytes: 4.9,
+        externalMemoryBytes: 5.9,
+        arrayBuffersBytes: -10,
+        activeTurns: 2.9,
+        draining: false,
+      }),
+      () => Number.POSITIVE_INFINITY,
+    );
 
-    metrics.recordRequest(entry({
-      status: Number.NaN,
-      durationMs: Number.POSITIVE_INFINITY,
-      firstOutputMs: -1,
-      usage: {
-        inputTokens: Number.NaN,
-        outputTokens: Number.POSITIVE_INFINITY,
-        cacheReadInputTokens: -2,
-      },
-    }));
+    metrics.recordRequest(
+      entry({
+        status: Number.NaN,
+        durationMs: Number.POSITIVE_INFINITY,
+        firstOutputMs: -1,
+        usage: {
+          inputTokens: Number.NaN,
+          outputTokens: Number.POSITIVE_INFINITY,
+          cacheReadInputTokens: -2,
+        },
+      }),
+    );
 
     expect(metrics.snapshot()).toMatchObject({
       generatedAt: 0,
@@ -162,18 +199,28 @@ describe("runtime metrics", () => {
 
   test("exports valid bounded Prometheus text without sensitive dimensions", () => {
     const metrics = new RuntimeMetrics(fixedProcess, () => 1_234);
-    metrics.recordRequest(entry({
-      upstreamError: "Bearer secret-token",
-      conversationId: "secret-conversation",
-    }));
+    metrics.recordRequest(
+      entry({
+        upstreamError: "Bearer secret-token",
+        conversationId: "secret-conversation",
+      }),
+    );
 
     const text = metrics.prometheus();
 
     expect(text).toContain("# TYPE opencodex_requests_total counter");
-    expect(text).toContain('opencodex_requests_total{surface="codex",status_class="2xx",terminal_status="completed"} 1');
-    expect(text).toContain('opencodex_request_duration_ms_bucket{surface="codex",le="250"} 1');
-    expect(text).toContain('opencodex_request_duration_ms_bucket{surface="codex",le="+Inf"} 1');
-    expect(text).toContain('opencodex_tokens_total{surface="codex",type="input"} 10');
+    expect(text).toContain(
+      'opencodex_requests_total{surface="codex",status_class="2xx",terminal_status="completed"} 1',
+    );
+    expect(text).toContain(
+      'opencodex_request_duration_ms_bucket{surface="codex",le="250"} 1',
+    );
+    expect(text).toContain(
+      'opencodex_request_duration_ms_bucket{surface="codex",le="+Inf"} 1',
+    );
+    expect(text).toContain(
+      'opencodex_tokens_total{surface="codex",type="input"} 10',
+    );
     expect(text).toContain("opencodex_active_turns 3");
     expect(text).toContain("opencodex_draining 1");
     expect(text.endsWith("\n")).toBe(true);
@@ -198,7 +245,12 @@ function rateLimitAggregate(): RateLimitAggregateSnapshot {
     enabled: true,
     requests: [
       { surface: "live", source: "overflow", result: "denied", count: 3 },
-      { surface: "management", source: "principal", result: "allowed", count: 7 },
+      {
+        surface: "management",
+        source: "principal",
+        result: "allowed",
+        count: 7,
+      },
     ],
     buckets: { principals: 4, overflowSurfaces: 1 },
     websocket: {
@@ -235,7 +287,12 @@ describe("runtime metrics rate-limit collector", () => {
     expect(metrics.snapshot().rateLimit).toEqual({
       enabled: true,
       requests: [
-        { surface: "management", source: "principal", result: "allowed", count: 7 },
+        {
+          surface: "management",
+          source: "principal",
+          result: "allowed",
+          count: 7,
+        },
         { surface: "live", source: "overflow", result: "denied", count: 3 },
       ],
       buckets: { principals: 4, overflowSurfaces: 1 },
@@ -265,22 +322,41 @@ describe("runtime metrics rate-limit collector", () => {
 
     const text = metrics.prometheus();
     expect(calls).toBe(1);
-    expect(text).toContain("# TYPE opencodex_rate_limit_requests_total counter");
-    expect(text).toContain('opencodex_rate_limit_requests_total{surface="management",source="principal",result="allowed"} 7');
-    expect(text).toContain('opencodex_rate_limit_requests_total{surface="live",source="overflow",result="denied"} 3');
-    expect(text).toContain('opencodex_rate_limit_websocket_reservations_total{reason="accepted"} 5');
-    expect(text).toContain('opencodex_rate_limit_websocket_reservations_total{reason="global_limit"} 1');
-    expect(text).toContain('opencodex_rate_limit_websocket_reservations_total{reason="principal_limit"} 2');
-    expect(text).toContain('opencodex_rate_limit_websocket_reservations_total{reason="principal_capacity"} 1');
+    expect(text).toContain(
+      "# TYPE opencodex_rate_limit_requests_total counter",
+    );
+    expect(text).toContain(
+      'opencodex_rate_limit_requests_total{surface="management",source="principal",result="allowed"} 7',
+    );
+    expect(text).toContain(
+      'opencodex_rate_limit_requests_total{surface="live",source="overflow",result="denied"} 3',
+    );
+    expect(text).toContain(
+      'opencodex_rate_limit_websocket_reservations_total{reason="accepted"} 5',
+    );
+    expect(text).toContain(
+      'opencodex_rate_limit_websocket_reservations_total{reason="global_limit"} 1',
+    );
+    expect(text).toContain(
+      'opencodex_rate_limit_websocket_reservations_total{reason="principal_limit"} 2',
+    );
+    expect(text).toContain(
+      'opencodex_rate_limit_websocket_reservations_total{reason="principal_capacity"} 1',
+    );
     expect(text).toContain("opencodex_rate_limit_websocket_connections 2");
-    expect(text).toContain("opencodex_rate_limit_websocket_tracked_principals 2");
+    expect(text).toContain(
+      "opencodex_rate_limit_websocket_tracked_principals 2",
+    );
     expect(text).toContain("opencodex_rate_limit_principal_buckets 4");
     expect(text).toContain("opencodex_rate_limit_overflow_surfaces 1");
 
     // Rate-limit series carry only the fixed bounded label names.
     for (const line of text.split("\n")) {
-      if (!line.startsWith("opencodex_rate_limit_") || !line.includes("{")) continue;
-      const labelNames = [...line.matchAll(/(\w+)="/g)].map(match => match[1]);
+      if (!line.startsWith("opencodex_rate_limit_") || !line.includes("{"))
+        continue;
+      const labelNames = [...line.matchAll(/(\w+)="/g)].map(
+        (match) => match[1],
+      );
       for (const name of labelNames) {
         expect(["surface", "source", "result", "reason"]).toContain(name);
       }
@@ -305,7 +381,10 @@ describe("runtime metrics rate-limit collector", () => {
     const metrics = new RuntimeMetrics(fixedProcess, () => 1_234);
     metrics.recordRequest(entry());
 
-    metrics.setRateLimitCollector(() => ({ ...rateLimitAggregate(), enabled: false }));
+    metrics.setRateLimitCollector(() => ({
+      ...rateLimitAggregate(),
+      enabled: false,
+    }));
     expect("rateLimit" in metrics.snapshot()).toBe(false);
     expect(metrics.prometheus()).not.toContain("opencodex_rate_limit_");
 
@@ -317,7 +396,9 @@ describe("runtime metrics rate-limit collector", () => {
     const text = metrics.prometheus();
     expect(text).not.toContain("opencodex_rate_limit_");
     // The rest of the registry still renders when the collector fails.
-    expect(text).toContain('opencodex_requests_total{surface="codex",status_class="2xx",terminal_status="completed"} 1');
+    expect(text).toContain(
+      'opencodex_requests_total{surface="codex",status_class="2xx",terminal_status="completed"} 1',
+    );
   });
 
   test("projected output is detached from the collector aggregate", () => {
@@ -331,13 +412,20 @@ describe("runtime metrics rate-limit collector", () => {
     first.websocket.reservations[0].count = 999_999;
     first.buckets.principals = 999_999;
 
-    expect(source.requests.find(row => row.surface === "management")?.count).toBe(7);
+    expect(
+      source.requests.find((row) => row.surface === "management")?.count,
+    ).toBe(7);
     expect(source.websocket.stats.accepted).toBe(5);
     expect(source.buckets.principals).toBe(4);
     expect(metrics.snapshot().rateLimit).toEqual({
       ...first,
       requests: [
-        { surface: "management", source: "principal", result: "allowed", count: 7 },
+        {
+          surface: "management",
+          source: "principal",
+          result: "allowed",
+          count: 7,
+        },
         { surface: "live", source: "overflow", result: "denied", count: 3 },
       ],
       buckets: { principals: 4, overflowSurfaces: 1 },
@@ -389,6 +477,8 @@ describe("runtime metrics rate-limit collector", () => {
       "websocket",
     ]);
     const serialized = JSON.stringify(metrics.snapshot().rateLimit);
-    expect(serialized).not.toMatch(/fingerprint|credential|authorization|origin|address|provider|model|account|requestId|request_id|conversation|prompt|error/i);
+    expect(serialized).not.toMatch(
+      /fingerprint|credential|authorization|origin|address|provider|model|account|requestId|request_id|conversation|prompt|error/i,
+    );
   });
 });

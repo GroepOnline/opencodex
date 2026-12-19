@@ -5,10 +5,17 @@ import type { OcxConfig } from "../src/types";
 // Minimal helper: wrap global setTimeout so we can observe the delay it would
 // schedule without skipping the real wait (tests use small bounds). Captures
 // every positive delay passed to setTimeout during the patched window.
-function withSetTimeoutSpy<T>(fn: () => Promise<T>): { scheduled: number[]; result: Promise<T> } {
+function withSetTimeoutSpy<T>(fn: () => Promise<T>): {
+  scheduled: number[];
+  result: Promise<T>;
+} {
   const scheduled: number[] = [];
   const real = globalThis.setTimeout;
-  globalThis.setTimeout = ((callback: TimerHandler, ms?: number, ...rest: unknown[]) => {
+  globalThis.setTimeout = ((
+    callback: TimerHandler,
+    ms?: number,
+    ...rest: unknown[]
+  ) => {
     if (typeof ms === "number" && ms > 0) scheduled.push(ms);
     return real(callback, ms, ...(rest as []));
   }) as typeof globalThis.setTimeout;
@@ -40,7 +47,10 @@ describe("codex request pacer", () => {
 
   test("disabled resolves instantly and schedules no delay", async () => {
     const { scheduled, result } = withSetTimeoutSpy(() =>
-      codexPaceBeforeSend(makeConfig({ enabled: false, minMs: 1000, maxMs: 2000 }), "x"),
+      codexPaceBeforeSend(
+        makeConfig({ enabled: false, minMs: 1000, maxMs: 2000 }),
+        "x",
+      ),
     );
     await result;
     expect(scheduled).toEqual([]);
@@ -93,7 +103,10 @@ describe("codex request pacer", () => {
     Date.now = (() => 10_000) as typeof Date.now;
     Math.random = (() => 0.5) as typeof Math.random;
     const { scheduled, result } = withSetTimeoutSpy(() =>
-      codexPaceBeforeSend(makeConfig({ enabled: true, minMs: 100, maxMs: 200 }), null),
+      codexPaceBeforeSend(
+        makeConfig({ enabled: true, minMs: 100, maxMs: 200 }),
+        null,
+      ),
     );
     await result;
     expect(scheduled).toEqual([]);

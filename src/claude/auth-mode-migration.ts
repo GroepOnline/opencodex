@@ -13,7 +13,10 @@ import type { OcxConfig } from "../types";
 /**
  * @returns true when the config changed and the caller should persist it.
  */
-export function runClaudeAuthModeMigration(config: OcxConfig, now = new Date()): boolean {
+export function runClaudeAuthModeMigration(
+  config: OcxConfig,
+  now = new Date(),
+): boolean {
   const claudeCode = config.claudeCode;
   // No block at all = a fresh or Claude-untouched install: auto is the right default,
   // and writing a sentinel here would create the block for no reason.
@@ -21,7 +24,10 @@ export function runClaudeAuthModeMigration(config: OcxConfig, now = new Date()):
   // Idempotent: the sentinel's presence is the "already migrated" fact. A user who
   // later picks Auto deletes authMode but KEEPS the sentinel, so the next start must
   // not resurrect subscription.
-  if (typeof claudeCode.authModeMigratedAt === "string" && claudeCode.authModeMigratedAt.length > 0) {
+  if (
+    typeof claudeCode.authModeMigratedAt === "string" &&
+    claudeCode.authModeMigratedAt.length > 0
+  ) {
     return false;
   }
   if (claudeCode.authMode === undefined) {

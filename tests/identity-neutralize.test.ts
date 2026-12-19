@@ -15,10 +15,19 @@ import type { OcxParsedRequest, OcxProviderConfig } from "../src/types";
 
 const SYS = CODEX_GPT5_IDENTITY_LINE;
 
-function parsed(modelId: string, adapter: string, extra?: Partial<OcxParsedRequest>): OcxParsedRequest {
+function parsed(
+  modelId: string,
+  adapter: string,
+  extra?: Partial<OcxParsedRequest>,
+): OcxParsedRequest {
   return {
-    modelId, stream: false, options: {},
-    context: { systemPrompt: [SYS], messages: [{ role: "user", content: "hi" }] },
+    modelId,
+    stream: false,
+    options: {},
+    context: {
+      systemPrompt: [SYS],
+      messages: [{ role: "user", content: "hi" }],
+    },
     ...extra,
   } as unknown as OcxParsedRequest;
 }
@@ -29,9 +38,15 @@ describe("identity neutralization — central helper", () => {
   });
 
   test("replaces the Codex CLI 0.145 'an agent' identity variant (#622)", () => {
-    expect(neutralizeIdentity(CODEX_GPT5_IDENTITY_LINE_AGENT)).toBe(NEUTRAL_IDENTITY_LINE);
-    expect(neutralizeIdentity("You are Codex, an agent based on GPT-5.4.")).toBe(NEUTRAL_IDENTITY_LINE);
-    expect(neutralizeIdentity("You are Codex, an agent based on GPT-5.4.1.")).toBe(NEUTRAL_IDENTITY_LINE);
+    expect(neutralizeIdentity(CODEX_GPT5_IDENTITY_LINE_AGENT)).toBe(
+      NEUTRAL_IDENTITY_LINE,
+    );
+    expect(
+      neutralizeIdentity("You are Codex, an agent based on GPT-5.4."),
+    ).toBe(NEUTRAL_IDENTITY_LINE);
+    expect(
+      neutralizeIdentity("You are Codex, an agent based on GPT-5.4.1."),
+    ).toBe(NEUTRAL_IDENTITY_LINE);
   });
 
   test("never emits the opencodex proxy identity", () => {
@@ -43,9 +58,9 @@ describe("identity neutralization — central helper", () => {
 
   test("leaves text without the GPT-5 line unchanged", () => {
     expect(neutralizeIdentity("plain system text")).toBe("plain system text");
-    expect(neutralizeIdentity("You are Codex, helpful for reviewing PRs.")).toBe(
-      "You are Codex, helpful for reviewing PRs.",
-    );
+    expect(
+      neutralizeIdentity("You are Codex, helpful for reviewing PRs."),
+    ).toBe("You are Codex, helpful for reviewing PRs.");
   });
 
   test("neutral line still forbids GPT-5 / OpenAI self-reporting", () => {
@@ -56,19 +71,36 @@ describe("identity neutralization — central helper", () => {
 
 describe("identity neutralization — adapters never leak proxy identity", () => {
   test("openai-chat: system message is neutralized, no proxy mention", async () => {
-    const provider = { adapter: "openai-chat", baseUrl: "https://api.example.invalid", apiKey: "key" } as unknown as OcxProviderConfig;
-    const { body } = await createOpenAIChatAdapter(provider).buildRequest(parsed("some/routed-model", "openai-chat"));
-    const messages = JSON.parse(body).messages as { role: string; content: string }[];
-    const sys = messages.find(m => m.role === "system")!;
+    const provider = {
+      adapter: "openai-chat",
+      baseUrl: "https://api.example.invalid",
+      apiKey: "key",
+    } as unknown as OcxProviderConfig;
+    const { body } = await createOpenAIChatAdapter(provider).buildRequest(
+      parsed("some/routed-model", "openai-chat"),
+    );
+    const messages = JSON.parse(body).messages as {
+      role: string;
+      content: string;
+    }[];
+    const sys = messages.find((m) => m.role === "system")!;
     expect(sys.content).toContain(NEUTRAL_IDENTITY_LINE);
     expect(sys.content).not.toMatch(/opencodex proxy/i);
     expect(sys.content).not.toContain(SYS);
   });
 
   test("google/antigravity: systemInstruction is neutralized, no proxy mention", async () => {
-    const provider = { adapter: "google", baseUrl: "https://generativelanguage.googleapis.com", apiKey: "key" };
-    const { body } = await createGoogleAdapter(provider).buildRequest(parsed("gemini-3-pro", "google"));
-    const sysText = JSON.parse(body).systemInstruction.parts.map((p: { text: string }) => p.text).join("");
+    const provider = {
+      adapter: "google",
+      baseUrl: "https://generativelanguage.googleapis.com",
+      apiKey: "key",
+    };
+    const { body } = await createGoogleAdapter(provider).buildRequest(
+      parsed("gemini-3-pro", "google"),
+    );
+    const sysText = JSON.parse(body)
+      .systemInstruction.parts.map((p: { text: string }) => p.text)
+      .join("");
     expect(sysText).toContain(NEUTRAL_IDENTITY_LINE);
     expect(sysText).not.toMatch(/opencodex proxy/i);
     expect(sysText).not.toContain(SYS);
@@ -84,14 +116,23 @@ describe("identity neutralization — adapters never leak proxy identity", () =>
       process.env.KIRO_REGION = "us-east-1";
     });
     afterEach(() => {
-      if (origHome === undefined) delete process.env.HOME; else process.env.HOME = origHome;
-      if (origRegion === undefined) delete process.env.KIRO_REGION; else process.env.KIRO_REGION = origRegion;
+      if (origHome === undefined) delete process.env.HOME;
+      else process.env.HOME = origHome;
+      if (origRegion === undefined) delete process.env.KIRO_REGION;
+      else process.env.KIRO_REGION = origRegion;
       rmSync(tmp, { recursive: true, force: true });
     });
 
     test("system prefix is neutralized, no proxy mention", async () => {
-      const provider = { adapter: "kiro", baseUrl: "https://runtime.us-east-1.kiro.dev", authMode: "oauth", apiKey: "tok-123" } as unknown as OcxProviderConfig;
-      const { body } = await createKiroAdapter(provider).buildRequest(parsed("claude-sonnet-4.5", "kiro"));
+      const provider = {
+        adapter: "kiro",
+        baseUrl: "https://runtime.us-east-1.kiro.dev",
+        authMode: "oauth",
+        apiKey: "tok-123",
+      } as unknown as OcxProviderConfig;
+      const { body } = await createKiroAdapter(provider).buildRequest(
+        parsed("claude-sonnet-4.5", "kiro"),
+      );
       const serialized = typeof body === "string" ? body : JSON.stringify(body);
       expect(serialized).not.toMatch(/opencodex proxy/i);
       expect(serialized).not.toContain(SYS);

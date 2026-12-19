@@ -34,7 +34,9 @@ function toProviderSecurityError(error: unknown): ProviderSecurityError {
   if (error instanceof ProviderSecurityError) return error;
   return new ProviderSecurityError(
     "authority_error",
-    error instanceof Error ? error.message : "unknown provider-security failure",
+    error instanceof Error
+      ? error.message
+      : "unknown provider-security failure",
   );
 }
 
@@ -56,7 +58,10 @@ export class ProviderCredentialResolver {
   readonly slotStore: CredentialSlotStore;
   private readonly degraded: DegradedModeController;
   private readonly now: () => number;
-  private readonly inFlight = new Map<string, Promise<ResolvedProviderCredential>>();
+  private readonly inFlight = new Map<
+    string,
+    Promise<ResolvedProviderCredential>
+  >();
 
   /**
    * Authority client. The process-wide resolver is constructed at import time, so the endpoint
@@ -73,7 +78,10 @@ export class ProviderCredentialResolver {
     this.now = deps.now ?? (() => Date.now());
   }
 
-  async resolveCredentialRef(ref: string, deps: { jitterMs?: number } = {}): Promise<ResolvedProviderCredential> {
+  async resolveCredentialRef(
+    ref: string,
+    deps: { jitterMs?: number } = {},
+  ): Promise<ResolvedProviderCredential> {
     const invalid = validateChefVaultRef(ref);
     if (invalid) throw invalid;
 
@@ -90,7 +98,12 @@ export class ProviderCredentialResolver {
         this.degraded.canResolve(ref, at).allowed
       ) {
         try {
-          await this.tryRenew(ref, renewTarget.leaseId, renewTarget.fencingToken, "active");
+          await this.tryRenew(
+            ref,
+            renewTarget.leaseId,
+            renewTarget.fencingToken,
+            "active",
+          );
         } catch (error) {
           // Only a transient authority failure may keep serving the cached snapshot until expiry.
           // An explicit revocation is authoritative: drop the lease and fail the request closed,
@@ -108,7 +121,11 @@ export class ProviderCredentialResolver {
         }
         const refreshed = this.slotStore.snapshotForRequest(ref, this.now());
         if (refreshed) {
-          return { apiKey: refreshed.secret, snapshot: refreshed, source: "memory" };
+          return {
+            apiKey: refreshed.secret,
+            snapshot: refreshed,
+            source: "memory",
+          };
         }
       }
       return { apiKey: existing.secret, snapshot: existing, source: "memory" };
@@ -125,7 +142,10 @@ export class ProviderCredentialResolver {
     return attempt;
   }
 
-  private async resolveFromAuthority(ref: string, at: number): Promise<ResolvedProviderCredential> {
+  private async resolveFromAuthority(
+    ref: string,
+    at: number,
+  ): Promise<ResolvedProviderCredential> {
     // Degraded mode denies new resolution without touching the authority, except for a
     // bounded recovery probe so the gate reopens once ChefVault returns.
     if (!this.degraded.canResolve(ref, at).allowed) {
@@ -138,13 +158,18 @@ export class ProviderCredentialResolver {
     try {
       const response = await this.client.resolveLease({
         ref,
-        ...(state && state.lastFencingToken > 0 ? { fencingToken: state.lastFencingToken } : {}),
+        ...(state && state.lastFencingToken > 0
+          ? { fencingToken: state.lastFencingToken }
+          : {}),
       });
       this.degraded.markRecovered(ref);
       const lease = this.slotStore.applyResolve(ref, response, this.now());
       const snapshot = this.slotStore.snapshotForRequest(ref, this.now());
       if (!snapshot) {
-        throw new ProviderSecurityError("authority_error", "resolve succeeded but no usable snapshot was stored");
+        throw new ProviderSecurityError(
+          "authority_error",
+          "resolve succeeded but no usable snapshot was stored",
+        );
       }
       return { apiKey: lease.secret, snapshot, source: "chefvault" };
     } catch (error) {
@@ -162,7 +187,11 @@ export class ProviderCredentialResolver {
     fencingToken: number,
     phase: "active" | "next" | "retiring",
   ): Promise<void> {
-    const response = await this.client.renewLease({ ref, leaseId, fencingToken });
+    const response = await this.client.renewLease({
+      ref,
+      leaseId,
+      fencingToken,
+    });
     this.degraded.markRecovered(ref);
     this.slotStore.applyRenew(ref, response, phase, this.now());
   }
@@ -178,7 +207,8 @@ export class ProviderCredentialResolver {
   }
 }
 
-export const globalProviderCredentialResolver = new ProviderCredentialResolver();
+export const globalProviderCredentialResolver =
+  new ProviderCredentialResolver();
 
 export async function resolveChefVaultCredential(
   ref: string,
@@ -187,7 +217,9 @@ export async function resolveChefVaultCredential(
   return new ProviderCredentialResolver(deps).resolveCredentialRef(ref);
 }
 
-export function providerSecurityErrorCode(error: unknown): ProviderSecurityErrorCode {
+export function providerSecurityErrorCode(
+  error: unknown,
+): ProviderSecurityErrorCode {
   if (error instanceof ProviderSecurityError) return error.code;
   return "authority_error";
 }

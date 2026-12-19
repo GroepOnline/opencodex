@@ -5,20 +5,20 @@ belong in `docs-site/`; historical investigations belong in `docs/`.
 
 ## Reading order
 
-| File | Purpose |
-| --- | --- |
-| [`00_overview.md`](00_overview.md) | Product boundary, local state, and non-negotiable invariants. |
-| [`01_runtime.md`](01_runtime.md) | Process lifecycle, CLI, server endpoints, config, providers, adapters. |
-| [`02_config-and-codex-home.md`](02_config-and-codex-home.md) | `CODEX_HOME`, config injection, profile files, restore rules. |
-| [`03_catalog-and-subagents.md`](03_catalog-and-subagents.md) | Shared Codex catalog, Codex App picker, subagent ordering. |
-| [`04_transports-and-sidecars.md`](04_transports-and-sidecars.md) | Responses HTTP/SSE, WebSocket opt-in, sidecars, compatibility guards. |
-| [`05_gui-and-management-api.md`](05_gui-and-management-api.md) | Dashboard serving and `/api/*` management surface. |
-| [`06_docs-and-release.md`](06_docs-and-release.md) | Public docs site, GitHub Pages, README ownership, release flow. |
-| [`07_design-methodology.md`](07_design-methodology.md) | Design process discipline for new GUI, CLI, and user-facing surfaces. |
-| [`08_openai-provider-tiers.md`](08_openai-provider-tiers.md) | OpenAI Pool/Direct account-mode and API credential/routing invariants. |
-| [`09_x10-terminal-plan.md`](09_x10-terminal-plan.md) | Fork audit, open-PR pickup, and GroepOnline “terminal x10” execution plan. |
-| [`10_dev-main-reconcile.md`](10_dev-main-reconcile.md) | `dev` ↔ `main` divergence inventory and port decisions (CHE-5). |
-| [`plugin-metrics-ratelimit-benchmarks.md`](plugin-metrics-ratelimit-benchmarks.md) | Staged plugin / metrics / rate-limit / benchmark lane plan. |
+| File                                                                               | Purpose                                                                    |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| [`00_overview.md`](00_overview.md)                                                 | Product boundary, local state, and non-negotiable invariants.              |
+| [`01_runtime.md`](01_runtime.md)                                                   | Process lifecycle, CLI, server endpoints, config, providers, adapters.     |
+| [`02_config-and-codex-home.md`](02_config-and-codex-home.md)                       | `CODEX_HOME`, config injection, profile files, restore rules.              |
+| [`03_catalog-and-subagents.md`](03_catalog-and-subagents.md)                       | Shared Codex catalog, Codex App picker, subagent ordering.                 |
+| [`04_transports-and-sidecars.md`](04_transports-and-sidecars.md)                   | Responses HTTP/SSE, WebSocket opt-in, sidecars, compatibility guards.      |
+| [`05_gui-and-management-api.md`](05_gui-and-management-api.md)                     | Dashboard serving and `/api/*` management surface.                         |
+| [`06_docs-and-release.md`](06_docs-and-release.md)                                 | Public docs site, GitHub Pages, README ownership, release flow.            |
+| [`07_design-methodology.md`](07_design-methodology.md)                             | Design process discipline for new GUI, CLI, and user-facing surfaces.      |
+| [`08_openai-provider-tiers.md`](08_openai-provider-tiers.md)                       | OpenAI Pool/Direct account-mode and API credential/routing invariants.     |
+| [`09_x10-terminal-plan.md`](09_x10-terminal-plan.md)                               | Fork audit, open-PR pickup, and GroepOnline “terminal x10” execution plan. |
+| [`10_dev-main-reconcile.md`](10_dev-main-reconcile.md)                             | `dev` ↔ `main` divergence inventory and port decisions (CHE-5).            |
+| [`plugin-metrics-ratelimit-benchmarks.md`](plugin-metrics-ratelimit-benchmarks.md) | Staged plugin / metrics / rate-limit / benchmark lane plan.                |
 
 ## Product boundary
 
@@ -41,6 +41,7 @@ providers are routed by explicit `provider/model`, provider model lists, or the 
 `defaultProvider`.
 
 [Decision Log]
+
 - 목적과 의도: Add two widely used API-key providers through the canonical registry so CLI, GUI, login, routing, and documentation remain in parity.
 - 기존 구현 및 제약 조건: Tencent Coding Plan is OpenAI-compatible but contractually restricted to interactive coding tools and has a dynamic, text-only model set. SiliconFlow exposes a dynamic OpenAI-compatible catalog whose reasoning controls vary by model.
 - 검토한 주요 대안: Treat both as custom providers only; freeze a large SiliconFlow model list and reasoning map; expose Tencent without a usage warning.
@@ -50,19 +51,19 @@ providers are routed by explicit `provider/model`, provider model lists, or the 
 
 ## Local state
 
-| Path | Owner | Notes |
-| --- | --- | --- |
-| `~/.opencodex/config.json` | opencodex | Main config written by `ocx init` and the dashboard. |
-| `~/.opencodex/auth.json` | opencodex | OAuth tokens; not committed. Multiauth shape: `provider -> { activeAccountId, accounts[] }` (legacy single-credential values normalize on load; a one-time `auth.json.pre-multiauth` backup guards downgrades). ChatGPT scratch OAuth stays separate from the Codex account store; identity-less providers (kimi/kiro/cursor) replace their active slot. |
-| `~/.opencodex/codex-accounts.json` | opencodex | Hardened main-plus-added credential store used by `openai` in Pool mode. |
-| `~/.opencodex/catalog-backup.json` | opencodex | One-time pristine Codex catalog backup for restore. |
-| `~/.opencodex/account-runtime-health.json` | opencodex | Atomic runtime-restriction snapshot (0o600); provider/account ids, expiry timestamps, and restriction kind only, never tokens or email addresses. |
-| `~/.opencodex/usage.jsonl` | opencodex | Append-only request usage log (0o600); request metadata + token counts only, never prompts or auth. |
-| `$CODEX_HOME/config.toml` | Codex, edited by opencodex | Active provider and provider table. |
-| `$CODEX_HOME/opencodex.config.toml` | opencodex | Optional profile for explicit Codex opt-in. |
-| `$CODEX_HOME/opencodex-catalog.json` | opencodex | Shared native+routed model catalog. |
-| `$CODEX_HOME/models_cache.json` | Codex, invalidated by opencodex | Cache invalidated after model/catalog changes. |
-| `dist/`, `gui/dist/`, `node_modules/` | generated | Build output/dependencies. |
+| Path                                       | Owner                           | Notes                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `~/.opencodex/config.json`                 | opencodex                       | Main config written by `ocx init` and the dashboard.                                                                                                                                                                                                                                                                                                     |
+| `~/.opencodex/auth.json`                   | opencodex                       | OAuth tokens; not committed. Multiauth shape: `provider -> { activeAccountId, accounts[] }` (legacy single-credential values normalize on load; a one-time `auth.json.pre-multiauth` backup guards downgrades). ChatGPT scratch OAuth stays separate from the Codex account store; identity-less providers (kimi/kiro/cursor) replace their active slot. |
+| `~/.opencodex/codex-accounts.json`         | opencodex                       | Hardened main-plus-added credential store used by `openai` in Pool mode.                                                                                                                                                                                                                                                                                 |
+| `~/.opencodex/catalog-backup.json`         | opencodex                       | One-time pristine Codex catalog backup for restore.                                                                                                                                                                                                                                                                                                      |
+| `~/.opencodex/account-runtime-health.json` | opencodex                       | Atomic runtime-restriction snapshot (0o600); provider/account ids, expiry timestamps, and restriction kind only, never tokens or email addresses.                                                                                                                                                                                                        |
+| `~/.opencodex/usage.jsonl`                 | opencodex                       | Append-only request usage log (0o600); request metadata + token counts only, never prompts or auth.                                                                                                                                                                                                                                                      |
+| `$CODEX_HOME/config.toml`                  | Codex, edited by opencodex      | Active provider and provider table.                                                                                                                                                                                                                                                                                                                      |
+| `$CODEX_HOME/opencodex.config.toml`        | opencodex                       | Optional profile for explicit Codex opt-in.                                                                                                                                                                                                                                                                                                              |
+| `$CODEX_HOME/opencodex-catalog.json`       | opencodex                       | Shared native+routed model catalog.                                                                                                                                                                                                                                                                                                                      |
+| `$CODEX_HOME/models_cache.json`            | Codex, invalidated by opencodex | Cache invalidated after model/catalog changes.                                                                                                                                                                                                                                                                                                           |
+| `dist/`, `gui/dist/`, `node_modules/`      | generated                       | Build output/dependencies.                                                                                                                                                                                                                                                                                                                               |
 
 ## Non-negotiable invariants
 

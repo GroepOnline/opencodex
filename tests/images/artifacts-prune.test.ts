@@ -2,14 +2,27 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { rm } from "node:fs/promises";
 
 const PREV_HOME = process.env.OPENCODEX_HOME;
-beforeAll(() => { process.env.OPENCODEX_HOME = join(tmpdir(), "ocx-prune-" + randomUUID()); });
-afterAll(() => { if (PREV_HOME === undefined) delete process.env.OPENCODEX_HOME; else process.env.OPENCODEX_HOME = PREV_HOME; });
+beforeAll(() => {
+  process.env.OPENCODEX_HOME = join(tmpdir(), "ocx-prune-" + randomUUID());
+});
+afterAll(() => {
+  if (PREV_HOME === undefined) delete process.env.OPENCODEX_HOME;
+  else process.env.OPENCODEX_HOME = PREV_HOME;
+});
 
-const { pruneOldArtifacts, pruneArtifacts, DEFAULT_ARTIFACT_KEEP_COUNT } = await import("../../src/images/artifacts");
+const { pruneOldArtifacts, pruneArtifacts, DEFAULT_ARTIFACT_KEEP_COUNT } =
+  await import("../../src/images/artifacts");
 
 function touch(path: string, content: string = "x", ageMs = 0): void {
   writeFileSync(path, content);
@@ -57,7 +70,9 @@ describe("pruneOldArtifacts", () => {
   });
 
   test("nonexistent dir → logs warn, no throw", () => {
-    expect(() => pruneOldArtifacts(join(tmpdir(), "does-not-exist-" + randomUUID()), 10)).not.toThrow();
+    expect(() =>
+      pruneOldArtifacts(join(tmpdir(), "does-not-exist-" + randomUUID()), 10),
+    ).not.toThrow();
   });
 
   test("default keep count is 200", () => {
@@ -67,14 +82,15 @@ describe("pruneOldArtifacts", () => {
 
 describe("pruneArtifacts: integration with materializeInlineImage", () => {
   test("writing >keepCount images then pruning keeps newest", async () => {
-    const { materializeInlineImage } = await import("../../src/images/artifacts");
+    const { materializeInlineImage } =
+      await import("../../src/images/artifacts");
     const KEEP = 3;
     const TOTAL = 6;
     const written: string[] = [];
     for (let i = 0; i < TOTAL; i++) {
       const path = await materializeInlineImage(MIN_PNG_B64);
       written.push(path);
-      await new Promise(r => setTimeout(r, 5));
+      await new Promise((r) => setTimeout(r, 5));
     }
     pruneArtifacts(KEEP);
     const dir = dirname(written[0]!);

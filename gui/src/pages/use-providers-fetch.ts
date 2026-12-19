@@ -2,7 +2,11 @@ import { useCallback } from "react";
 import type { TFn } from "../i18n/shared";
 import { readJsonIfOk, readJsonOrThrow } from "../fetch-json";
 import { writeSessionListCache } from "../session-list-cache";
-import type { AvailabilityProviderView, OAuthStatus, ProvidersConfig } from "./providers-shared";
+import type {
+  AvailabilityProviderView,
+  OAuthStatus,
+  ProvidersConfig,
+} from "./providers-shared";
 
 /** Live routing is optional: a down /api/availability must not block /api/config. */
 export async function readAvailabilityProviders(
@@ -11,7 +15,9 @@ export async function readAvailabilityProviders(
   try {
     const availRes = await input;
     if (!availRes?.ok) return [];
-    const avail = await readJsonIfOk<{ providers?: AvailabilityProviderView[] }>(availRes);
+    const avail = await readJsonIfOk<{
+      providers?: AvailabilityProviderView[];
+    }>(availRes);
     return Array.isArray(avail?.providers) ? avail.providers : [];
   } catch {
     return [];
@@ -32,8 +38,12 @@ export function useProvidersFetch({
   t: TFn;
   setConfig: React.Dispatch<React.SetStateAction<ProvidersConfig | null>>;
   setOauthProviders: React.Dispatch<React.SetStateAction<string[]>>;
-  setOauthStatus: React.Dispatch<React.SetStateAction<Record<string, OAuthStatus>>>;
-  setAvailability?: React.Dispatch<React.SetStateAction<AvailabilityProviderView[]>>;
+  setOauthStatus: React.Dispatch<
+    React.SetStateAction<Record<string, OAuthStatus>>
+  >;
+  setAvailability?: React.Dispatch<
+    React.SetStateAction<AvailabilityProviderView[]>
+  >;
   notify: (msg: string, ok: boolean) => void;
   /** Session seed key for instant Providers shell paint (no secrets — hasApiKey flags only). */
   configCacheKey?: string;
@@ -41,7 +51,9 @@ export function useProvidersFetch({
   const fetchConfig = useCallback(async () => {
     const availAbort = new AbortController();
     const availPromise = setAvailability
-      ? fetch(`${apiBase}/api/availability`, { signal: availAbort.signal }).catch(() => null)
+      ? fetch(`${apiBase}/api/availability`, {
+          signal: availAbort.signal,
+        }).catch(() => null)
       : null;
     try {
       const res = await fetch(`${apiBase}/api/config`);
@@ -66,13 +78,21 @@ export function useProvidersFetch({
       const provData = await readJsonOrThrow<{ providers?: string[] }>(provRes);
       const provs: string[] = provData?.providers ?? [];
       setOauthProviders(provs);
-      const oauthEntries = await Promise.all(provs.map(async p => {
-        const sRes = await fetch(`${apiBase}/api/oauth/status?provider=${encodeURIComponent(p)}`).catch(() => null);
-        const s = sRes ? (await readJsonIfOk<OAuthStatus>(sRes) ?? { loggedIn: false }) : { loggedIn: false };
-        return [p, s] as const;
-      }));
+      const oauthEntries = await Promise.all(
+        provs.map(async (p) => {
+          const sRes = await fetch(
+            `${apiBase}/api/oauth/status?provider=${encodeURIComponent(p)}`,
+          ).catch(() => null);
+          const s = sRes
+            ? ((await readJsonIfOk<OAuthStatus>(sRes)) ?? { loggedIn: false })
+            : { loggedIn: false };
+          return [p, s] as const;
+        }),
+      );
       setOauthStatus(Object.fromEntries(oauthEntries));
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }, [apiBase, setOauthProviders, setOauthStatus]);
 
   return { fetchConfig, fetchOauth };

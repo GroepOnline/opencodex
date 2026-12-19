@@ -8,12 +8,16 @@ import {
   fetchRows,
   proxyUnreachable,
   resolveBaseUrl,
-  type AccountDeps, type AccountStdin, type FamilyRows,
-  type ProviderQuotaDto, type ProviderQuotaReportDto,
+  type AccountDeps,
+  type AccountStdin,
+  type FamilyRows,
+  type ProviderQuotaDto,
+  type ProviderQuotaReportDto,
 } from "./account-api";
 
 const MAIN_ID = "__main__";
-const AUTO_NOTE = "auto (no pin — lowest-usage account is selected per request)";
+const AUTO_NOTE =
+  "auto (no pin — lowest-usage account is selected per request)";
 const EXTENDED_USAGE = `Usage:
   ocx account refresh <provider> [--json]
   ocx account auto-switch <provider> <on|off|status|threshold <0-100>> [--json]
@@ -32,7 +36,10 @@ function flag(args: string[], value: string): boolean {
   return true;
 }
 
-function flagValue(args: string[], value: string): { found: boolean; value?: string } {
+function flagValue(
+  args: string[],
+  value: string,
+): { found: boolean; value?: string } {
   const index = args.indexOf(value);
   if (index < 0) return { found: false };
   if (index + 1 >= args.length) return { found: true };
@@ -57,7 +64,10 @@ function familyFailure(result: FamilyRows, fallback: string): number | null {
   return null;
 }
 
-function errorText(json: Record<string, unknown> | undefined, fallback: string): string {
+function errorText(
+  json: Record<string, unknown> | undefined,
+  fallback: string,
+): string {
   return typeof json?.error === "string" ? json.error : fallback;
 }
 
@@ -70,13 +80,18 @@ function resetIso(value: number | undefined): string | null {
 function refreshLine(row: FamilyRows["rows"][number]): string {
   const parts = [row.id === MAIN_ID ? "main" : row.id, row.email, row.plan];
   const quota = row.quota;
-  if (!quota || (quota.weeklyPercent === undefined && quota.monthlyPercent === undefined)) {
+  if (
+    !quota ||
+    (quota.weeklyPercent === undefined && quota.monthlyPercent === undefined)
+  ) {
     parts.push("quota: unknown");
   } else {
-    if (quota.weeklyPercent !== undefined) parts.push(`weekly ${quota.weeklyPercent}%`);
+    if (quota.weeklyPercent !== undefined)
+      parts.push(`weekly ${quota.weeklyPercent}%`);
     const weeklyReset = resetIso(quota.weeklyResetAt);
     if (weeklyReset) parts.push(`resets ${weeklyReset}`);
-    if (quota.monthlyPercent !== undefined) parts.push(`monthly ${quota.monthlyPercent}%`);
+    if (quota.monthlyPercent !== undefined)
+      parts.push(`monthly ${quota.monthlyPercent}%`);
     const monthlyReset = resetIso(quota.monthlyResetAt);
     if (monthlyReset) parts.push(`resets ${monthlyReset}`);
   }
@@ -86,7 +101,11 @@ function refreshLine(row: FamilyRows["rows"][number]): string {
 
 function quotaParts(quota: ProviderQuotaDto): string[] {
   const parts: string[] = [];
-  const add = (label: string, percent: number | undefined, resetAt?: number) => {
+  const add = (
+    label: string,
+    percent: number | undefined,
+    resetAt?: number,
+  ) => {
     if (percent === undefined) return;
     parts.push(`${label} ${percent}%`);
     const reset = resetIso(resetAt);
@@ -95,11 +114,15 @@ function quotaParts(quota: ProviderQuotaDto): string[] {
   add("5h", quota.fiveHourPercent, quota.fiveHourResetAt);
   add("weekly", quota.weeklyPercent, quota.weeklyResetAt);
   add("monthly", quota.monthlyPercent, quota.monthlyResetAt);
-  for (const window of quota.customWindows ?? []) add(window.label, window.percent, window.resetAt);
+  for (const window of quota.customWindows ?? [])
+    add(window.label, window.percent, window.resetAt);
   return parts;
 }
 
-function providerQuotaLine(name: string, report: ProviderQuotaReportDto): string {
+function providerQuotaLine(
+  name: string,
+  report: ProviderQuotaReportDto,
+): string {
   return [name, ...quotaParts(report.quota)].join(" ");
 }
 
@@ -128,14 +151,23 @@ export async function readStdinLine(deps: AccountDeps): Promise<string> {
     };
     const onEnd = () => finish(() => resolve(buffer.trim()));
     const onError = (error: Error) => finish(() => reject(error));
-    const timer = setTimeout(() => finish(() => reject(new Error("timed out waiting for API key on stdin"))), timeoutMs);
+    const timer = setTimeout(
+      () =>
+        finish(() =>
+          reject(new Error("timed out waiting for API key on stdin")),
+        ),
+      timeoutMs,
+    );
     input.on("data", onData);
     input.on("end", onEnd);
     input.on("error", onError);
   });
 }
 
-export async function cmdRefresh(args: string[], deps: AccountDeps): Promise<number> {
+export async function cmdRefresh(
+  args: string[],
+  deps: AccountDeps,
+): Promise<number> {
   const wantsJson = flag(args, "--json");
   const name = args.shift();
   if (!name || args.length) return usage();
@@ -146,63 +178,122 @@ export async function cmdRefresh(args: string[], deps: AccountDeps): Promise<num
   if (classified.type !== "codex") {
     const result = await fetchProviderQuotaReport(deps, baseUrl, name);
     if (result.status === 0) return proxyUnreachable();
-    if (result.status !== 200) return apiError(result.errorJson ?? {}, `failed to refresh ${name}`);
-    if (wantsJson) console.log(JSON.stringify({ provider: name, report: result.report }, null, 2));
-    else console.log(result.report ? providerQuotaLine(name, result.report) : `no quota report available for ${name}`);
+    if (result.status !== 200)
+      return apiError(result.errorJson ?? {}, `failed to refresh ${name}`);
+    if (wantsJson)
+      console.log(
+        JSON.stringify({ provider: name, report: result.report }, null, 2),
+      );
+    else
+      console.log(
+        result.report
+          ? providerQuotaLine(name, result.report)
+          : `no quota report available for ${name}`,
+      );
     return 0;
   }
   const result = await fetchCodexRows(deps, baseUrl, true);
   const failed = familyFailure(result, `failed to refresh ${name}`);
   if (failed !== null) return failed;
-  if (wantsJson) console.log(JSON.stringify({ accounts: result.rows }, null, 2));
+  if (wantsJson)
+    console.log(JSON.stringify({ accounts: result.rows }, null, 2));
   else for (const row of result.rows) console.log(refreshLine(row));
   return 0;
 }
 
-export async function cmdAutoSwitch(args: string[], deps: AccountDeps): Promise<number> {
+export async function cmdAutoSwitch(
+  args: string[],
+  deps: AccountDeps,
+): Promise<number> {
   const wantsJson = flag(args, "--json");
   const name = args.shift();
   const action = args.shift();
   if (!name || !action) return usage();
   const classified = configAndType(deps, name);
   if ("error" in classified || classified.type !== "codex") {
-    return usage("Error: auto-switch only applies to the openai Codex account pool");
+    return usage(
+      "Error: auto-switch only applies to the openai Codex account pool",
+    );
   }
   let threshold: number | undefined;
   if (action === "on" && args.length === 0) threshold = 80;
   else if (action === "off" && args.length === 0) threshold = 0;
-  else if (action === "threshold" && args.length === 1 && /^\d+$/.test(args[0]!)) threshold = Number(args[0]);
+  else if (
+    action === "threshold" &&
+    args.length === 1 &&
+    /^\d+$/.test(args[0]!)
+  )
+    threshold = Number(args[0]);
   else if (action !== "status" || args.length !== 0) return usage();
-  if (threshold !== undefined && (!Number.isInteger(threshold) || threshold < 0 || threshold > 100)) {
+  if (
+    threshold !== undefined &&
+    (!Number.isInteger(threshold) || threshold < 0 || threshold > 100)
+  ) {
     return usage("Error: threshold must be an integer 0-100");
   }
   const baseUrl = await resolveBaseUrl(deps);
   if (!baseUrl) return proxyUnreachable();
   if (action === "status") {
-    const response = await apiJson(deps, baseUrl, "GET", "/api/codex-auth/active");
+    const response = await apiJson(
+      deps,
+      baseUrl,
+      "GET",
+      "/api/codex-auth/active",
+    );
     if (response.status === 0) return proxyUnreachable();
-    if (response.status !== 200 || typeof response.json.autoSwitchThreshold !== "number") {
+    if (
+      response.status !== 200 ||
+      typeof response.json.autoSwitchThreshold !== "number"
+    ) {
       return apiError(response.json, "failed to read auto-switch status");
     }
     threshold = response.json.autoSwitchThreshold;
   } else {
-    const response = await apiJson(deps, baseUrl, "PUT", "/api/codex-auth/auto-switch", { threshold });
+    const response = await apiJson(
+      deps,
+      baseUrl,
+      "PUT",
+      "/api/codex-auth/auto-switch",
+      { threshold },
+    );
     if (response.status === 0) return proxyUnreachable();
-    if (response.status !== 200) return apiError(response.json, "failed to update auto-switch");
+    if (response.status !== 200)
+      return apiError(response.json, "failed to update auto-switch");
   }
   const enabled = threshold! > 0;
-  if (wantsJson) console.log(JSON.stringify({ provider: name, autoSwitchThreshold: threshold, enabled }, null, 2));
-  else console.log(enabled ? `auto-switch: on (threshold ${threshold}%)` : "auto-switch: off");
+  if (wantsJson)
+    console.log(
+      JSON.stringify(
+        { provider: name, autoSwitchThreshold: threshold, enabled },
+        null,
+        2,
+      ),
+    );
+  else
+    console.log(
+      enabled
+        ? `auto-switch: on (threshold ${threshold}%)`
+        : "auto-switch: off",
+    );
   return 0;
 }
 
-function deletePath(type: "codex" | "oauth" | "api-key", name: string, id: string): string {
-  if (type === "codex") return `/api/codex-auth/accounts?id=${encodeURIComponent(id)}`;
-  if (type === "oauth") return `/api/oauth/accounts?provider=${encodeURIComponent(name)}&id=${encodeURIComponent(id)}`;
+function deletePath(
+  type: "codex" | "oauth" | "api-key",
+  name: string,
+  id: string,
+): string {
+  if (type === "codex")
+    return `/api/codex-auth/accounts?id=${encodeURIComponent(id)}`;
+  if (type === "oauth")
+    return `/api/oauth/accounts?provider=${encodeURIComponent(name)}&id=${encodeURIComponent(id)}`;
   return `/api/providers/keys?name=${encodeURIComponent(name)}&id=${encodeURIComponent(id)}`;
 }
 
-export async function cmdRemove(args: string[], deps: AccountDeps): Promise<number> {
+export async function cmdRemove(
+  args: string[],
+  deps: AccountDeps,
+): Promise<number> {
   const wantsJson = flag(args, "--json");
   const fail = (message: string): number => {
     if (wantsJson) console.error(JSON.stringify({ error: message }));
@@ -212,72 +303,139 @@ export async function cmdRemove(args: string[], deps: AccountDeps): Promise<numb
   const confirmed = flag(args, "--yes");
   const name = args.shift();
   const requestedId = args.shift();
-  if (!name || !requestedId || args.length) return wantsJson ? fail("provider and account id are required") : usage();
+  if (!name || !requestedId || args.length)
+    return wantsJson ? fail("provider and account id are required") : usage();
   if (!confirmed) {
     const message = `Confirmation required. Re-run: ocx account remove ${name} ${requestedId} --yes`;
     return wantsJson ? fail(message) : usage(message);
   }
   const classified = configAndType(deps, name);
-  if ("error" in classified) return wantsJson ? fail(classified.error) : usage(`Error: ${classified.error}`);
-  const id = classified.type === "codex" && requestedId === "main" ? MAIN_ID : requestedId;
-  if (classified.type === "codex" && id === MAIN_ID) return wantsJson
-    ? fail("the main Codex App login cannot be removed")
-    : usage("Error: the main Codex App login cannot be removed");
+  if ("error" in classified)
+    return wantsJson
+      ? fail(classified.error)
+      : usage(`Error: ${classified.error}`);
+  const id =
+    classified.type === "codex" && requestedId === "main"
+      ? MAIN_ID
+      : requestedId;
+  if (classified.type === "codex" && id === MAIN_ID)
+    return wantsJson
+      ? fail("the main Codex App login cannot be removed")
+      : usage("Error: the main Codex App login cannot be removed");
   const baseUrl = await resolveBaseUrl(deps);
-  if (!baseUrl) return fail("Proxy not reachable. Start it with 'ocx start' or 'ocx ensure'.");
+  if (!baseUrl)
+    return fail(
+      "Proxy not reachable. Start it with 'ocx start' or 'ocx ensure'.",
+    );
   const before = await fetchRows(deps, baseUrl, name, classified.type);
-  if (before.networkDown) return fail("Proxy not reachable. Start it with 'ocx start' or 'ocx ensure'.");
-  if (before.errorJson) return fail(errorText(before.errorJson, `failed to verify ${name} before removal`));
-  if (!before.rows.some(row => row.id === id)) return wantsJson
-    ? fail(`account or key "${requestedId}" was not found`)
-    : usage(`Error: account or key "${requestedId}" was not found`);
-  const response = await apiJson(deps, baseUrl, "DELETE", deletePath(classified.type, name, id));
-  if (response.status === 0) return fail("Proxy not reachable. Start it with 'ocx start' or 'ocx ensure'.");
-  if (response.status !== 200) return fail(errorText(response.json, `failed to remove ${requestedId}`));
+  if (before.networkDown)
+    return fail(
+      "Proxy not reachable. Start it with 'ocx start' or 'ocx ensure'.",
+    );
+  if (before.errorJson)
+    return fail(
+      errorText(before.errorJson, `failed to verify ${name} before removal`),
+    );
+  if (!before.rows.some((row) => row.id === id))
+    return wantsJson
+      ? fail(`account or key "${requestedId}" was not found`)
+      : usage(`Error: account or key "${requestedId}" was not found`);
+  const response = await apiJson(
+    deps,
+    baseUrl,
+    "DELETE",
+    deletePath(classified.type, name, id),
+  );
+  if (response.status === 0)
+    return fail(
+      "Proxy not reachable. Start it with 'ocx start' or 'ocx ensure'.",
+    );
+  if (response.status !== 200)
+    return fail(errorText(response.json, `failed to remove ${requestedId}`));
   const after = await fetchRows(deps, baseUrl, name, classified.type);
   if (after.networkDown || after.errorJson) {
-    const detail = after.networkDown ? "proxy not reachable" : typeof after.errorJson?.error === "string" ? after.errorJson.error : "unknown error";
-    return fail(`post-delete verification failed; delete may have succeeded: ${detail}`);
+    const detail = after.networkDown
+      ? "proxy not reachable"
+      : typeof after.errorJson?.error === "string"
+        ? after.errorJson.error
+        : "unknown error";
+    return fail(
+      `post-delete verification failed; delete may have succeeded: ${detail}`,
+    );
   }
   const removedActive = before.activeId === id;
-  const result = { ok: true, provider: name, id, removedActive, promotedActiveId: after.activeId };
+  const result = {
+    ok: true,
+    provider: name,
+    id,
+    removedActive,
+    promotedActiveId: after.activeId,
+  };
   if (wantsJson) console.log(JSON.stringify(result, null, 2));
-  else if (classified.type === "codex" && removedActive && after.activeId === null) console.log(`openai: ${AUTO_NOTE}`);
-  else if (classified.type === "oauth") console.log(after.rows.length ? `${name}: active account is now ${after.activeId}` : `${name}: no accounts remaining`);
-  else if (classified.type === "api-key") console.log(after.rows.length ? `${name}: active key is now ${after.activeId}` : `${name}: no keys remaining`);
+  else if (
+    classified.type === "codex" &&
+    removedActive &&
+    after.activeId === null
+  )
+    console.log(`openai: ${AUTO_NOTE}`);
+  else if (classified.type === "oauth")
+    console.log(
+      after.rows.length
+        ? `${name}: active account is now ${after.activeId}`
+        : `${name}: no accounts remaining`,
+    );
+  else if (classified.type === "api-key")
+    console.log(
+      after.rows.length
+        ? `${name}: active key is now ${after.activeId}`
+        : `${name}: no keys remaining`,
+    );
   else console.log(`${name}: removed account ${requestedId}`);
   return 0;
 }
 
-export async function cmdAddKey(args: string[], deps: AccountDeps): Promise<number> {
+export async function cmdAddKey(
+  args: string[],
+  deps: AccountDeps,
+): Promise<number> {
   const wantsJson = flag(args, "--json");
   const labelArg = flagValue(args, "--label");
   const name = args.shift();
-  if (!name || args.length || (labelArg.found && labelArg.value === undefined)) return usage();
+  if (!name || args.length || (labelArg.found && labelArg.value === undefined))
+    return usage();
   const classified = configAndType(deps, name);
-  if ("error" in classified || classified.type !== "api-key") return usage("Error: add-key only applies to API-key providers");
+  if ("error" in classified || classified.type !== "api-key")
+    return usage("Error: add-key only applies to API-key providers");
   const input: AccountStdin = deps.stdinImpl ?? process.stdin;
   if (input.isTTY) return usage(PIPE_GUIDANCE);
   let key: string;
   try {
     key = await readStdinLine(deps);
   } catch (error) {
-    return usage(`Error: ${error instanceof Error ? error.message : String(error)}\n${PIPE_GUIDANCE}`);
+    return usage(
+      `Error: ${error instanceof Error ? error.message : String(error)}\n${PIPE_GUIDANCE}`,
+    );
   }
   if (!key) return usage(`Error: API key input was empty\n${PIPE_GUIDANCE}`);
   const label = labelArg.value?.trim();
   const baseUrl = await resolveBaseUrl(deps);
   if (!baseUrl) return proxyUnreachable();
-  const response = await apiJson(deps, baseUrl, "POST", "/api/providers/keys", { name, key, ...(label ? { label } : {}) });
+  const response = await apiJson(deps, baseUrl, "POST", "/api/providers/keys", {
+    name,
+    key,
+    ...(label ? { label } : {}),
+  });
   if (response.status === 0) return proxyUnreachable();
-  if (response.status !== 201) return apiError(response.json, `failed to add a key for ${name}`);
+  if (response.status !== 201)
+    return apiError(response.json, `failed to add a key for ${name}`);
   const id = typeof response.json.id === "string" ? response.json.id : null;
   // Redact the key inside the label BEFORE serialization — a key containing
   // JSON-escaped characters (" or \) would otherwise survive the whole-output
   // pass in escaped form (audit finding, Carver WP3-C).
   const safeLabel = label ? label.replaceAll(key, "[redacted]") : undefined;
   const result = { ok: true, id, ...(safeLabel ? { label: safeLabel } : {}) };
-  const output = wantsJson ? JSON.stringify(result, null, 2)
+  const output = wantsJson
+    ? JSON.stringify(result, null, 2)
     : `${name}: added API key ${id ?? ""}${safeLabel ? ` (${safeLabel})` : ""}`.trim();
   console.log(output.replaceAll(key, "[redacted]"));
   return 0;
@@ -293,7 +451,10 @@ export async function cmdAddKey(args: string[], deps: AccountDeps): Promise<numb
  * Codex accounts only. API-key pools already reset their own 429 cooldowns through key
  * management (`clearKeyCooldowns`), and OAuth providers have no equivalent state here.
  */
-export async function cmdClearCooldown(args: string[], deps: AccountDeps): Promise<number> {
+export async function cmdClearCooldown(
+  args: string[],
+  deps: AccountDeps,
+): Promise<number> {
   const wantsJson = flag(args, "--json");
   const name = args.shift();
   const requestedId = args.shift();
@@ -301,50 +462,82 @@ export async function cmdClearCooldown(args: string[], deps: AccountDeps): Promi
   const classified = configAndType(deps, name);
   if ("error" in classified) return usage(`Error: ${classified.error}`);
   if (classified.type !== "codex") {
-    return usage(`Error: ${name} is not a Codex account pool; cooldown clearing applies to Codex accounts only`);
+    return usage(
+      `Error: ${name} is not a Codex account pool; cooldown clearing applies to Codex accounts only`,
+    );
   }
   const id = requestedId === "main" ? MAIN_ID : requestedId;
   const baseUrl = await resolveBaseUrl(deps);
   if (!baseUrl) return proxyUnreachable();
-  const response = await apiJson(deps, baseUrl, "POST", "/api/codex-auth/accounts/clear-cooldown", { id });
+  const response = await apiJson(
+    deps,
+    baseUrl,
+    "POST",
+    "/api/codex-auth/accounts/clear-cooldown",
+    { id },
+  );
   if (response.status === 0) return proxyUnreachable();
-  if (response.status !== 200) return apiError(response.json, `failed to clear cooldown for ${requestedId}`);
+  if (response.status !== 200)
+    return apiError(
+      response.json,
+      `failed to clear cooldown for ${requestedId}`,
+    );
   const cleared = response.json?.cleared === true;
-  if (wantsJson) console.log(JSON.stringify({ ok: true, provider: name, id, cleared }, null, 2));
+  if (wantsJson)
+    console.log(
+      JSON.stringify({ ok: true, provider: name, id, cleared }, null, 2),
+    );
   else if (cleared) console.log(`${name}: cooldown lifted for ${requestedId}`);
   else console.log(`${name}: no active cooldown for ${requestedId}`);
   return 0;
 }
 
-export async function cmdAlias(args: string[], deps: AccountDeps): Promise<number> {
+export async function cmdAlias(
+  args: string[],
+  deps: AccountDeps,
+): Promise<number> {
   const wantsJson = flag(args, "--json");
   const name = args.shift();
   const requestedId = args.shift();
   const requestedAlias = args.shift();
-  if (!name || !requestedId || requestedAlias === undefined || args.length) return usage();
+  if (!name || !requestedId || requestedAlias === undefined || args.length)
+    return usage();
   const classified = configAndType(deps, name);
   if ("error" in classified) return usage(`Error: ${classified.error}`);
-  const id = classified.type === "codex" && requestedId === "main" ? MAIN_ID : requestedId;
-  if (id === MAIN_ID) return usage("Error: the main Codex App login cannot be renamed");
+  const id =
+    classified.type === "codex" && requestedId === "main"
+      ? MAIN_ID
+      : requestedId;
+  if (id === MAIN_ID)
+    return usage("Error: the main Codex App login cannot be renamed");
   const alias = requestedAlias === "-" ? "" : requestedAlias.trim();
-  if (alias.length > 80 || /[\x00-\x1f\x7f]/.test(alias)) return usage("Error: alias must be at most 80 printable characters");
+  if (alias.length > 80 || /[\x00-\x1f\x7f]/.test(alias))
+    return usage("Error: alias must be at most 80 printable characters");
   const baseUrl = await resolveBaseUrl(deps);
   if (!baseUrl) return proxyUnreachable();
-  const path = classified.type === "codex"
-    ? "/api/codex-auth/accounts/alias"
-    : classified.type === "oauth"
-      ? "/api/oauth/accounts/alias"
-      : "/api/providers/keys/alias";
-  const body = classified.type === "codex"
-    ? { id, alias }
-    : classified.type === "oauth"
-      ? { provider: name, accountId: id, alias }
-      : { name, id, alias };
+  const path =
+    classified.type === "codex"
+      ? "/api/codex-auth/accounts/alias"
+      : classified.type === "oauth"
+        ? "/api/oauth/accounts/alias"
+        : "/api/providers/keys/alias";
+  const body =
+    classified.type === "codex"
+      ? { id, alias }
+      : classified.type === "oauth"
+        ? { provider: name, accountId: id, alias }
+        : { name, id, alias };
   const response = await apiJson(deps, baseUrl, "PUT", path, body);
   if (response.status === 0) return proxyUnreachable();
-  if (response.status !== 200) return apiError(response.json, `failed to rename ${requestedId}`);
+  if (response.status !== 200)
+    return apiError(response.json, `failed to rename ${requestedId}`);
   const result = { ok: true, provider: name, id, alias: alias || null };
   if (wantsJson) console.log(JSON.stringify(result, null, 2));
-  else console.log(alias ? `${name}: ${requestedId} is now “${alias}”` : `${name}: cleared alias for ${requestedId}`);
+  else
+    console.log(
+      alias
+        ? `${name}: ${requestedId} is now “${alias}”`
+        : `${name}: cleared alias for ${requestedId}`,
+    );
   return 0;
 }

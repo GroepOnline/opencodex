@@ -175,7 +175,9 @@ describe("credential-source", () => {
   it("ignores non-string keys and malformed pools without throwing", () => {
     const bad = base({
       apiKey: 123 as unknown as string,
-      apiKeyPool: [{ id: "a", key: 456 } as unknown as { id: string; key: string }],
+      apiKeyPool: [
+        { id: "a", key: 456 } as unknown as { id: string; key: string },
+      ],
     });
     expect(() => classifyProviderCredentialSource(bad)).not.toThrow();
     expect(() => providerHasInlinePlaintextSecret(bad)).not.toThrow();
@@ -434,7 +436,9 @@ describe("credential-source", () => {
       ).toEqual(["alpha", "zed"]);
       expect(messages).toHaveLength(1);
       expect(messages[0]).toContain("alpha, zed");
-      const checks = collectInlineSecretDoctorChecks(config, { OCX_SERVICE: "1" });
+      const checks = collectInlineSecretDoctorChecks(config, {
+        OCX_SERVICE: "1",
+      });
       expect(checks).toEqual([
         expect.objectContaining({
           level: "WARN",

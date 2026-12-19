@@ -18,7 +18,9 @@ const IS_CMD_SHIM = /node_modules[\\/].bin[\\/][^\\/]+\.cmd$/i;
 
 /** cross-spawn escape.js argument(): quote + escape one argument for cmd.exe /d /s /c. */
 export function escapeCmdArg(arg: string, doubleEscape = false): string {
-  let out = String(arg).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1");
+  let out = String(arg)
+    .replace(/(\\*)"/g, '$1$1\\"')
+    .replace(/(\\*)$/, "$1$1");
   out = `"${out}"`.replace(CMD_META, "^$1");
   return doubleEscape ? out.replace(CMD_META, "^$1") : out;
 }
@@ -38,14 +40,26 @@ export interface ResolveDeps {
  * Commands that already carry an extension, a separator, or an absolute prefix are
  * returned unchanged; unresolvable names fall back unchanged (spawn will surface it).
  */
-export function resolveWindowsCommand(command: string, deps: ResolveDeps = {}): string {
+export function resolveWindowsCommand(
+  command: string,
+  deps: ResolveDeps = {},
+): string {
   const env = deps.env ?? process.env;
   const exists = deps.exists ?? existsSync;
-  if (win32.extname(command) || command.includes("\\") || command.includes("/") || win32.isAbsolute(command)) {
+  if (
+    win32.extname(command) ||
+    command.includes("\\") ||
+    command.includes("/") ||
+    win32.isAbsolute(command)
+  ) {
     return command;
   }
-  const exts = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
-  for (const dir of (env.PATH ?? env.Path ?? "").split(win32.delimiter).filter(Boolean)) {
+  const exts = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
+    .split(";")
+    .filter(Boolean);
+  for (const dir of (env.PATH ?? env.Path ?? "")
+    .split(win32.delimiter)
+    .filter(Boolean)) {
     for (const ext of exts) {
       const candidate = win32.join(dir, command + ext.toLowerCase());
       if (exists(candidate)) return candidate;
@@ -72,12 +86,17 @@ export function commandInvocation(
   platform: NodeJS.Platform = process.platform,
   deps: ResolveDeps = {},
 ): SpawnInvocation {
-  if (platform !== "win32") return { file: command, args: [...args], options: {} };
+  if (platform !== "win32")
+    return { file: command, args: [...args], options: {} };
   const resolved = resolveWindowsCommand(command, deps);
-  if (!/\.(cmd|bat)$/i.test(resolved)) return { file: resolved, args: [...args], options: {} };
+  if (!/\.(cmd|bat)$/i.test(resolved))
+    return { file: resolved, args: [...args], options: {} };
   const env = deps.env ?? process.env;
   const doubleEscape = IS_CMD_SHIM.test(resolved);
-  const line = [escapeCmdCommand(resolved), ...args.map(a => escapeCmdArg(a, doubleEscape))].join(" ");
+  const line = [
+    escapeCmdCommand(resolved),
+    ...args.map((a) => escapeCmdArg(a, doubleEscape)),
+  ].join(" ");
   return {
     file: env.ComSpec ?? "cmd.exe",
     args: ["/d", "/s", "/c", `"${line}"`],
@@ -96,7 +115,8 @@ export function shellInvocation(
   platform: NodeJS.Platform = process.platform,
   env: Record<string, string | undefined> = process.env,
 ): SpawnInvocation {
-  if (platform !== "win32") return { file: "sh", args: ["-c", command], options: {} };
+  if (platform !== "win32")
+    return { file: "sh", args: ["-c", command], options: {} };
   return {
     file: env.ComSpec ?? "cmd.exe",
     args: ["/d", "/s", "/c", `"${command}"`],

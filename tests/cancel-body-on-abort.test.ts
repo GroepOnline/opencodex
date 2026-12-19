@@ -1,11 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { cancelBodyOnAbort } from "../src/lib/abort";
 
-function bodyWithCancelSpy(): { body: ReadableStream<Uint8Array>; cancelled: () => boolean } {
+function bodyWithCancelSpy(): {
+  body: ReadableStream<Uint8Array>;
+  cancelled: () => boolean;
+} {
   let cancelled = false;
   const body = new ReadableStream<Uint8Array>({
-    pull() { /* never resolves; only cancel settles it */ },
-    cancel() { cancelled = true; },
+    pull() {
+      /* never resolves; only cancel settles it */
+    },
+    cancel() {
+      cancelled = true;
+    },
   });
   return { body, cancelled: () => cancelled };
 }
@@ -43,7 +50,9 @@ describe("cancelBodyOnAbort", () => {
   });
 
   test("no-ops when body or signal is missing", () => {
-    expect(() => cancelBodyOnAbort(null, new AbortController().signal)).not.toThrow();
+    expect(() =>
+      cancelBodyOnAbort(null, new AbortController().signal),
+    ).not.toThrow();
     const { body } = bodyWithCancelSpy();
     expect(() => cancelBodyOnAbort(body, undefined)).not.toThrow();
     void body.cancel().catch(() => {});

@@ -5,13 +5,21 @@ import { Window } from "happy-dom";
 import { useProvidersCrud } from "../src/pages/use-providers-crud";
 import type { ProviderUpdatePatch } from "../src/components/provider-workspace/types";
 
-const globals = ["document", "window", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 const originalFetch = globalThis.fetch;
 let previousGlobals: Record<(typeof globals)[number], unknown>;
 let testWindow: Window;
 
 beforeEach(() => {
-  previousGlobals = Object.fromEntries(globals.map(key => [key, Reflect.get(globalThis, key)])) as typeof previousGlobals;
+  previousGlobals = Object.fromEntries(
+    globals.map((key) => [key, Reflect.get(globalThis, key)]),
+  ) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/" });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
@@ -19,20 +27,25 @@ beforeEach(() => {
     navigator: { configurable: true, value: testWindow.navigator },
     localStorage: { configurable: true, value: testWindow.localStorage },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
   testWindow.close();
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previousGlobals[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previousGlobals[key],
+    });
   }
 });
 
 test("updateProvider awaits fetchConfig before returning success", async () => {
   let resolveConfig!: () => void;
-  const configPromise = new Promise<void>(resolve => {
+  const configPromise = new Promise<void>((resolve) => {
     resolveConfig = resolve;
   });
   const fetchConfig = mock(() => configPromise);
@@ -42,7 +55,10 @@ test("updateProvider awaits fetchConfig before returning success", async () => {
   document.body.append(container);
   const { createRoot } = await import("react-dom/client");
   let root!: Root;
-  let updateProvider!: (name: string, patch: ProviderUpdatePatch) => Promise<{ ok: boolean; error?: string }>;
+  let updateProvider!: (
+    name: string,
+    patch: ProviderUpdatePatch,
+  ) => Promise<{ ok: boolean; error?: string }>;
 
   function Harness() {
     const removeBusyRef = useRef(false);
@@ -73,7 +89,7 @@ test("updateProvider awaits fetchConfig before returning success", async () => {
   expect(container.querySelector("[data-ready]")).toBeTruthy();
 
   let settled: { ok: boolean; error?: string } | undefined;
-  const pending = updateProvider("openai", { note: "next" }).then(result => {
+  const pending = updateProvider("openai", { note: "next" }).then((result) => {
     settled = result;
   });
 
@@ -89,5 +105,7 @@ test("updateProvider awaits fetchConfig before returning success", async () => {
   });
   expect(settled).toEqual({ ok: true });
 
-  await act(async () => { root.unmount(); });
+  await act(async () => {
+    root.unmount();
+  });
 });

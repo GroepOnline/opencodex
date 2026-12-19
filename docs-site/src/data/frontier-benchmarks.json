@@ -26,10 +26,7 @@
           "avgCostUsd": 8.39,
           "outTokens": 60000,
           "steps": 61,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "measured"
         },
         {
@@ -42,10 +39,7 @@
           "avgCostUsd": 21.63,
           "outTokens": 119000,
           "steps": 88,
-          "tags": [
-            "planner",
-            "frontier"
-          ],
+          "tags": ["planner", "frontier"],
           "costKind": "measured"
         },
         {
@@ -58,10 +52,7 @@
           "avgCostUsd": 4.95,
           "outTokens": 72000,
           "steps": 76,
-          "tags": [
-            "workhorse",
-            "frontier"
-          ],
+          "tags": ["workhorse", "frontier"],
           "costKind": "measured"
         },
         {
@@ -74,10 +65,7 @@
           "avgCostUsd": 3.03,
           "outTokens": 73000,
           "steps": 102,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -90,10 +78,7 @@
           "avgCostUsd": 7.23,
           "outTokens": 46000,
           "steps": 82,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "costKind": "measured"
         },
         {
@@ -106,10 +91,7 @@
           "avgCostUsd": 13.22,
           "outTokens": 135000,
           "steps": 120,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "measured"
         },
         {
@@ -122,9 +104,7 @@
           "avgCostUsd": 26.4,
           "outTokens": 214000,
           "steps": 268,
-          "tags": [
-            "planner"
-          ],
+          "tags": ["planner"],
           "costKind": "measured"
         },
         {
@@ -137,10 +117,7 @@
           "avgCostUsd": 2.42,
           "outTokens": 36000,
           "steps": 61,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -153,10 +130,7 @@
           "avgCostUsd": 2.36,
           "outTokens": 74000,
           "steps": 96,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -169,9 +143,7 @@
           "avgCostUsd": 5.65,
           "outTokens": 71000,
           "steps": 70,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "measured"
         },
         {
@@ -184,10 +156,7 @@
           "avgCostUsd": 3.92,
           "outTokens": 78000,
           "steps": 129,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -200,9 +169,7 @@
           "avgCostUsd": 7.34,
           "outTokens": 276000,
           "steps": 86,
-          "tags": [
-            "fast"
-          ],
+          "tags": ["fast"],
           "costKind": "measured"
         },
         {
@@ -214,10 +181,7 @@
           "avgCostUsd": 2.82,
           "outTokens": 59000,
           "steps": 149,
-          "tags": [
-            "cheap-subagent",
-            "workhorse"
-          ],
+          "tags": ["cheap-subagent", "workhorse"],
           "costKind": "measured"
         },
         {
@@ -230,9 +194,7 @@
           "avgCostUsd": 5.52,
           "outTokens": 76000,
           "steps": 134,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "measured"
         },
         {
@@ -245,9 +207,7 @@
           "avgCostUsd": 9.48,
           "outTokens": 196000,
           "steps": 81,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "measured"
         }
       ],
@@ -279,11 +239,7 @@
           "effort": "std",
           "score": 62,
           "avgCostUsd": 0.07,
-          "tags": [
-            "workhorse",
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["workhorse", "cheap-subagent", "fast"],
           "costKind": "measured"
         },
         {
@@ -293,10 +249,7 @@
           "effort": "fast",
           "score": 62,
           "avgCostUsd": 0.44,
-          "tags": [
-            "workhorse",
-            "fast"
-          ],
+          "tags": ["workhorse", "fast"],
           "costKind": "measured"
         },
         {
@@ -306,10 +259,7 @@
           "effort": "max",
           "score": 66,
           "avgCostUsd": 4.1,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "measured"
         },
         {
@@ -319,10 +269,7 @@
           "effort": "xhigh",
           "score": 65,
           "avgCostUsd": 4.82,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "costKind": "measured"
         },
         {
@@ -332,10 +279,7 @@
           "effort": "max",
           "score": 75,
           "avgCostUsd": 1.55,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -345,9 +289,7 @@
           "effort": "max",
           "score": 77,
           "avgCostUsd": 2.4,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "measured"
         },
         {
@@ -357,10 +299,7 @@
           "effort": "max",
           "score": 80,
           "avgCostUsd": 3.9,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "measured"
         },
         {
@@ -370,10 +309,7 @@
           "effort": "high",
           "score": 76,
           "avgCostUsd": 2.54,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -383,9 +319,7 @@
           "effort": "high",
           "score": 58,
           "avgCostUsd": 2.8,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "measured"
         },
         {
@@ -395,10 +329,7 @@
           "effort": "high",
           "score": 64,
           "avgCostUsd": 9.5,
-          "tags": [
-            "planner",
-            "frontier"
-          ],
+          "tags": ["planner", "frontier"],
           "costKind": "measured"
         }
       ],
@@ -438,10 +369,7 @@
             "cacheHit": 0.38,
             "input": 0.35
           },
-          "tags": [
-            "planner",
-            "frontier"
-          ],
+          "tags": ["planner", "frontier"],
           "costKind": "measured"
         },
         {
@@ -458,10 +386,7 @@
             "cacheHit": 0.1,
             "input": 0.1
           },
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "measured"
         },
         {
@@ -478,10 +403,7 @@
             "cacheHit": 0.09,
             "input": 0.09
           },
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "costKind": "measured"
         },
         {
@@ -498,10 +420,7 @@
             "cacheHit": 0.22,
             "input": 0.18
           },
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "measured"
         },
         {
@@ -518,10 +437,7 @@
             "cacheHit": 0.14,
             "input": 0.12
           },
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "costKind": "measured"
         },
         {
@@ -538,9 +454,7 @@
             "cacheHit": 0.06,
             "input": 0.06
           },
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "measured"
         },
         {
@@ -557,10 +471,7 @@
             "cacheHit": 0.025,
             "input": 0.02
           },
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -577,10 +488,7 @@
             "cacheHit": 0.06,
             "input": 0.06
           },
-          "tags": [
-            "frontier",
-            "fast"
-          ],
+          "tags": ["frontier", "fast"],
           "costKind": "measured"
         },
         {
@@ -597,10 +505,7 @@
             "cacheHit": 0.008,
             "input": 0.007
           },
-          "tags": [
-            "cheap-subagent",
-            "workhorse"
-          ],
+          "tags": ["cheap-subagent", "workhorse"],
           "costKind": "measured"
         },
         {
@@ -617,10 +522,7 @@
             "cacheHit": 0.04,
             "input": 0.04
           },
-          "tags": [
-            "workhorse",
-            "fast"
-          ],
+          "tags": ["workhorse", "fast"],
           "costKind": "measured"
         },
         {
@@ -637,10 +539,7 @@
             "cacheHit": 0.02,
             "input": 0.015
           },
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -657,9 +556,7 @@
             "cacheHit": 0.16,
             "input": 0.12
           },
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "measured"
         }
       ],
@@ -692,11 +589,7 @@
           "score": 53.5,
           "avgCostUsd": 13.09,
           "outTokens": 58600,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "xhigh",
           "costKind": "measured"
         },
@@ -707,11 +600,7 @@
           "score": 52.7,
           "avgCostUsd": 9.48,
           "outTokens": 43500,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "high",
           "costKind": "measured"
         },
@@ -722,11 +611,7 @@
           "score": 51.6,
           "avgCostUsd": 19.07,
           "outTokens": 80800,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "max",
           "costKind": "measured"
         },
@@ -737,11 +622,7 @@
           "score": 49.8,
           "avgCostUsd": 7.15,
           "outTokens": 33200,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "medium",
           "costKind": "measured"
         },
@@ -752,11 +633,7 @@
           "score": 48,
           "avgCostUsd": 4.92,
           "outTokens": 23600,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "low",
           "costKind": "measured"
         },
@@ -767,11 +644,7 @@
           "score": 47.5,
           "avgCostUsd": 6.3,
           "outTokens": 33200,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "max",
           "costKind": "measured"
         },
@@ -782,11 +655,7 @@
           "score": 46.8,
           "avgCostUsd": 5,
           "outTokens": 26300,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "xhigh",
           "costKind": "measured"
         },
@@ -797,11 +666,7 @@
           "score": 46.5,
           "avgCostUsd": 9.62,
           "outTokens": 95900,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "max",
           "costKind": "measured"
         },
@@ -812,11 +677,7 @@
           "score": 45.5,
           "avgCostUsd": 6.78,
           "outTokens": 65700,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "xhigh",
           "costKind": "measured"
         },
@@ -827,11 +688,7 @@
           "score": 45.1,
           "avgCostUsd": 4.1,
           "outTokens": 21900,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "high",
           "costKind": "measured"
         },
@@ -842,10 +699,7 @@
           "score": 43,
           "avgCostUsd": 4.03,
           "outTokens": 25000,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "effort": "xhigh",
           "costKind": "measured"
         },
@@ -856,10 +710,7 @@
           "score": 42.7,
           "avgCostUsd": 9.06,
           "outTokens": 87900,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "effort": "xhigh",
           "costKind": "measured"
         },
@@ -870,11 +721,7 @@
           "score": 42.4,
           "avgCostUsd": 1.3,
           "outTokens": 15300,
-          "tags": [
-            "workhorse",
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["workhorse", "cheap-subagent", "fast"],
           "effort": "high",
           "costKind": "measured"
         },
@@ -885,10 +732,7 @@
           "score": 42.4,
           "avgCostUsd": 15.4,
           "outTokens": 142600,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "effort": "max",
           "costKind": "measured"
         },
@@ -899,10 +743,7 @@
           "score": 42.3,
           "avgCostUsd": 1.97,
           "outTokens": 64800,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -912,11 +753,7 @@
           "score": 41.9,
           "avgCostUsd": 1.2,
           "outTokens": 14900,
-          "tags": [
-            "workhorse",
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["workhorse", "cheap-subagent", "fast"],
           "effort": "medium",
           "costKind": "measured"
         },
@@ -927,9 +764,7 @@
           "score": 41.3,
           "avgCostUsd": 2.3,
           "outTokens": 40500,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "effort": "max",
           "costKind": "measured"
         },
@@ -940,11 +775,7 @@
           "score": 41,
           "avgCostUsd": 4.28,
           "outTokens": 41300,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "high",
           "costKind": "measured"
         },
@@ -955,10 +786,7 @@
           "score": 40.6,
           "avgCostUsd": 3.12,
           "outTokens": 18400,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "effort": "high",
           "costKind": "measured"
         },
@@ -969,11 +797,7 @@
           "score": 40.5,
           "avgCostUsd": 3.7,
           "outTokens": 34900,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "medium",
           "costKind": "measured"
         },
@@ -984,11 +808,7 @@
           "score": 39.9,
           "avgCostUsd": 3.1,
           "outTokens": 17000,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "medium",
           "costKind": "measured"
         },
@@ -999,10 +819,7 @@
           "score": 39.8,
           "avgCostUsd": 1.8,
           "outTokens": 37400,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "effort": "max",
           "costKind": "measured"
         },
@@ -1013,10 +830,7 @@
           "score": 39.4,
           "avgCostUsd": 5.49,
           "outTokens": 57700,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "effort": "high",
           "costKind": "measured"
         },
@@ -1027,10 +841,7 @@
           "score": 38.9,
           "avgCostUsd": 1.5,
           "outTokens": 31200,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "effort": "xhigh",
           "costKind": "measured"
         },
@@ -1041,10 +852,7 @@
           "score": 38.7,
           "avgCostUsd": 1.6,
           "outTokens": 30700,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "effort": "xhigh",
           "costKind": "measured"
         },
@@ -1055,9 +863,7 @@
           "score": 38.5,
           "avgCostUsd": 9.09,
           "outTokens": 49100,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "effort": "max",
           "costKind": "measured"
         },
@@ -1068,11 +874,7 @@
           "score": 37.9,
           "avgCostUsd": 0.8,
           "outTokens": 11900,
-          "tags": [
-            "workhorse",
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["workhorse", "cheap-subagent", "fast"],
           "effort": "low",
           "costKind": "measured"
         },
@@ -1083,11 +885,7 @@
           "score": 36.9,
           "avgCostUsd": 1.4,
           "outTokens": 25300,
-          "tags": [
-            "workhorse",
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["workhorse", "cheap-subagent", "fast"],
           "effort": "high",
           "costKind": "measured"
         },
@@ -1098,10 +896,7 @@
           "score": 36.6,
           "avgCostUsd": 2.35,
           "outTokens": 13700,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "effort": "medium",
           "costKind": "measured"
         },
@@ -1112,11 +907,7 @@
           "score": 35.9,
           "avgCostUsd": 1.1,
           "outTokens": 23200,
-          "tags": [
-            "workhorse",
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["workhorse", "cheap-subagent", "fast"],
           "effort": "high",
           "costKind": "measured"
         },
@@ -1127,11 +918,7 @@
           "score": 35.4,
           "avgCostUsd": 2.1,
           "outTokens": 12000,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "low",
           "costKind": "measured"
         },
@@ -1142,10 +929,7 @@
           "score": 35.2,
           "avgCostUsd": 3.43,
           "outTokens": 38300,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "effort": "medium",
           "costKind": "measured"
         },
@@ -1156,9 +940,7 @@
           "score": 35.2,
           "avgCostUsd": 5.03,
           "outTokens": 30100,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "effort": "high",
           "costKind": "measured"
         },
@@ -1169,11 +951,7 @@
           "score": 35.1,
           "avgCostUsd": 2.68,
           "outTokens": 25200,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "planner"
-          ],
+          "tags": ["frontier", "workhorse", "planner"],
           "effort": "low",
           "costKind": "measured"
         },
@@ -1184,9 +962,7 @@
           "score": 34.9,
           "avgCostUsd": 6.87,
           "outTokens": 38400,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "effort": "xhigh",
           "costKind": "measured"
         },
@@ -1197,11 +973,7 @@
           "score": 33.9,
           "avgCostUsd": 0.9,
           "outTokens": 16300,
-          "tags": [
-            "workhorse",
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["workhorse", "cheap-subagent", "fast"],
           "effort": "medium",
           "costKind": "measured"
         },
@@ -1212,11 +984,7 @@
           "score": 30.6,
           "avgCostUsd": 1.65,
           "outTokens": 8900,
-          "tags": [
-            "frontier",
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["frontier", "workhorse", "cheap-subagent"],
           "effort": "low",
           "costKind": "measured"
         },
@@ -1237,9 +1005,7 @@
           "score": 28.9,
           "avgCostUsd": 3.22,
           "outTokens": 21900,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "effort": "medium",
           "costKind": "measured"
         },
@@ -1250,10 +1016,7 @@
           "score": 28.7,
           "avgCostUsd": 2.15,
           "outTokens": 24800,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "effort": "low",
           "costKind": "measured"
         },
@@ -1264,9 +1027,7 @@
           "score": 27.6,
           "avgCostUsd": 2.47,
           "outTokens": 17900,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "effort": "low",
           "costKind": "measured"
         },
@@ -1277,11 +1038,7 @@
           "score": 25.7,
           "avgCostUsd": 0.6,
           "outTokens": 12900,
-          "tags": [
-            "workhorse",
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["workhorse", "cheap-subagent", "fast"],
           "effort": "medium",
           "costKind": "measured"
         },
@@ -1312,11 +1069,7 @@
           "score": 24.1,
           "avgCostUsd": 0.5,
           "outTokens": 9200,
-          "tags": [
-            "workhorse",
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["workhorse", "cheap-subagent", "fast"],
           "effort": "low",
           "costKind": "measured"
         },
@@ -1327,9 +1080,7 @@
           "score": 17.6,
           "avgCostUsd": 1.6,
           "outTokens": 28800,
-          "tags": [
-            "cheap-subagent"
-          ],
+          "tags": ["cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -1339,11 +1090,7 @@
           "score": 15.4,
           "avgCostUsd": 0.2,
           "outTokens": 6800,
-          "tags": [
-            "workhorse",
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["workhorse", "cheap-subagent", "fast"],
           "effort": "low",
           "costKind": "measured"
         },
@@ -1354,10 +1101,7 @@
           "score": 14.7,
           "avgCostUsd": 0.7,
           "outTokens": 34000,
-          "tags": [
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["cheap-subagent", "fast"],
           "costKind": "measured"
         },
         {
@@ -1378,10 +1122,7 @@
           "score": 10.2,
           "avgCostUsd": 0.2,
           "outTokens": 45300,
-          "tags": [
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["cheap-subagent", "fast"],
           "costKind": "measured"
         }
       ],
@@ -1413,10 +1154,7 @@
           "effort": "claude-code",
           "score": 89,
           "avgCostUsd": 30,
-          "tags": [
-            "planner",
-            "frontier"
-          ],
+          "tags": ["planner", "frontier"],
           "costKind": "estimated"
         },
         {
@@ -1426,10 +1164,7 @@
           "effort": "grok-cli",
           "score": 78,
           "avgCostUsd": 4,
-          "tags": [
-            "workhorse",
-            "frontier"
-          ],
+          "tags": ["workhorse", "frontier"],
           "costKind": "estimated"
         },
         {
@@ -1439,10 +1174,7 @@
           "effort": "claude-code",
           "score": 73,
           "avgCostUsd": 15,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "estimated"
         },
         {
@@ -1452,10 +1184,7 @@
           "effort": "claude-code",
           "score": 72,
           "avgCostUsd": 1.98,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -1465,10 +1194,7 @@
           "effort": "codex",
           "score": 70,
           "avgCostUsd": 17.5,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "costKind": "estimated"
         },
         {
@@ -1478,9 +1204,7 @@
           "effort": "claude-code",
           "score": 61,
           "avgCostUsd": 15,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "estimated"
         },
         {
@@ -1490,9 +1214,7 @@
           "effort": "claude-code",
           "score": 53,
           "avgCostUsd": 15,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -1502,9 +1224,7 @@
           "effort": "codex",
           "score": 51,
           "avgCostUsd": 8.75,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -1514,11 +1234,7 @@
           "effort": "cursor-cli",
           "score": 38,
           "avgCostUsd": 1,
-          "tags": [
-            "workhorse",
-            "cheap-subagent",
-            "fast"
-          ],
+          "tags": ["workhorse", "cheap-subagent", "fast"],
           "costKind": "estimated"
         },
         {
@@ -1528,9 +1244,7 @@
           "effort": "gemini-cli",
           "score": 37,
           "avgCostUsd": 8.75,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "estimated"
         },
         {
@@ -1540,9 +1254,7 @@
           "effort": "claude-code",
           "score": 29,
           "avgCostUsd": 2.9,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -1552,10 +1264,7 @@
           "effort": "claude-code",
           "score": 27,
           "avgCostUsd": 2.4,
-          "tags": [
-            "cheap-subagent",
-            "workhorse"
-          ],
+          "tags": ["cheap-subagent", "workhorse"],
           "costKind": "estimated"
         },
         {
@@ -1565,9 +1274,7 @@
           "effort": "kimi-cli",
           "score": 25,
           "avgCostUsd": 2.13,
-          "tags": [
-            "cheap-subagent"
-          ],
+          "tags": ["cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -1577,9 +1284,7 @@
           "effort": "kimi-cli",
           "score": 25,
           "avgCostUsd": 2.13,
-          "tags": [
-            "cheap-subagent"
-          ],
+          "tags": ["cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -1589,9 +1294,7 @@
           "effort": "qwen-code",
           "score": 21,
           "avgCostUsd": 1.75,
-          "tags": [
-            "cheap-subagent"
-          ],
+          "tags": ["cheap-subagent"],
           "costKind": "estimated"
         }
       ],
@@ -1624,10 +1327,7 @@
           "effort": "xhigh",
           "score": 88.8,
           "avgCostUsd": 8.39,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "estimated"
         },
         {
@@ -1638,10 +1338,7 @@
           "score": 78.4,
           "scoreCi": 1.3,
           "avgCostUsd": 4.95,
-          "tags": [
-            "workhorse",
-            "frontier"
-          ],
+          "tags": ["workhorse", "frontier"],
           "costKind": "estimated"
         },
         {
@@ -1652,10 +1349,7 @@
           "score": 75.7,
           "scoreCi": 1.3,
           "avgCostUsd": 3.03,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -1666,10 +1360,7 @@
           "score": 83.8,
           "scoreCi": 1.2,
           "avgCostUsd": 21.63,
-          "tags": [
-            "planner",
-            "frontier"
-          ],
+          "tags": ["planner", "frontier"],
           "costKind": "estimated"
         },
         {
@@ -1680,10 +1371,7 @@
           "score": 83.1,
           "scoreCi": 1.1,
           "avgCostUsd": 7.23,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "costKind": "estimated"
         },
         {
@@ -1694,10 +1382,7 @@
           "score": 79.3,
           "scoreCi": 1.5,
           "avgCostUsd": 2.42,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -1708,10 +1393,7 @@
           "score": 78.9,
           "scoreCi": 1.3,
           "avgCostUsd": 13.22,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "estimated"
         },
         {
@@ -1722,10 +1404,7 @@
           "score": 76.2,
           "scoreCi": 1.2,
           "avgCostUsd": 2.36,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -1736,9 +1415,7 @@
           "score": 74.6,
           "scoreCi": 1.6,
           "avgCostUsd": 12,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -1748,10 +1425,7 @@
           "effort": "claude-code",
           "score": 82.7,
           "avgCostUsd": 3.92,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -1762,9 +1436,7 @@
           "score": 68.9,
           "scoreCi": 1.4,
           "avgCostUsd": 10,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "estimated"
         },
         {
@@ -1775,9 +1447,7 @@
           "score": 65.8,
           "scoreCi": 1.7,
           "avgCostUsd": 9.48,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "estimated"
         },
         {
@@ -1786,10 +1456,7 @@
           "family": "moonshot",
           "score": 88.3,
           "avgCostUsd": 5,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "costKind": "estimated"
         },
         {
@@ -1798,10 +1465,7 @@
           "family": "other",
           "score": 71.7,
           "avgCostUsd": 2,
-          "tags": [
-            "cheap-subagent",
-            "workhorse"
-          ],
+          "tags": ["cheap-subagent", "workhorse"],
           "costKind": "estimated"
         },
         {
@@ -1810,9 +1474,7 @@
           "family": "other",
           "score": 66,
           "avgCostUsd": 1.5,
-          "tags": [
-            "cheap-subagent"
-          ],
+          "tags": ["cheap-subagent"],
           "costKind": "estimated"
         }
       ],
@@ -1845,10 +1507,7 @@
           "effort": "xhigh",
           "score": 13.5,
           "avgCostUsd": 8.85,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "measured"
         },
         {
@@ -1858,10 +1517,7 @@
           "effort": "high",
           "score": 5,
           "avgCostUsd": 3.65,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "costKind": "measured"
         },
         {
@@ -1871,10 +1527,7 @@
           "effort": "xhigh",
           "score": 4.5,
           "avgCostUsd": 10.96,
-          "tags": [
-            "planner",
-            "frontier"
-          ],
+          "tags": ["planner", "frontier"],
           "costKind": "measured"
         },
         {
@@ -1883,9 +1536,7 @@
           "family": "anthropic",
           "score": 3,
           "avgCostUsd": 3.81,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "measured"
         },
         {
@@ -1894,9 +1545,7 @@
           "family": "anthropic",
           "score": 2.5,
           "avgCostUsd": 11.38,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "measured"
         },
         {
@@ -1905,9 +1554,7 @@
           "family": "openai",
           "score": 1.5,
           "avgCostUsd": 1.21,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "measured"
         },
         {
@@ -1916,9 +1563,7 @@
           "family": "anthropic",
           "score": 1,
           "avgCostUsd": 26.73,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "measured"
         },
         {
@@ -1927,10 +1572,7 @@
           "family": "openai",
           "score": 0,
           "avgCostUsd": 0.33,
-          "tags": [
-            "fast",
-            "cheap-subagent"
-          ],
+          "tags": ["fast", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -1939,9 +1581,7 @@
           "family": "google",
           "score": 0,
           "avgCostUsd": 1.51,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "measured"
         },
         {
@@ -1950,10 +1590,7 @@
           "family": "google",
           "score": 0,
           "avgCostUsd": 0.3,
-          "tags": [
-            "fast",
-            "cheap-subagent"
-          ],
+          "tags": ["fast", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -1962,10 +1599,7 @@
           "family": "anthropic",
           "score": 0,
           "avgCostUsd": 0.8,
-          "tags": [
-            "fast",
-            "cheap-subagent"
-          ],
+          "tags": ["fast", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -1974,10 +1608,7 @@
           "family": "openai",
           "score": 0,
           "avgCostUsd": 0.04,
-          "tags": [
-            "fast",
-            "cheap-subagent"
-          ],
+          "tags": ["fast", "cheap-subagent"],
           "costKind": "measured"
         },
         {
@@ -1986,10 +1617,7 @@
           "family": "openai",
           "score": 0,
           "avgCostUsd": 0.03,
-          "tags": [
-            "fast",
-            "cheap-subagent"
-          ],
+          "tags": ["fast", "cheap-subagent"],
           "costKind": "measured"
         }
       ],
@@ -2022,10 +1650,7 @@
           "effort": "grok-build",
           "score": 29,
           "avgCostUsd": 8,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "estimated"
         },
         {
@@ -2035,10 +1660,7 @@
           "effort": "claude-code",
           "score": 26,
           "avgCostUsd": 28,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "estimated"
         },
         {
@@ -2048,10 +1670,7 @@
           "effort": "claude-code",
           "score": 24,
           "avgCostUsd": 45,
-          "tags": [
-            "planner",
-            "frontier"
-          ],
+          "tags": ["planner", "frontier"],
           "costKind": "estimated"
         },
         {
@@ -2061,9 +1680,7 @@
           "effort": "claude-code",
           "score": 16,
           "avgCostUsd": 22,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "estimated"
         },
         {
@@ -2073,10 +1690,7 @@
           "effort": "claude-code",
           "score": 13,
           "avgCostUsd": 6,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -2086,10 +1700,7 @@
           "effort": "codex",
           "score": 12,
           "avgCostUsd": 18,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2099,9 +1710,7 @@
           "effort": "terminus-2",
           "score": 11,
           "avgCostUsd": 20,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2111,9 +1720,7 @@
           "effort": "gemini-cli",
           "score": 7,
           "avgCostUsd": 5,
-          "tags": [
-            "fast"
-          ],
+          "tags": ["fast"],
           "costKind": "estimated"
         },
         {
@@ -2123,9 +1730,7 @@
           "effort": "terminus-2",
           "score": 6,
           "avgCostUsd": 16,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2135,9 +1740,7 @@
           "effort": "terminus-2",
           "score": 4,
           "avgCostUsd": 12,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "estimated"
         },
         {
@@ -2147,9 +1750,7 @@
           "effort": "terminus-2",
           "score": 4,
           "avgCostUsd": 7,
-          "tags": [
-            "cheap-subagent"
-          ],
+          "tags": ["cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -2159,9 +1760,7 @@
           "effort": "gemini-cli",
           "score": 2,
           "avgCostUsd": 12,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "estimated"
         },
         {
@@ -2171,9 +1770,7 @@
           "effort": "terminus-2",
           "score": 1,
           "avgCostUsd": 5,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2183,9 +1780,7 @@
           "effort": "terminus-2",
           "score": 0,
           "avgCostUsd": 3,
-          "tags": [
-            "cheap-subagent"
-          ],
+          "tags": ["cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -2195,9 +1790,7 @@
           "effort": "kimi-cli",
           "score": 0,
           "avgCostUsd": 4,
-          "tags": [
-            "cheap-subagent"
-          ],
+          "tags": ["cheap-subagent"],
           "costKind": "estimated"
         }
       ],
@@ -2229,10 +1822,7 @@
           "score": 1679,
           "scoreCi": 17,
           "avgCostUsd": 9,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2242,10 +1832,7 @@
           "score": 1631,
           "scoreCi": 13,
           "avgCostUsd": 30,
-          "tags": [
-            "planner",
-            "frontier"
-          ],
+          "tags": ["planner", "frontier"],
           "costKind": "estimated"
         },
         {
@@ -2256,10 +1843,7 @@
           "score": 1618,
           "scoreCi": 13,
           "avgCostUsd": 17.5,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "estimated"
         },
         {
@@ -2270,10 +1854,7 @@
           "score": 1587,
           "scoreCi": 10,
           "avgCostUsd": 2.9,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -2284,10 +1865,7 @@
           "score": 1562,
           "scoreCi": 9,
           "avgCostUsd": 15,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "estimated"
         },
         {
@@ -2297,10 +1875,7 @@
           "score": 1558,
           "scoreCi": 13,
           "avgCostUsd": 4,
-          "tags": [
-            "workhorse",
-            "frontier"
-          ],
+          "tags": ["workhorse", "frontier"],
           "costKind": "estimated"
         },
         {
@@ -2311,9 +1886,7 @@
           "score": 1558,
           "scoreCi": 7,
           "avgCostUsd": 15,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "estimated"
         },
         {
@@ -2323,9 +1896,7 @@
           "score": 1555,
           "scoreCi": 7,
           "avgCostUsd": 15,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "estimated"
         },
         {
@@ -2336,9 +1907,7 @@
           "score": 1542,
           "scoreCi": 6,
           "avgCostUsd": 15,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2349,9 +1918,7 @@
           "score": 1542,
           "scoreCi": 12,
           "avgCostUsd": 6,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2361,9 +1928,7 @@
           "score": 1536,
           "scoreCi": 6,
           "avgCostUsd": 15,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2373,9 +1938,7 @@
           "score": 1534,
           "scoreCi": 9,
           "avgCostUsd": 15,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "estimated"
         },
         {
@@ -2385,10 +1948,7 @@
           "score": 1526,
           "scoreCi": 9,
           "avgCostUsd": 2.9,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -2398,9 +1958,7 @@
           "score": 1522,
           "scoreCi": 6,
           "avgCostUsd": 9,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2409,10 +1967,7 @@
           "family": "moonshot",
           "score": 1515,
           "avgCostUsd": 2.13,
-          "tags": [
-            "cheap-subagent",
-            "workhorse"
-          ],
+          "tags": ["cheap-subagent", "workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2423,10 +1978,7 @@
           "score": 1504,
           "scoreCi": 7,
           "avgCostUsd": 17.5,
-          "tags": [
-            "frontier",
-            "workhorse"
-          ],
+          "tags": ["frontier", "workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2437,9 +1989,7 @@
           "score": 1482,
           "scoreCi": 7,
           "avgCostUsd": 17.5,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2450,9 +2000,7 @@
           "score": 1457,
           "scoreCi": 17,
           "avgCostUsd": 8.75,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         }
       ],
@@ -2484,10 +2032,7 @@
           "family": "anthropic",
           "score": 100,
           "avgCostUsd": 18,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "estimated"
         },
         {
@@ -2496,10 +2041,7 @@
           "family": "anthropic",
           "score": 96,
           "avgCostUsd": 14,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "estimated"
         },
         {
@@ -2508,10 +2050,7 @@
           "family": "anthropic",
           "score": 93,
           "avgCostUsd": 12,
-          "tags": [
-            "frontier",
-            "planner"
-          ],
+          "tags": ["frontier", "planner"],
           "costKind": "estimated"
         },
         {
@@ -2520,9 +2059,7 @@
           "family": "anthropic",
           "score": 82,
           "avgCostUsd": 11,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "estimated"
         },
         {
@@ -2531,10 +2068,7 @@
           "family": "other",
           "score": 65.4,
           "avgCostUsd": 3.2,
-          "tags": [
-            "workhorse",
-            "frontier"
-          ],
+          "tags": ["workhorse", "frontier"],
           "costKind": "estimated"
         },
         {
@@ -2543,9 +2077,7 @@
           "family": "anthropic",
           "score": 60,
           "avgCostUsd": 5.5,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2554,10 +2086,7 @@
           "family": "xai",
           "score": 43,
           "avgCostUsd": 2.8,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -2566,9 +2095,7 @@
           "family": "anthropic",
           "score": 42,
           "avgCostUsd": 9,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2578,10 +2105,7 @@
           "effort": "thinking",
           "score": 39,
           "avgCostUsd": 2.4,
-          "tags": [
-            "workhorse",
-            "cheap-subagent"
-          ],
+          "tags": ["workhorse", "cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -2590,9 +2114,7 @@
           "family": "anthropic",
           "score": 38,
           "avgCostUsd": 8,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2601,9 +2123,7 @@
           "family": "anthropic",
           "score": 35,
           "avgCostUsd": 4.5,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2613,10 +2133,7 @@
           "effort": "fast",
           "score": 30,
           "avgCostUsd": 1.2,
-          "tags": [
-            "fast",
-            "cheap-subagent"
-          ],
+          "tags": ["fast", "cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -2625,9 +2142,7 @@
           "family": "openai",
           "score": 22.5,
           "avgCostUsd": 1.5,
-          "tags": [
-            "cheap-subagent"
-          ],
+          "tags": ["cheap-subagent"],
           "costKind": "estimated"
         },
         {
@@ -2636,9 +2151,7 @@
           "family": "anthropic",
           "score": 20,
           "avgCostUsd": 3.5,
-          "tags": [
-            "workhorse"
-          ],
+          "tags": ["workhorse"],
           "costKind": "estimated"
         },
         {
@@ -2647,9 +2160,7 @@
           "family": "openai",
           "score": 17.5,
           "avgCostUsd": 6,
-          "tags": [
-            "frontier"
-          ],
+          "tags": ["frontier"],
           "costKind": "estimated"
         }
       ],

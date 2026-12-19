@@ -23,7 +23,8 @@ export const CURSOR_ADAPTER_EOF_FIXTURES = [
   {
     id: "adapter-eof-502",
     status: 502,
-    message: "Upstream stream ended unexpectedly without a terminal event (adapter_eof)",
+    message:
+      "Upstream stream ended unexpectedly without a terminal event (adapter_eof)",
     // 70 of 74 cursor 502s in sofie usage.jsonl
     observedCountHint: 70,
   },

@@ -20,12 +20,14 @@ function config(): OcxConfig {
         models: ["gpt-test"],
       },
     },
-    apiKeys: [{
-      id: "valid",
-      name: "Valid",
-      key: VALID_KEY,
-      createdAt: "2026-08-02T00:00:00.000Z",
-    }],
+    apiKeys: [
+      {
+        id: "valid",
+        name: "Valid",
+        key: VALID_KEY,
+        createdAt: "2026-08-02T00:00:00.000Z",
+      },
+    ],
     rateLimit: {
       enabled: true,
       surfaces: {
@@ -50,7 +52,10 @@ function request(key: string): Request {
 describe("auth-first rate-limit precedence", () => {
   test("uncommitted invalid credentials allocate and consume no limiter state", () => {
     const cfg = config();
-    const admission = createServerAdmissionControl(cfg, initializeManagementAuthState(cfg));
+    const admission = createServerAdmissionControl(
+      cfg,
+      initializeManagementAuthState(cfg),
+    );
     const server = fakeServer();
 
     for (const invalid of ["invalid-one", "invalid-two", "invalid-three"]) {
@@ -78,7 +83,10 @@ describe("auth-first rate-limit precedence", () => {
 
   test("a validated credential is charged only at commit and remains isolated", async () => {
     const cfg = config();
-    const admission = createServerAdmissionControl(cfg, initializeManagementAuthState(cfg));
+    const admission = createServerAdmissionControl(
+      cfg,
+      initializeManagementAuthState(cfg),
+    );
     const server = fakeServer();
 
     const first = admission.gate("model-discovery", request(VALID_KEY), server);
@@ -90,10 +98,19 @@ describe("auth-first rate-limit precedence", () => {
     // Commit is idempotent for the same request gate.
     expect(first.commit()).toBeNull();
     expect(admission.snapshot().requests).toEqual([
-      { surface: "model-discovery", source: "principal", result: "allowed", count: 1 },
+      {
+        surface: "model-discovery",
+        source: "principal",
+        result: "allowed",
+        count: 1,
+      },
     ]);
 
-    const second = admission.gate("model-discovery", request(VALID_KEY), server);
+    const second = admission.gate(
+      "model-discovery",
+      request(VALID_KEY),
+      server,
+    );
     const denied = second.commit();
     expect(denied).toBeInstanceOf(Response);
     expect(denied?.status).toBe(429);
@@ -105,8 +122,18 @@ describe("auth-first rate-limit precedence", () => {
       },
     });
     expect(admission.snapshot().requests).toEqual([
-      { surface: "model-discovery", source: "principal", result: "allowed", count: 1 },
-      { surface: "model-discovery", source: "principal", result: "denied", count: 1 },
+      {
+        surface: "model-discovery",
+        source: "principal",
+        result: "allowed",
+        count: 1,
+      },
+      {
+        surface: "model-discovery",
+        source: "principal",
+        result: "denied",
+        count: 1,
+      },
     ]);
   });
 });

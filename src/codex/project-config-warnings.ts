@@ -13,7 +13,8 @@ function resolveCodexConfigPath(): string {
   return join(home, "config.toml");
 }
 
-export type ProjectCodexConfigIssueCode = "model_providers_table" | "profile_selector" | "model_provider_root";
+export type ProjectCodexConfigIssueCode =
+  "model_providers_table" | "profile_selector" | "model_provider_root";
 
 export interface ProjectCodexConfigWarning {
   path: string;
@@ -30,20 +31,27 @@ interface TomlDocument {
   sections: Map<string, Record<string, string>>;
 }
 
-let diagnosticsCache: { at: number; warnings: ProjectCodexConfigWarning[] } | null = null;
+let diagnosticsCache: {
+  at: number;
+  warnings: ProjectCodexConfigWarning[];
+} | null = null;
 
 function hasInjectedOpenaiBaseUrl(content: string): boolean {
   const lines = content.split("\n");
-  const firstTable = lines.findIndex(l => /^\s*\[/.test(l));
+  const firstTable = lines.findIndex((l) => /^\s*\[/.test(l));
   const rootEnd = firstTable === -1 ? lines.length : firstTable;
   for (let i = 1; i < rootEnd; i++) {
-    if (/^\s*openai_base_url\s*=/.test(lines[i]) && lines[i - 1].includes(OCX_SECTION_MARKER)) return true;
+    if (
+      /^\s*openai_base_url\s*=/.test(lines[i]) &&
+      lines[i - 1].includes(OCX_SECTION_MARKER)
+    )
+      return true;
   }
   return false;
 }
 
 function parseTomlString(raw: string): string {
-  if (raw.startsWith("\"")) {
+  if (raw.startsWith('"')) {
     try {
       return JSON.parse(raw) as string;
     } catch {
@@ -68,7 +76,9 @@ export function parseTomlDocument(content: string): TomlDocument {
       current = section;
       continue;
     }
-    const kv = line.match(/^\s*([A-Za-z0-9_.-]+)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s#]+)\s*(?:#.*)?$/);
+    const kv = line.match(
+      /^\s*([A-Za-z0-9_.-]+)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s#]+)\s*(?:#.*)?$/,
+    );
     if (kv) current[kv[1]!] = parseTomlString(kv[2]!);
   }
 
@@ -83,7 +93,10 @@ function profileSectionKeys(profileName: string): string[] {
   ];
 }
 
-function readProfileModelProvider(sections: Map<string, Record<string, string>>, profileName: string): string | null {
+function readProfileModelProvider(
+  sections: Map<string, Record<string, string>>,
+  profileName: string,
+): string | null {
   for (const key of profileSectionKeys(profileName)) {
     const provider = sections.get(key)?.model_provider;
     if (provider) return provider;
@@ -91,7 +104,10 @@ function readProfileModelProvider(sections: Map<string, Record<string, string>>,
   return null;
 }
 
-function hasModelProviderTable(sections: Map<string, Record<string, string>>, provider: string): boolean {
+function hasModelProviderTable(
+  sections: Map<string, Record<string, string>>,
+  provider: string,
+): boolean {
   return sections.has(`model_providers.${provider}`);
 }
 
@@ -107,7 +123,9 @@ export interface EffectiveProjectModelRouting {
 }
 
 /** Resolve the provider Codex would actually use from a project .codex/config.toml. */
-export function resolveEffectiveProjectModelProvider(content: string): EffectiveProjectModelRouting {
+export function resolveEffectiveProjectModelProvider(
+  content: string,
+): EffectiveProjectModelRouting {
   const { root, sections } = parseTomlDocument(content);
   const rootProfile = root.profile ?? null;
   const rootProvider = root.model_provider ?? null;
@@ -115,7 +133,11 @@ export function resolveEffectiveProjectModelProvider(content: string): Effective
   if (rootProfile) {
     const fromProfile = readProfileModelProvider(sections, rootProfile);
     if (fromProfile) {
-      return { provider: fromProfile, profileName: rootProfile, via: "profile" };
+      return {
+        provider: fromProfile,
+        profileName: rootProfile,
+        via: "profile",
+      };
     }
     if (rootProvider) {
       return { provider: rootProvider, profileName: rootProfile, via: "root" };
@@ -149,7 +171,9 @@ export function isGlobalOpencodexRoutingActive(
   return false;
 }
 
-export function parseTrustedProjectPathsFromCodexConfig(content: string): string[] {
+export function parseTrustedProjectPathsFromCodexConfig(
+  content: string,
+): string[] {
   const { sections } = parseTomlDocument(content);
   const paths: string[] = [];
 
@@ -165,7 +189,10 @@ export function parseTrustedProjectPathsFromCodexConfig(content: string): string
   return paths;
 }
 
-export function analyzeProjectCodexConfig(content: string, configPath: string): ProjectCodexConfigWarning[] {
+export function analyzeProjectCodexConfig(
+  content: string,
+  configPath: string,
+): ProjectCodexConfigWarning[] {
   const { sections } = parseTomlDocument(content);
   const routing = resolveEffectiveProjectModelProvider(content);
   const provider = routing.provider;
@@ -174,38 +201,44 @@ export function analyzeProjectCodexConfig(content: string, configPath: string): 
 
   const rel = relPath(configPath);
   if (hasModelProviderTable(sections, provider)) {
-    return [{
-      path: configPath,
-      code: "model_providers_table",
-      detail: provider,
-      profileName: routing.profileName ?? undefined,
-      message:
-        `Project Codex config selects provider "${provider}" via `
-        + `${routing.via === "profile" ? `profile = "${routing.profileName}"` : "model_provider"} and defines `
-        + `[model_providers.${provider}] (${rel}). That routes this trusted project away from the OpenCodex proxy.`,
-    }];
+    return [
+      {
+        path: configPath,
+        code: "model_providers_table",
+        detail: provider,
+        profileName: routing.profileName ?? undefined,
+        message:
+          `Project Codex config selects provider "${provider}" via ` +
+          `${routing.via === "profile" ? `profile = "${routing.profileName}"` : "model_provider"} and defines ` +
+          `[model_providers.${provider}] (${rel}). That routes this trusted project away from the OpenCodex proxy.`,
+      },
+    ];
   }
 
   if (routing.via === "profile" && routing.profileName) {
-    return [{
-      path: configPath,
-      code: "profile_selector",
-      detail: provider,
-      profileName: routing.profileName,
-      message:
-        `Project Codex config profile "${routing.profileName}" sets model_provider = "${provider}" (${rel}). `
-        + "That routes this trusted project away from the OpenCodex proxy.",
-    }];
+    return [
+      {
+        path: configPath,
+        code: "profile_selector",
+        detail: provider,
+        profileName: routing.profileName,
+        message:
+          `Project Codex config profile "${routing.profileName}" sets model_provider = "${provider}" (${rel}). ` +
+          "That routes this trusted project away from the OpenCodex proxy.",
+      },
+    ];
   }
 
-  return [{
-    path: configPath,
-    code: "model_provider_root",
-    detail: provider,
-    message:
-      `Project Codex config sets model_provider = "${provider}" (${rel}). `
-      + "Use global ~/.codex/config.toml for OpenCodex routing instead of a project-local provider override.",
-  }];
+  return [
+    {
+      path: configPath,
+      code: "model_provider_root",
+      detail: provider,
+      message:
+        `Project Codex config sets model_provider = "${provider}" (${rel}). ` +
+        "Use global ~/.codex/config.toml for OpenCodex routing instead of a project-local provider override.",
+    },
+  ];
 }
 
 /** profile/model_provider that selects an already-flagged [model_providers.X] table is one bypass, not two. */
@@ -213,12 +246,16 @@ export function dedupeRelatedProjectCodexWarnings(
   warnings: ProjectCodexConfigWarning[],
 ): ProjectCodexConfigWarning[] {
   const providerTables = new Set(
-    warnings.filter(w => w.code === "model_providers_table").map(w => w.detail),
+    warnings
+      .filter((w) => w.code === "model_providers_table")
+      .map((w) => w.detail),
   );
   if (providerTables.size === 0) return warnings;
-  return warnings.filter(w => {
-    if (w.code === "profile_selector" && providerTables.has(w.detail)) return false;
-    if (w.code === "model_provider_root" && providerTables.has(w.detail)) return false;
+  return warnings.filter((w) => {
+    if (w.code === "profile_selector" && providerTables.has(w.detail))
+      return false;
+    if (w.code === "model_provider_root" && providerTables.has(w.detail))
+      return false;
     return true;
   });
 }
@@ -239,15 +276,22 @@ export function relPath(
   if (!home) return abs;
   const rel = pathApi.relative(home, abs);
   if (rel === "") return "~";
-  if (rel === ".." || rel.startsWith(`..${pathApi.sep}`) || pathApi.isAbsolute(rel)) return abs;
+  if (
+    rel === ".." ||
+    rel.startsWith(`..${pathApi.sep}`) ||
+    pathApi.isAbsolute(rel)
+  )
+    return abs;
   return `~/${rel.replace(/\\/g, "/")}`;
 }
 
-export function discoverProjectCodexConfigPaths(options: {
-  cwd?: string;
-  codexConfigPath?: string;
-  maxWalkParents?: number;
-} = {}): string[] {
+export function discoverProjectCodexConfigPaths(
+  options: {
+    cwd?: string;
+    codexConfigPath?: string;
+    maxWalkParents?: number;
+  } = {},
+): string[] {
   const found = new Set<string>();
   const codexConfigPath = options.codexConfigPath ?? resolveCodexConfigPath();
   const addIfExists = (projectRoot: string) => {
@@ -267,7 +311,9 @@ export function discoverProjectCodexConfigPaths(options: {
   if (existsSync(codexConfigPath)) {
     try {
       const global = readFileSync(codexConfigPath, "utf-8");
-      for (const projectPath of parseTrustedProjectPathsFromCodexConfig(global)) {
+      for (const projectPath of parseTrustedProjectPathsFromCodexConfig(
+        global,
+      )) {
         addIfExists(projectPath);
       }
     } catch {
@@ -278,17 +324,23 @@ export function discoverProjectCodexConfigPaths(options: {
   return [...found];
 }
 
-export function collectProjectCodexConfigWarnings(options: {
-  cwd?: string;
-  codexConfigPath?: string;
-  requireOpencodexRouting?: boolean;
-} = {}): ProjectCodexConfigWarning[] {
+export function collectProjectCodexConfigWarnings(
+  options: {
+    cwd?: string;
+    codexConfigPath?: string;
+    requireOpencodexRouting?: boolean;
+  } = {},
+): ProjectCodexConfigWarning[] {
   const codexConfigPath = options.codexConfigPath ?? resolveCodexConfigPath();
   const requireRouting = options.requireOpencodexRouting ?? true;
-  if (requireRouting && !isGlobalOpencodexRoutingActive(codexConfigPath)) return [];
+  if (requireRouting && !isGlobalOpencodexRoutingActive(codexConfigPath))
+    return [];
 
   const warnings: ProjectCodexConfigWarning[] = [];
-  for (const path of discoverProjectCodexConfigPaths({ cwd: options.cwd, codexConfigPath })) {
+  for (const path of discoverProjectCodexConfigPaths({
+    cwd: options.cwd,
+    codexConfigPath,
+  })) {
     try {
       const content = readFileSync(path, "utf-8");
       warnings.push(...analyzeProjectCodexConfig(content, path));
@@ -308,19 +360,29 @@ export function getCachedProjectConfigDiagnostics(): {
   grouped: ProjectCodexConfigWarningGroup[];
 } {
   const now = Date.now();
-  if (!diagnosticsCache || now - diagnosticsCache.at > DIAGNOSTICS_CACHE_TTL_MS) {
-    diagnosticsCache = { at: now, warnings: collectProjectCodexConfigWarnings() };
+  if (
+    !diagnosticsCache ||
+    now - diagnosticsCache.at > DIAGNOSTICS_CACHE_TTL_MS
+  ) {
+    diagnosticsCache = {
+      at: now,
+      warnings: collectProjectCodexConfigWarnings(),
+    };
   }
   const warnings = diagnosticsCache.warnings;
   return { warnings, grouped: groupProjectCodexConfigWarningsByPath(warnings) };
 }
 
-export function summarizeProjectCodexIssue(warning: ProjectCodexConfigWarning): string {
+export function summarizeProjectCodexIssue(
+  warning: ProjectCodexConfigWarning,
+): string {
   switch (warning.code) {
     case "model_providers_table":
       return `[model_providers.${warning.detail}]`;
     case "profile_selector":
-      return warning.profileName ? `profile="${warning.profileName}"` : `model_provider="${warning.detail}"`;
+      return warning.profileName
+        ? `profile="${warning.profileName}"`
+        : `model_provider="${warning.detail}"`;
     case "model_provider_root":
       return `model_provider="${warning.detail}"`;
   }
@@ -334,8 +396,12 @@ function humanizeProviderDetail(detail: string): string {
 }
 
 /** Short "why" line: what this project config overrides and where traffic goes instead. */
-export function explainProjectConfigBypass(warnings: ProjectCodexConfigWarning[]): string {
-  const targets = [...new Set(warnings.map(w => humanizeProviderDetail(w.detail)))];
+export function explainProjectConfigBypass(
+  warnings: ProjectCodexConfigWarning[],
+): string {
+  const targets = [
+    ...new Set(warnings.map((w) => humanizeProviderDetail(w.detail))),
+  ];
   const via = targets.length === 1 ? targets[0]! : targets.join(" / ");
   return `Overrides OpenCodex — Codex uses ${via} for this repo instead of the proxy (~/.codex/config.toml).`;
 }
@@ -362,7 +428,9 @@ export function groupProjectCodexConfigWarningsByPath(
   }));
 }
 
-export function formatProjectCodexConfigWarningsForDoctor(warnings: ProjectCodexConfigWarning[]): string[] {
+export function formatProjectCodexConfigWarningsForDoctor(
+  warnings: ProjectCodexConfigWarning[],
+): string[] {
   const grouped = groupProjectCodexConfigWarningsByPath(warnings);
   if (grouped.length === 0) return [];
   const lines: string[] = [];
@@ -370,11 +438,15 @@ export function formatProjectCodexConfigWarningsForDoctor(warnings: ProjectCodex
     lines.push(`  --     ${relPath(path)} — ${issues.join(", ")}`);
     lines.push(`         ${bypass}`);
   }
-  lines.push("       fix: remove those entries so OpenCodex proxy routing applies in this project");
+  lines.push(
+    "       fix: remove those entries so OpenCodex proxy routing applies in this project",
+  );
   return lines;
 }
 
-export function formatProjectCodexConfigWarningsForConsole(warnings: ProjectCodexConfigWarning[]): string[] {
+export function formatProjectCodexConfigWarningsForConsole(
+  warnings: ProjectCodexConfigWarning[],
+): string[] {
   const grouped = groupProjectCodexConfigWarningsByPath(warnings);
   if (grouped.length === 0) return [];
   const lines = ["⚠️  Project Codex config bypasses OpenCodex:"];
@@ -382,7 +454,9 @@ export function formatProjectCodexConfigWarningsForConsole(warnings: ProjectCode
     lines.push(`    ${relPath(path)} — ${issues.join(", ")}`);
     lines.push(`    ${bypass}`);
   }
-  lines.push("    fix: remove those entries so OpenCodex proxy routing applies in this project");
+  lines.push(
+    "    fix: remove those entries so OpenCodex proxy routing applies in this project",
+  );
   return lines;
 }
 

@@ -24,10 +24,7 @@ const CYBER_POLICY_SSE_ERROR_MESSAGE =
   "OpenAI flagged this request for potential high-risk cybersecurity activity. Please try a less sensitive prompt.";
 
 type ChatSseFailureKind =
-  | "truncated"
-  | "incomplete"
-  | "stream_error"
-  | "upstream_error";
+  "truncated" | "incomplete" | "stream_error" | "upstream_error";
 
 function publicChatSseErrorMessage(
   code: string | null,

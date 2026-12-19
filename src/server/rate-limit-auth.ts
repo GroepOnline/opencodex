@@ -3,10 +3,14 @@ import type { OcxConfig } from "../types";
 import { isDataPlaneAdmissionSecret } from "./auth-cors";
 
 function presentedDataPlaneCredential(req: Request): string | null {
-  const actual = req.headers.get("x-opencodex-api-key")?.trim()
-    || req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim()
+  const actual =
+    req.headers.get("x-opencodex-api-key")?.trim() ||
+    req.headers
+      .get("authorization")
+      ?.replace(/^Bearer\s+/i, "")
+      .trim() ||
     // Anthropic-SDK clients (Claude Code with ANTHROPIC_API_KEY) authenticate via x-api-key.
-    || req.headers.get("x-api-key")?.trim();
+    req.headers.get("x-api-key")?.trim();
   return actual || null;
 }
 

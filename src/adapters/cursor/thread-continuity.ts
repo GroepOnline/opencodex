@@ -9,7 +9,10 @@
 const OVERRIDE_TTL_MS = 60 * 60 * 1000;
 const OVERRIDE_MAX_ENTRIES = 2048;
 
-const overrides = new Map<string, { conversationId: string; updatedAt: number }>();
+const overrides = new Map<
+  string,
+  { conversationId: string; updatedAt: number }
+>();
 
 function now(): number {
   return Date.now();
@@ -28,7 +31,10 @@ function prune(at: number): void {
 }
 
 /** Scope key for a client thread, optionally namespaced by authenticated tenant/operator identity. */
-export function cursorThreadScopeKey(threadId: string, identityScope?: string): string {
+export function cursorThreadScopeKey(
+  threadId: string,
+  identityScope?: string,
+): string {
   const scope = identityScope?.trim() || "local";
   return `${scope}\0${threadId}`;
 }

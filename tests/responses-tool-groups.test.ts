@@ -25,6 +25,8 @@ describe("Responses tool-group collection", () => {
   test("ignores malformed request containers", () => {
     expect(collectResponsesToolGroups(undefined)).toEqual([]);
     expect(collectResponsesToolGroups([])).toEqual([]);
-    expect(collectResponsesToolGroups({ tools: {}, input: "invalid" })).toEqual([]);
+    expect(collectResponsesToolGroups({ tools: {}, input: "invalid" })).toEqual(
+      [],
+    );
   });
 });

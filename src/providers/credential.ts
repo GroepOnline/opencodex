@@ -30,7 +30,9 @@ import type { OcxProviderConfig } from "../types";
  * falling back to an absent `apiKey` would forward the request with no Authorization header at
  * all. Resolution rejects it as `ref_invalid` instead, so a typo fails closed and is visible.
  */
-export function providerCredentialRef(provider: Pick<OcxProviderConfig, "credentialRef">): string | undefined {
+export function providerCredentialRef(
+  provider: Pick<OcxProviderConfig, "credentialRef">,
+): string | undefined {
   return provider.credentialRef?.trim() || undefined;
 }
 
@@ -40,10 +42,13 @@ export function providerCredentialRef(provider: Pick<OcxProviderConfig, "credent
  * `ProviderSecurityError` when a reference cannot be leased, so callers fail closed instead of
  * forwarding an unauthenticated request.
  */
-export async function resolveProviderApiKey(provider: OcxProviderConfig): Promise<string | undefined> {
+export async function resolveProviderApiKey(
+  provider: OcxProviderConfig,
+): Promise<string | undefined> {
   const ref = providerCredentialRef(provider);
   if (!ref) return resolveEnvValue(provider.apiKey)?.trim() || undefined;
-  const resolved = await globalProviderCredentialResolver.resolveCredentialRef(ref);
+  const resolved =
+    await globalProviderCredentialResolver.resolveCredentialRef(ref);
   return resolved.apiKey;
 }
 
@@ -51,10 +56,13 @@ export async function resolveProviderApiKey(provider: OcxProviderConfig): Promis
  * Provider copy whose `apiKey` holds the leased secret. Returns the input untouched for
  * providers without a `chefvault://` reference so non-ChefVault routing is unaffected.
  */
-export async function withResolvedProviderCredential(provider: OcxProviderConfig): Promise<OcxProviderConfig> {
+export async function withResolvedProviderCredential(
+  provider: OcxProviderConfig,
+): Promise<OcxProviderConfig> {
   const ref = providerCredentialRef(provider);
   if (!ref) return provider;
-  const resolved = await globalProviderCredentialResolver.resolveCredentialRef(ref);
+  const resolved =
+    await globalProviderCredentialResolver.resolveCredentialRef(ref);
   return { ...provider, apiKey: resolved.apiKey };
 }
 
@@ -68,12 +76,21 @@ export interface ProviderCredentialFailure {
  * HTTP shape for a failed lease. A rejected or unknown reference is a credential problem (401);
  * an unreachable/degraded authority is a temporary upstream condition (503).
  */
-export function providerCredentialFailure(providerName: string, error: unknown): ProviderCredentialFailure {
+export function providerCredentialFailure(
+  providerName: string,
+  error: unknown,
+): ProviderCredentialFailure {
   const code = providerSecurityErrorCode(error);
   // Authority error text may echo header or token fragments; this message reaches data-plane
   // clients through Responses/compact/Images error bodies, so scrub it like doctor/status output.
-  const detail = redactProviderSecurityDetail(error instanceof Error ? error.message : String(error));
-  const denied = code === "ref_invalid" || code === "ref_not_found" || code === "revoked" || code === "lease_expired";
+  const detail = redactProviderSecurityDetail(
+    error instanceof Error ? error.message : String(error),
+  );
+  const denied =
+    code === "ref_invalid" ||
+    code === "ref_not_found" ||
+    code === "revoked" ||
+    code === "lease_expired";
   return {
     status: denied ? 401 : 503,
     type: denied ? "authentication_error" : "api_error",
@@ -82,7 +99,9 @@ export function providerCredentialFailure(providerName: string, error: unknown):
 }
 
 /** Same as `resolveProviderApiKey`, but a failed lease yields undefined instead of throwing. */
-export async function tryResolveProviderApiKey(provider: OcxProviderConfig): Promise<string | undefined> {
+export async function tryResolveProviderApiKey(
+  provider: OcxProviderConfig,
+): Promise<string | undefined> {
   try {
     return await resolveProviderApiKey(provider);
   } catch (error) {

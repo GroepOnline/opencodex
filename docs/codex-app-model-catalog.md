@@ -121,12 +121,12 @@ The recognized Codex effort ladder is `low < medium < high < xhigh < max < ultra
 
 Codex uses a split between config spelling and runtime/catalog spelling:
 
-| Surface | Value |
-|---|---|
-| `config.toml` persistence | `service_tier = "fast"` |
-| catalog/request tier id | `priority` |
-| feature gate | `[features].fast_mode = true` |
-| provider/account gate | `requires_openai_auth = true` |
+| Surface                   | Value                         |
+| ------------------------- | ----------------------------- |
+| `config.toml` persistence | `service_tier = "fast"`       |
+| catalog/request tier id   | `priority`                    |
+| feature gate              | `[features].fast_mode = true` |
+| provider/account gate     | `requires_openai_auth = true` |
 
 Native OpenAI passthrough models can keep fast metadata. Routed non-OpenAI models must not inherit
 that metadata from the native template:

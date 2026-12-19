@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ServerWebSocket } from "bun";
 import { bridgeToResponsesSSE } from "../src/bridge";
 import { responsesSseToAnthropicSse } from "../src/claude/outbound";
-import { pumpResponsesSseToWebSocket, type WsData } from "../src/server/ws-bridge";
+import {
+  pumpResponsesSseToWebSocket,
+  type WsData,
+} from "../src/server/ws-bridge";
 import type { AdapterEvent } from "../src/types";
 
 async function* burstGenerator(count: number): AsyncGenerator<AdapterEvent> {
@@ -26,7 +29,10 @@ beforeEach(() => {
     port: 0,
     fetch(req) {
       const requestedCount = Number(new URL(req.url).searchParams.get("count"));
-      const count = Number.isSafeInteger(requestedCount) && requestedCount > 0 ? requestedCount : BURST_COUNT;
+      const count =
+        Number.isSafeInteger(requestedCount) && requestedCount > 0
+          ? requestedCount
+          : BURST_COUNT;
       const sseStream = bridgeToResponsesSSE(
         burstGenerator(count),
         "test/model",
@@ -53,7 +59,9 @@ describe("bridge live SSE delivery (issue #114 coalescing regression)", () => {
       "claude-test",
     ).getReader();
     let macrotaskRan = false;
-    const timer = setTimeout(() => { macrotaskRan = true; }, 0);
+    const timer = setTimeout(() => {
+      macrotaskRan = true;
+    }, 0);
 
     const first = await reader.read();
 
@@ -66,7 +74,9 @@ describe("bridge live SSE delivery (issue #114 coalescing regression)", () => {
 
   test("WebSocket pump observes the bridge first frame before a macrotask turn", async () => {
     let resolveFirstSend: (() => void) | undefined;
-    const firstSend = new Promise<void>(resolve => { resolveFirstSend = resolve; });
+    const firstSend = new Promise<void>((resolve) => {
+      resolveFirstSend = resolve;
+    });
     let sendCount = 0;
     const ws = {
       readyState: 1,
@@ -84,7 +94,9 @@ describe("bridge live SSE delivery (issue #114 coalescing regression)", () => {
       bridgeToResponsesSSE(burstGenerator(1), "test/model"),
     );
     let macrotaskRan = false;
-    const timer = setTimeout(() => { macrotaskRan = true; }, 0);
+    const timer = setTimeout(() => {
+      macrotaskRan = true;
+    }, 0);
 
     await firstSend;
 
@@ -93,7 +105,9 @@ describe("bridge live SSE delivery (issue #114 coalescing regression)", () => {
     await pump;
   });
 
-  async function collectTextDeltaStats(res: Response): Promise<{ count: number; groups: number; maxGroup: number }> {
+  async function collectTextDeltaStats(
+    res: Response,
+  ): Promise<{ count: number; groups: number; maxGroup: number }> {
     expect(res.ok).toBe(true);
     expect(res.body).not.toBeNull();
 
@@ -118,71 +132,85 @@ describe("bridge live SSE delivery (issue #114 coalescing regression)", () => {
       for (const frame of frames) {
         const trimmed = frame.trim();
         if (!trimmed || trimmed === "data: [DONE]") continue;
-        const dataLine = trimmed.split("\n").find((line) => line.startsWith("data: "));
+        const dataLine = trimmed
+          .split("\n")
+          .find((line) => line.startsWith("data: "));
         if (!dataLine) continue;
         try {
-          const parsed = JSON.parse(dataLine.slice(6)) as { type?: string; delta?: string };
-          if (parsed.type === "response.output_text.delta" && typeof parsed.delta === "string") {
+          const parsed = JSON.parse(dataLine.slice(6)) as {
+            type?: string;
+            delta?: string;
+          };
+          if (
+            parsed.type === "response.output_text.delta" &&
+            typeof parsed.delta === "string"
+          ) {
             count++;
             groups.set(readIndex, (groups.get(readIndex) ?? 0) + 1);
           }
-        } catch {
-        }
+        } catch {}
       }
 
       if (count >= LARGE_BURST_COUNT) break;
     }
     await reader.cancel();
 
-    return { count, groups: groups.size, maxGroup: Math.max(...groups.values()) };
+    return {
+      count,
+      groups: groups.size,
+      maxGroup: Math.max(...groups.values()),
+    };
   }
 
-  test(
-    "the first text delta is delivered while the producer is paused",
-    async () => {
-      let releaseProducer: (() => void) | undefined;
-      pauseAfterFirstDelta = new Promise<void>(resolve => { releaseProducer = resolve; });
-      const url = `http://127.0.0.1:${srv!.port}/stream`;
+  test("the first text delta is delivered while the producer is paused", async () => {
+    let releaseProducer: (() => void) | undefined;
+    pauseAfterFirstDelta = new Promise<void>((resolve) => {
+      releaseProducer = resolve;
+    });
+    const url = `http://127.0.0.1:${srv!.port}/stream`;
 
-      const res = await fetch(url, {
+    const res = await fetch(url, {
+      headers: { Accept: "text/event-stream" },
+    });
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    try {
+      await Promise.race([
+        (async () => {
+          while (!text.includes("response.output_text.delta")) {
+            const { done, value } = await reader.read();
+            if (done)
+              throw new Error("stream ended before the first text delta");
+            text += decoder.decode(value, { stream: true });
+          }
+        })(),
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error("first text delta was not delivered live")),
+            500,
+          ),
+        ),
+      ]);
+      expect(text).toContain("chunk-0");
+    } finally {
+      releaseProducer?.();
+      await reader.cancel();
+    }
+  }, 10_000);
+
+  test("large synchronous replays complete within a bounded duration", async () => {
+    const startedAt = performance.now();
+    const res = await fetch(
+      `http://127.0.0.1:${srv!.port}/stream?count=${LARGE_BURST_COUNT}`,
+      {
         headers: { Accept: "text/event-stream" },
-      });
-      const reader = res.body!.getReader();
-      const decoder = new TextDecoder();
-      let text = "";
-      try {
-        await Promise.race([
-          (async () => {
-            while (!text.includes("response.output_text.delta")) {
-              const { done, value } = await reader.read();
-              if (done) throw new Error("stream ended before the first text delta");
-              text += decoder.decode(value, { stream: true });
-            }
-          })(),
-          new Promise<never>((_, reject) => setTimeout(() => reject(new Error("first text delta was not delivered live")), 500)),
-        ]);
-        expect(text).toContain("chunk-0");
-      } finally {
-        releaseProducer?.();
-        await reader.cancel();
-      }
-    },
-    10_000,
-  );
+      },
+    );
+    const stats = await collectTextDeltaStats(res);
+    const elapsedMs = performance.now() - startedAt;
 
-  test(
-    "large synchronous replays complete within a bounded duration",
-    async () => {
-      const startedAt = performance.now();
-      const res = await fetch(`http://127.0.0.1:${srv!.port}/stream?count=${LARGE_BURST_COUNT}`, {
-        headers: { Accept: "text/event-stream" },
-      });
-      const stats = await collectTextDeltaStats(res);
-      const elapsedMs = performance.now() - startedAt;
-
-      expect(stats.count).toBe(LARGE_BURST_COUNT);
-      expect(elapsedMs).toBeLessThan(5_000);
-    },
-    10_000,
-  );
+    expect(stats.count).toBe(LARGE_BURST_COUNT);
+    expect(elapsedMs).toBeLessThan(5_000);
+  }, 10_000);
 });

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { percentile, computeLatencyStats, groupByProvider } from "../src/usage/percentiles";
+import {
+  percentile,
+  computeLatencyStats,
+  groupByProvider,
+} from "../src/usage/percentiles";
 
 describe("percentile", () => {
   it("returns 0 for empty input", () => {

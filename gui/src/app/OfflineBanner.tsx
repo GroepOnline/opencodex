@@ -1,7 +1,11 @@
 import { IconAlert } from "../icons";
 import { useT } from "../i18n/shared";
 
-export default function OfflineBanner({ onOpenSystem }: { onOpenSystem: () => void }) {
+export default function OfflineBanner({
+  onOpenSystem,
+}: {
+  onOpenSystem: () => void;
+}) {
   const t = useT();
   return (
     <div className="offline-banner" role="alert">

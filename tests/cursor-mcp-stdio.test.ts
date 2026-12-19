@@ -1,5 +1,12 @@
 import { fromBinary, create } from "@bufbuild/protobuf";
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -13,7 +20,10 @@ import {
 } from "../src/adapters/cursor/gen/agent_pb";
 import { handleCursorNativeExec } from "../src/adapters/cursor/native-exec";
 import { CursorMcpManager } from "../src/adapters/cursor/mcp-manager";
-import { buildMcpToolDefinitions, mcpDepsFromManager } from "../src/adapters/cursor/native-exec-mcp";
+import {
+  buildMcpToolDefinitions,
+  mcpDepsFromManager,
+} from "../src/adapters/cursor/native-exec-mcp";
 
 /**
  * Live stdio integration: spawns a REAL MCP server as a child process over actual stdio
@@ -45,8 +55,16 @@ server.registerTool(
 await server.connect(new StdioServerTransport());
 `;
 
-function execMessage(message: Parameters<typeof create<typeof ExecServerMessageSchema>>[1]["message"]) {
-  return create(ExecServerMessageSchema, { id: 1, execId: "exec-stdio", message });
+function execMessage(
+  message: Parameters<
+    typeof create<typeof ExecServerMessageSchema>
+  >[1]["message"],
+) {
+  return create(ExecServerMessageSchema, {
+    id: 1,
+    execId: "exec-stdio",
+    message,
+  });
 }
 
 function decode(bytes: Uint8Array) {
@@ -66,7 +84,14 @@ describe("Cursor MCP live stdio integration", () => {
     writeFileSync(scriptPath, SERVER_SOURCE, "utf8");
     // No transportFactory => real StdioClientTransport spawns this script via the current runtime.
     manager = new CursorMcpManager(
-      [{ serverName: "stdio-fixture", command: process.execPath, args: [scriptPath], cwd: process.cwd() }],
+      [
+        {
+          serverName: "stdio-fixture",
+          command: process.execPath,
+          args: [scriptPath],
+          cwd: process.cwd(),
+        },
+      ],
       { connectTimeoutMs: 20_000 },
     );
   });
@@ -82,37 +107,62 @@ describe("Cursor MCP live stdio integration", () => {
 
   test("connects over real stdio and discovers tools", async () => {
     const defs = await buildMcpToolDefinitions(manager);
-    const names = defs.map(d => d.toolName).sort();
+    const names = defs.map((d) => d.toolName).sort();
     expect(names).toEqual(["ping", "shot"]);
   });
 
   test("callTool round-trips a real result over the child-process pipe", async () => {
     const deps = mcpDepsFromManager(manager);
-    const args = create(McpArgsSchema, { name: "ping", toolName: "ping", providerIdentifier: "opencodex" });
+    const args = create(McpArgsSchema, {
+      name: "ping",
+      toolName: "ping",
+      providerIdentifier: "opencodex",
+    });
     args.args = { msg: textEncoder.encode(JSON.stringify("hi")) };
 
-    const reply = decode((await handleCursorNativeExec(execMessage({ case: "mcpArgs", value: args }), deps))[0]);
+    const reply = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({ case: "mcpArgs", value: args }),
+          deps,
+        )
+      )[0],
+    );
     expect(reply.message.case).toBe("mcpResult");
     expect(reply.message.value.result.case).toBe("success");
     if (reply.message.value.result.case === "success") {
       const content = reply.message.value.result.value.content[0];
       expect(content?.content.case).toBe("text");
-      if (content?.content.case === "text") expect(content.content.value.text).toBe("pong:hi");
+      if (content?.content.case === "text")
+        expect(content.content.value.text).toBe("pong:hi");
     }
   });
 
   test("image tool round-trips real bytes over stdio", async () => {
     const deps = mcpDepsFromManager(manager);
-    const args = create(McpArgsSchema, { name: "shot", toolName: "shot", providerIdentifier: "opencodex" });
+    const args = create(McpArgsSchema, {
+      name: "shot",
+      toolName: "shot",
+      providerIdentifier: "opencodex",
+    });
 
-    const reply = decode((await handleCursorNativeExec(execMessage({ case: "mcpArgs", value: args }), deps))[0]);
+    const reply = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({ case: "mcpArgs", value: args }),
+          deps,
+        )
+      )[0],
+    );
     expect(reply.message.value.result.case).toBe("success");
     if (reply.message.value.result.case === "success") {
       const content = reply.message.value.result.value.content[0];
       expect(content?.content.case).toBe("image");
       if (content?.content.case === "image") {
         expect(content.content.value.mimeType).toBe("image/png");
-        expect(Array.from(content.content.value.data.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+        expect(Array.from(content.content.value.data.slice(0, 4))).toEqual([
+          0x89, 0x50, 0x4e, 0x47,
+        ]);
       }
     }
   });

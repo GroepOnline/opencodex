@@ -64,8 +64,17 @@ function decodeModelId(encoded: string): string {
 }
 
 /** Alias for a routed "<provider>/<model>" pair; null when not representable. */
-export function aliasForRoute(provider: string, modelId: string): string | null {
-  if (!provider || provider.includes("--") || provider.includes("/") || provider === NATIVE_PSEUDO_PROVIDER) return null;
+export function aliasForRoute(
+  provider: string,
+  modelId: string,
+): string | null {
+  if (
+    !provider ||
+    provider.includes("--") ||
+    provider.includes("/") ||
+    provider === NATIVE_PSEUDO_PROVIDER
+  )
+    return null;
   if (!modelId) return null;
   return `${CLAUDE_ALIAS_PREFIX}${provider}--${encodeModelId(modelId)}`;
 }

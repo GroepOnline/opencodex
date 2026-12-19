@@ -23,53 +23,56 @@ const PRICING: Record<string, ProviderPricing> = {
   "openai:gpt-4o": { inputPer1k: 0.0023, outputPer1k: 0.0092 },
   "openai:chatgpt-4o-latest": { inputPer1k: 0.0051, outputPer1k: 0.0152 },
   "openai:gpt-4o-mini": { inputPer1k: 0.00013, outputPer1k: 0.00052 },
-  "openai": { inputPer1k: 0.0023, outputPer1k: 0.0092 },
+  openai: { inputPer1k: 0.0023, outputPer1k: 0.0092 },
 
   // Anthropic (Claude)
   "anthropic:claude-sonnet-4-5": { inputPer1k: 0.0028, outputPer1k: 0.0139 },
   "anthropic:claude-opus-4": { inputPer1k: 0.0139, outputPer1k: 0.0694 },
   "anthropic:claude-haiku-4-5": { inputPer1k: 0.00092, outputPer1k: 0.0046 },
-  "anthropic": { inputPer1k: 0.0028, outputPer1k: 0.0139 },
+  anthropic: { inputPer1k: 0.0028, outputPer1k: 0.0139 },
 
   // Google Gemini
   "google:gemini-2.5-pro": { inputPer1k: 0.00115, outputPer1k: 0.0046 },
   "google:gemini-2.5-flash": { inputPer1k: 0.00012, outputPer1k: 0.00037 },
-  "google": { inputPer1k: 0.00031, outputPer1k: 0.00092 },
+  google: { inputPer1k: 0.00031, outputPer1k: 0.00092 },
 
   // xAI Grok
   "xai:grok-4": { inputPer1k: 0.0028, outputPer1k: 0.0139 },
-  "xai": { inputPer1k: 0.0046, outputPer1k: 0.0139 },
+  xai: { inputPer1k: 0.0046, outputPer1k: 0.0139 },
 
   // DeepSeek
   "deepseek:deepseek-chat": { inputPer1k: 0.00023, outputPer1k: 0.00083 },
-  "deepseek": { inputPer1k: 0.00023, outputPer1k: 0.00083 },
+  deepseek: { inputPer1k: 0.00023, outputPer1k: 0.00083 },
 
   // Kimi / Moonshot
-  "kimi": { inputPer1k: 0.00046, outputPer1k: 0.0028 },
-  "moonshot": { inputPer1k: 0.00046, outputPer1k: 0.0028 },
+  kimi: { inputPer1k: 0.00046, outputPer1k: 0.0028 },
+  moonshot: { inputPer1k: 0.00046, outputPer1k: 0.0028 },
 
   // Z.AI (GLM) — coding plan, flat-rate, estimate as low
-  "zai": { inputPer1k: 0, outputPer1k: 0 },
+  zai: { inputPer1k: 0, outputPer1k: 0 },
 
   // Cursor — subscription, estimate as 0 (covered by sub)
-  "cursor": { inputPer1k: 0, outputPer1k: 0 },
+  cursor: { inputPer1k: 0, outputPer1k: 0 },
 
   // OmniRoute — free tier
-  "omniroute": { inputPer1k: 0, outputPer1k: 0 },
+  omniroute: { inputPer1k: 0, outputPer1k: 0 },
 
   // Ollama / self-hosted — free
   "ollama-cloud": { inputPer1k: 0, outputPer1k: 0 },
-  "litellm": { inputPer1k: 0, outputPer1k: 0 },
+  litellm: { inputPer1k: 0, outputPer1k: 0 },
 
   // Kiro — subscription
-  "kiro": { inputPer1k: 0, outputPer1k: 0 },
+  kiro: { inputPer1k: 0, outputPer1k: 0 },
 
   // GitHub Copilot — subscription
   "github-copilot": { inputPer1k: 0, outputPer1k: 0 },
 };
 
 /** Find the best-matching pricing entry: model-specific, then provider, then free. */
-export function lookupPricing(provider: string, model?: string): ProviderPricing {
+export function lookupPricing(
+  provider: string,
+  model?: string,
+): ProviderPricing {
   if (model) {
     const modelKey = `${provider}:${model.toLowerCase()}`;
     if (PRICING[modelKey]) return PRICING[modelKey];
@@ -79,7 +82,9 @@ export function lookupPricing(provider: string, model?: string): ProviderPricing
       .filter((k) => {
         if (!k.startsWith(`${provider}:`)) return false;
         const baseModel = k.slice(provider.length + 1);
-        return baseModel !== provider && model.toLowerCase().startsWith(baseModel);
+        return (
+          baseModel !== provider && model.toLowerCase().startsWith(baseModel)
+        );
       })
       .sort((a, b) => b.length - a.length)[0];
     if (prefixHit) return PRICING[prefixHit];
@@ -96,8 +101,10 @@ export function estimateCostEur(
 ): number {
   // Malformed counts must not produce a negative or NaN cost: a negative input
   // count would otherwise walk a budget total backwards past its threshold.
-  const input = Number.isFinite(inputTokens) && inputTokens > 0 ? inputTokens : 0;
-  const output = Number.isFinite(outputTokens) && outputTokens > 0 ? outputTokens : 0;
+  const input =
+    Number.isFinite(inputTokens) && inputTokens > 0 ? inputTokens : 0;
+  const output =
+    Number.isFinite(outputTokens) && outputTokens > 0 ? outputTokens : 0;
   const p = lookupPricing(provider, model);
   return (input / 1000) * p.inputPer1k + (output / 1000) * p.outputPer1k;
 }

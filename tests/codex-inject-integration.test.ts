@@ -1,5 +1,13 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -10,11 +18,17 @@ import {
   MANAGED_SUBAGENT_DEFAULT_MARKER,
 } from "../src/codex/subagent-defaults";
 
-const repoRoot = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
+const repoRoot = dirname(
+  fileURLToPath(new URL("../package.json", import.meta.url)),
+);
 
 // Full injectCodexConfig runs in a subprocess with isolated CODEX_HOME/OPENCODEX_HOME so
 // module-level path constants bind to the temp dirs (same pattern as codex-journal.test.ts).
-function runInject(codexHome: string, ocxHome: string, configJson = "{}"): { stdout: string; status: number } {
+function runInject(
+  codexHome: string,
+  ocxHome: string,
+  configJson = "{}",
+): { stdout: string; status: number } {
   const script = `
     const { injectCodexConfig } = require("./src/codex/inject");
     injectCodexConfig(10100, JSON.parse(process.env.TEST_OCX_CONFIG)).then(r => {
@@ -23,13 +37,21 @@ function runInject(codexHome: string, ocxHome: string, configJson = "{}"): { std
   `;
   const result = spawnSync(process.execPath, ["--eval", script], {
     cwd: repoRoot,
-    env: { ...process.env, CODEX_HOME: codexHome, OPENCODEX_HOME: ocxHome, TEST_OCX_CONFIG: configJson },
+    env: {
+      ...process.env,
+      CODEX_HOME: codexHome,
+      OPENCODEX_HOME: ocxHome,
+      TEST_OCX_CONFIG: configJson,
+    },
     encoding: "utf8",
   });
   return { stdout: result.stdout?.trim() ?? "", status: result.status ?? 1 };
 }
 
-function runRestore(codexHome: string, ocxHome: string): { stdout: string; status: number } {
+function runRestore(
+  codexHome: string,
+  ocxHome: string,
+): { stdout: string; status: number } {
   const script = `
     const { restoreNativeCodex } = require("./src/codex/inject");
     console.log(JSON.stringify(restoreNativeCodex()));
@@ -57,21 +79,25 @@ describe("injectCodexConfig integration (Design B)", () => {
   });
 
   test("upgrade path: a legacy-injected config converts to the Design B form in one inject", () => {
-    writeFileSync(join(codexHome, "config.toml"), [
-      'model_provider = "opencodex"',
-      'model = "gpt-5.5"',
-      "",
-      "[features]",
-      "fast_mode = true",
-      "",
-      "# Auto-injected by opencodex",
-      "[model_providers.opencodex]",
-      'name = "OpenCodex Proxy"',
-      'base_url = "http://127.0.0.1:10100/v1"',
-      'wire_api = "responses"',
-      "requires_openai_auth = true",
-      "",
-    ].join("\n"), "utf8");
+    writeFileSync(
+      join(codexHome, "config.toml"),
+      [
+        'model_provider = "opencodex"',
+        'model = "gpt-5.5"',
+        "",
+        "[features]",
+        "fast_mode = true",
+        "",
+        "# Auto-injected by opencodex",
+        "[model_providers.opencodex]",
+        'name = "OpenCodex Proxy"',
+        'base_url = "http://127.0.0.1:10100/v1"',
+        'wire_api = "responses"',
+        "requires_openai_auth = true",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
 
     const r = runInject(codexHome, ocxHome);
     expect(r.status).toBe(0);
@@ -88,13 +114,20 @@ describe("injectCodexConfig integration (Design B)", () => {
   });
 
   test("re-inject over a Design B config is idempotent without rewriting config, profile, or journal", () => {
-    writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
+    writeFileSync(
+      join(codexHome, "config.toml"),
+      'model = "gpt-5.5"\n',
+      "utf8",
+    );
 
     expect(runInject(codexHome, ocxHome).status).toBe(0);
     const first = readFileSync(join(codexHome, "config.toml"), "utf8");
-    const paths = ["config.toml", "opencodex.config.toml", "opencodex-journal.json"]
-      .map(name => join(codexHome, name));
-    const before = paths.map(path => ({
+    const paths = [
+      "config.toml",
+      "opencodex.config.toml",
+      "opencodex-journal.json",
+    ].map((name) => join(codexHome, name));
+    const before = paths.map((path) => ({
       content: readFileSync(path, "utf8"),
       mtimeMs: statSync(path).mtimeMs,
     }));
@@ -105,10 +138,12 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(second.match(/openai_base_url/g)?.length).toBe(1);
     expect(second.match(/Auto-injected by opencodex/g)?.length).toBe(1);
     expect(second).toBe(first);
-    expect(paths.map(path => ({
-      content: readFileSync(path, "utf8"),
-      mtimeMs: statSync(path).mtimeMs,
-    }))).toEqual(before);
+    expect(
+      paths.map((path) => ({
+        content: readFileSync(path, "utf8"),
+        mtimeMs: statSync(path).mtimeMs,
+      })),
+    ).toEqual(before);
   });
 
   test("opt-in injects native subagent defaults, removes them when disabled, and restores the native config", () => {
@@ -128,7 +163,10 @@ describe("injectCodexConfig integration (Design B)", () => {
 
     expect(runInject(codexHome, ocxHome, enabled).status).toBe(0);
     const injected = readFileSync(join(codexHome, "config.toml"), "utf8");
-    const profile = readFileSync(join(codexHome, "opencodex.config.toml"), "utf8");
+    const profile = readFileSync(
+      join(codexHome, "opencodex.config.toml"),
+      "utf8",
+    );
     expect(injected).toContain(MANAGED_SUBAGENT_DEFAULT_MARKER);
     expect(injected).toContain('default_subagent_model = "gpt-5.6-sol"');
     expect(injected).toContain('default_subagent_reasoning_effort = "high"');
@@ -160,16 +198,24 @@ describe("injectCodexConfig integration (Design B)", () => {
     ].join("\n");
     writeFileSync(join(codexHome, "config.toml"), original, "utf8");
 
-    const result = runInject(codexHome, ocxHome, JSON.stringify({
-      syncCodexSubagentDefaults: true,
-      injectionModel: "gpt-5.6-sol",
-      injectionEffort: "high",
-    }));
+    const result = runInject(
+      codexHome,
+      ocxHome,
+      JSON.stringify({
+        syncCodexSubagentDefaults: true,
+        injectionModel: "gpt-5.6-sol",
+        injectionEffort: "high",
+      }),
+    );
     expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout).message).toContain("user-owned agents.default_subagent_model");
+    expect(JSON.parse(result.stdout).message).toContain(
+      "user-owned agents.default_subagent_model",
+    );
 
     const injected = readFileSync(join(codexHome, "config.toml"), "utf8");
-    expect(injected).toContain('default_subagent_model = "user/model" # owned by user');
+    expect(injected).toContain(
+      'default_subagent_model = "user/model" # owned by user',
+    );
     expect(injected).toContain('default_subagent_reasoning_effort = "medium"');
     expect(injected).not.toContain(MANAGED_SUBAGENT_DEFAULT_MARKER);
     expect(injected).not.toContain('default_subagent_model = "gpt-5.6-sol"');
@@ -223,34 +269,54 @@ describe("injectCodexConfig integration (Design B)", () => {
     const payload = JSON.parse(result.stdout);
     expect(payload.success).toBe(false);
     expect(payload.message).toContain("injection refused");
-    expect(payload.message).toContain("orphaned managed subagent default marker");
-    expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(ambiguous);
+    expect(payload.message).toContain(
+      "orphaned managed subagent default marker",
+    );
+    expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(
+      ambiguous,
+    );
     expect(existsSync(join(codexHome, "opencodex.config.toml"))).toBe(false);
     expect(existsSync(join(codexHome, "opencodex-journal.json"))).toBe(false);
   });
 
   test("kept-user-base-url: reports routing NOT injected and leaves the user's override alone", () => {
-    writeFileSync(join(codexHome, "config.toml"), [
-      'openai_base_url = "https://my-own-gateway.example/v1"',
-      'model = "gpt-5.5"',
-      "",
-    ].join("\n"), "utf8");
+    writeFileSync(
+      join(codexHome, "config.toml"),
+      [
+        'openai_base_url = "https://my-own-gateway.example/v1"',
+        'model = "gpt-5.5"',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
 
-    const r = runInject(codexHome, ocxHome, JSON.stringify({
-      syncCodexSubagentDefaults: true,
-      injectionModel: "gpt-5.6-sol",
-      injectionEffort: "high",
-    }));
+    const r = runInject(
+      codexHome,
+      ocxHome,
+      JSON.stringify({
+        syncCodexSubagentDefaults: true,
+        injectionModel: "gpt-5.6-sol",
+        injectionEffort: "high",
+      }),
+    );
     expect(r.status).toBe(0);
     const result = JSON.parse(r.stdout);
     expect(result.success).toBe(true);
     expect(result.message).toContain("routing NOT injected");
-    expect(result.message).not.toContain("All models now route through opencodex proxy");
-    expect(result.nativeSubagentDefaultsWarning).toContain("user-owned root openai_base_url");
+    expect(result.message).not.toContain(
+      "All models now route through opencodex proxy",
+    );
+    expect(result.nativeSubagentDefaultsWarning).toContain(
+      "user-owned root openai_base_url",
+    );
 
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
-    expect(config).toContain('openai_base_url = "https://my-own-gateway.example/v1"');
-    expect(config).not.toContain("# Auto-injected by opencodex\nopenai_base_url");
+    expect(config).toContain(
+      'openai_base_url = "https://my-own-gateway.example/v1"',
+    );
+    expect(config).not.toContain(
+      "# Auto-injected by opencodex\nopenai_base_url",
+    );
     expect(config).not.toContain(MANAGED_SUBAGENT_DEFAULT_MARKER);
     expect(config).not.toContain("default_subagent_model");
   });
@@ -275,10 +341,16 @@ describe("injectCodexConfig integration (Design B)", () => {
     const profile = "sentinel profile\n";
     writeFileSync(profilePath, profile, "utf8");
     const rolloutPath = join(sessionsDir, "rollout-custom.jsonl");
-    const rollout = JSON.stringify({
-      type: "session_meta",
-      payload: { id: "thread-custom", model_provider: "custom", source: "cli", cwd: codexHome },
-    }) + "\n";
+    const rollout =
+      JSON.stringify({
+        type: "session_meta",
+        payload: {
+          id: "thread-custom",
+          model_provider: "custom",
+          source: "cli",
+          cwd: codexHome,
+        },
+      }) + "\n";
     writeFileSync(rolloutPath, rollout, "utf8");
     const dbPath = join(codexHome, "state_5.sqlite");
     const db = new Database(dbPath);
@@ -286,23 +358,36 @@ describe("injectCodexConfig integration (Design B)", () => {
       id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL, model_provider TEXT NOT NULL,
       source TEXT NOT NULL, first_user_message TEXT NOT NULL, has_user_event INTEGER NOT NULL
     )`);
-    db.run(`INSERT INTO threads VALUES ('thread-custom', ?, 'custom', 'cli', 'hello', 1)`, rolloutPath);
+    db.run(
+      `INSERT INTO threads VALUES ('thread-custom', ?, 'custom', 'cli', 'hello', 1)`,
+      rolloutPath,
+    );
     db.close();
     const dbBefore = readFileSync(dbPath);
     const journalPath = join(codexHome, "opencodex-journal.json");
-    writeFileSync(journalPath, JSON.stringify({
-      version: 1,
-      originalConfig: Buffer.from('model_provider = "openai"\n').toString("base64"),
-      originalProfile: null,
-      pid: process.pid,
-      timestamp: new Date().toISOString(),
-    }), "utf8");
+    writeFileSync(
+      journalPath,
+      JSON.stringify({
+        version: 1,
+        originalConfig: Buffer.from('model_provider = "openai"\n').toString(
+          "base64",
+        ),
+        originalProfile: null,
+        pid: process.pid,
+        timestamp: new Date().toISOString(),
+      }),
+      "utf8",
+    );
 
-    const r = runInject(codexHome, ocxHome, JSON.stringify({
-      syncCodexSubagentDefaults: true,
-      injectionModel: "gpt-5.6-sol",
-      injectionEffort: "high",
-    }));
+    const r = runInject(
+      codexHome,
+      ocxHome,
+      JSON.stringify({
+        syncCodexSubagentDefaults: true,
+        injectionModel: "gpt-5.6-sol",
+        injectionEffort: "high",
+      }),
+    );
     expect(r.status).toBe(0);
     const result = JSON.parse(r.stdout);
     expect(result.success).toBe(true);
@@ -310,7 +395,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(result.message).toContain('external model_provider "custom"');
     expect(result.message).toContain("http://127.0.0.1:10100/v1");
     expect(result.message).toContain("Responses passthrough");
-    expect(result.nativeSubagentDefaultsWarning).toContain("external model_provider");
+    expect(result.nativeSubagentDefaultsWarning).toContain(
+      "external model_provider",
+    );
 
     expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(original);
     expect(readFileSync(profilePath, "utf8")).toBe(profile);
@@ -330,10 +417,16 @@ describe("injectCodexConfig integration (Design B)", () => {
     const sessionsDir = join(codexHome, "sessions");
     mkdirSync(sessionsDir);
     const rolloutPath = join(sessionsDir, "rollout-custom.jsonl");
-    const rollout = JSON.stringify({
-      type: "session_meta",
-      payload: { id: "thread-custom", model_provider: "custom", source: "cli", cwd: codexHome },
-    }) + "\n";
+    const rollout =
+      JSON.stringify({
+        type: "session_meta",
+        payload: {
+          id: "thread-custom",
+          model_provider: "custom",
+          source: "cli",
+          cwd: codexHome,
+        },
+      }) + "\n";
     writeFileSync(rolloutPath, rollout, "utf8");
     const dbPath = join(codexHome, "state_5.sqlite");
     const db = new Database(dbPath);
@@ -341,24 +434,35 @@ describe("injectCodexConfig integration (Design B)", () => {
       id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL, model_provider TEXT NOT NULL,
       source TEXT NOT NULL, first_user_message TEXT NOT NULL, has_user_event INTEGER NOT NULL
     )`);
-    db.run(`INSERT INTO threads VALUES ('thread-custom', ?, 'custom', 'cli', 'hello', 1)`, rolloutPath);
+    db.run(
+      `INSERT INTO threads VALUES ('thread-custom', ?, 'custom', 'cli', 'hello', 1)`,
+      rolloutPath,
+    );
     db.close();
     const dbBefore = readFileSync(dbPath);
 
     const journalPath = join(codexHome, "opencodex-journal.json");
-    writeFileSync(journalPath, JSON.stringify({
-      version: 1,
-      originalConfig: Buffer.from('model_provider = "openai"\n').toString("base64"),
-      originalProfile: null,
-      pid: process.pid,
-      timestamp: new Date().toISOString(),
-    }), "utf8");
+    writeFileSync(
+      journalPath,
+      JSON.stringify({
+        version: 1,
+        originalConfig: Buffer.from('model_provider = "openai"\n').toString(
+          "base64",
+        ),
+        originalProfile: null,
+        pid: process.pid,
+        timestamp: new Date().toISOString(),
+      }),
+      "utf8",
+    );
 
     const r = runRestore(codexHome, ocxHome);
     expect(r.status).toBe(0);
     const result = JSON.parse(r.stdout);
     expect(result.success).toBe(true);
-    expect(result.message).toContain('External Codex provider "custom" preserved');
+    expect(result.message).toContain(
+      'External Codex provider "custom" preserved',
+    );
     expect(readFileSync(configPath, "utf8")).toBe(config);
     expect(readFileSync(profilePath, "utf8")).toBe(profile);
     expect(readFileSync(dbPath).equals(dbBefore)).toBe(true);
@@ -379,7 +483,9 @@ describe("injectCodexConfig integration (Design B)", () => {
 
     const r = runInject(codexHome, ocxHome);
     expect(r.status).toBe(0);
-    expect(JSON.parse(r.stdout).message).toContain('external model_provider "custom"');
+    expect(JSON.parse(r.stdout).message).toContain(
+      'external model_provider "custom"',
+    );
     expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(original);
   });
 
@@ -387,18 +493,32 @@ describe("injectCodexConfig integration (Design B)", () => {
     const original = 'model_provider = "custom"\n';
     writeFileSync(join(codexHome, "config.toml"), original, "utf8");
 
-    const r = runInject(codexHome, ocxHome, JSON.stringify({ hostname: "192.168.1.20" }));
+    const r = runInject(
+      codexHome,
+      ocxHome,
+      JSON.stringify({ hostname: "192.168.1.20" }),
+    );
     expect(r.status).toBe(0);
     const message = JSON.parse(r.stdout).message;
     expect(message).toContain("http://192.168.1.20:10100/v1");
-    expect(message).toContain("x-opencodex-api-key from OPENCODEX_API_AUTH_TOKEN");
+    expect(message).toContain(
+      "x-opencodex-api-key from OPENCODEX_API_AUTH_TOKEN",
+    );
     expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(original);
   });
 
   test("non-loopback hostname still uses the legacy provider-table injection", () => {
-    writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
+    writeFileSync(
+      join(codexHome, "config.toml"),
+      'model = "gpt-5.5"\n',
+      "utf8",
+    );
 
-    const r = runInject(codexHome, ocxHome, JSON.stringify({ hostname: "192.168.1.20" }));
+    const r = runInject(
+      codexHome,
+      ocxHome,
+      JSON.stringify({ hostname: "192.168.1.20" }),
+    );
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).success).toBe(true);
 
@@ -413,7 +533,11 @@ describe("injectCodexConfig integration (Design B)", () => {
     const previousBindHost = process.env.OPENCODEX_BIND_HOST;
     try {
       process.env.OPENCODEX_BIND_HOST = "0.0.0.0";
-      writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
+      writeFileSync(
+        join(codexHome, "config.toml"),
+        'model = "gpt-5.5"\n',
+        "utf8",
+      );
 
       const r = runInject(codexHome, ocxHome, "{}");
       expect(r.status).toBe(0);
@@ -422,16 +546,23 @@ describe("injectCodexConfig integration (Design B)", () => {
       const config = readFileSync(join(codexHome, "config.toml"), "utf8");
       expect(config).toContain('model_provider = "opencodex"');
       expect(config).toContain("[model_providers.opencodex]");
-      expect(config).toContain('x-opencodex-api-key" = "OPENCODEX_API_AUTH_TOKEN"');
+      expect(config).toContain(
+        'x-opencodex-api-key" = "OPENCODEX_API_AUTH_TOKEN"',
+      );
       expect(config).not.toContain("openai_base_url");
     } finally {
-      if (previousBindHost === undefined) delete process.env.OPENCODEX_BIND_HOST;
+      if (previousBindHost === undefined)
+        delete process.env.OPENCODEX_BIND_HOST;
       else process.env.OPENCODEX_BIND_HOST = previousBindHost;
     }
   });
 
   test("CRLF config (Windows-edited) stays uniformly CRLF after injection", () => {
-    writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\r\n\r\n[features]\r\nfast_mode = true\r\n', "utf8");
+    writeFileSync(
+      join(codexHome, "config.toml"),
+      'model = "gpt-5.5"\r\n\r\n[features]\r\nfast_mode = true\r\n',
+      "utf8",
+    );
 
     expect(runInject(codexHome, ocxHome).status).toBe(0);
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
@@ -447,7 +578,11 @@ describe("injectCodexConfig integration (Design B)", () => {
   });
 
   test("LF config gains no carriage returns from injection", () => {
-    writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
+    writeFileSync(
+      join(codexHome, "config.toml"),
+      'model = "gpt-5.5"\n',
+      "utf8",
+    );
 
     expect(runInject(codexHome, ocxHome).status).toBe(0);
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
@@ -457,7 +592,11 @@ describe("injectCodexConfig integration (Design B)", () => {
   });
 
   test("inject does not turn on multi_agent_v2; fresh installs stay on Codex's default v1 surface until the user opts in", () => {
-    writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
+    writeFileSync(
+      join(codexHome, "config.toml"),
+      'model = "gpt-5.5"\n',
+      "utf8",
+    );
 
     expect(runInject(codexHome, ocxHome).status).toBe(0);
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");

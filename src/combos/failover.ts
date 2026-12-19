@@ -73,13 +73,15 @@ export function coolComboTarget(
   options?: { retryAfter?: string | null; now?: number; cooldownMs?: number },
 ): void {
   const now = options?.now ?? Date.now();
-  const cooldownMs = options?.cooldownMs
-    ?? parseRetryAfterMs(options?.retryAfter, now)
-    ?? DEFAULT_COOLDOWN_MS;
+  const cooldownMs =
+    options?.cooldownMs ??
+    parseRetryAfterMs(options?.retryAfter, now) ??
+    DEFAULT_COOLDOWN_MS;
   targetCooldowns.set(cooldownMapKey(comboId, target), {
     cooldownUntil: now + Math.min(Math.max(cooldownMs, 1), MAX_COOLDOWN_MS),
   });
-  if (targetCooldowns.size > COOLDOWN_SWEEP_THRESHOLD) sweepExpiredCooldowns(now);
+  if (targetCooldowns.size > COOLDOWN_SWEEP_THRESHOLD)
+    sweepExpiredCooldowns(now);
 }
 
 /** Retained cooldown entries; observability seam for the sweep-on-insert bound. */
@@ -112,19 +114,27 @@ export function comboFailureDecision(
   if (isCyberPolicyCode(options?.code)) return "stop";
   const error = classifyError(status, "upstream_error", message);
   if (isCyberPolicyCode(error.code)) return "stop";
-  if (["origin_rejected", "context_length_exceeded", "invalid_request_error"].includes(error.code ?? "")) {
+  if (
+    [
+      "origin_rejected",
+      "context_length_exceeded",
+      "invalid_request_error",
+    ].includes(error.code ?? "")
+  ) {
     return "stop";
   }
   if ([401, 403, 404, 408, 429].includes(status) || status >= 500) return "hop";
-  if ([
-    "permission_denied",
-    "subscription_required",
-    "invalid_api_key",
-    "insufficient_quota",
-    "rate_limit_exceeded",
-    "server_is_overloaded",
-    "upstream_server_error",
-  ].includes(error.code ?? "")) {
+  if (
+    [
+      "permission_denied",
+      "subscription_required",
+      "invalid_api_key",
+      "insufficient_quota",
+      "rate_limit_exceeded",
+      "server_is_overloaded",
+      "upstream_server_error",
+    ].includes(error.code ?? "")
+  ) {
     return "hop";
   }
   return "stop";

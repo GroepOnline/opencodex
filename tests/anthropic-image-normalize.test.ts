@@ -75,9 +75,7 @@ function userMsg(blocks: unknown[]): Record<string, unknown> {
   return { role: "user", content: blocks };
 }
 
-function contentOf(
-  messages: unknown[],
-): Array<{
+function contentOf(messages: unknown[]): Array<{
   type: string;
   text?: string;
   source?: { type?: string; media_type?: string; data?: string };

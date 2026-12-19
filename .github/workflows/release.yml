@@ -268,6 +268,8 @@ jobs:
           fi
           pkg_name="$(node -p "require('./package.json').name")"
           release_tag="v${RELEASE_VERSION}"
+          # DRY_RUN is provided via step env.
+          # shellcheck disable=SC2153
           dry_run="$DRY_RUN"
 
           git fetch --force --tags origin

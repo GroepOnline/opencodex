@@ -31,7 +31,11 @@ export function handoffWindowsTrayForUpdate(status, io) {
     return plan;
   } catch (error) {
     if (plan.restoreOnFailure) {
-      try { io.start(); } catch { /* preserve the handoff failure */ }
+      try {
+        io.start();
+      } catch {
+        /* preserve the handoff failure */
+      }
     }
     throw error;
   }

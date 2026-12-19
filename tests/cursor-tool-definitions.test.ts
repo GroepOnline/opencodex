@@ -23,7 +23,11 @@ describe("Cursor tool definitions", () => {
       name: "read_file",
       namespace: "mcp__fs",
       description: "Read a file",
-      parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+      parameters: {
+        type: "object",
+        properties: { path: { type: "string" } },
+        required: ["path"],
+      },
       strict: true,
     };
 
@@ -35,7 +39,9 @@ describe("Cursor tool definitions", () => {
     expect(defs[0]?.toolName).toBe("mcp__fs__read_file");
     expect(defs[0]?.providerIdentifier).toBe("opencodex-responses");
     expect(defs[0]?.description).toBe("Read a file");
-    expect(toJson(ValueSchema, fromBinary(ValueSchema, defs[0]!.inputSchema))).toEqual(tool.parameters);
+    expect(
+      toJson(ValueSchema, fromBinary(ValueSchema, defs[0]!.inputSchema)),
+    ).toEqual(tool.parameters);
   });
 
   test("advertises bare exec_command with compact native exec schema", () => {
@@ -60,7 +66,9 @@ describe("Cursor tool definitions", () => {
     expect(defs).toHaveLength(1);
     expect(defs[0]?.name).toBe("exec_command");
     expect(defs[0]?.toolName).toBe("exec_command");
-    expect(toJson(ValueSchema, fromBinary(ValueSchema, defs[0]!.inputSchema))).toEqual(CURSOR_EXEC_COMMAND_INPUT_SCHEMA);
+    expect(
+      toJson(ValueSchema, fromBinary(ValueSchema, defs[0]!.inputSchema)),
+    ).toEqual(CURSOR_EXEC_COMMAND_INPUT_SCHEMA);
   });
 
   test("advertises bare shell_command with the same compact native exec schema", () => {
@@ -85,7 +93,9 @@ describe("Cursor tool definitions", () => {
     expect(defs).toHaveLength(1);
     expect(defs[0]?.name).toBe("shell_command");
     expect(defs[0]?.toolName).toBe("shell_command");
-    expect(toJson(ValueSchema, fromBinary(ValueSchema, defs[0]!.inputSchema))).toEqual(CURSOR_EXEC_COMMAND_INPUT_SCHEMA);
+    expect(
+      toJson(ValueSchema, fromBinary(ValueSchema, defs[0]!.inputSchema)),
+    ).toEqual(CURSOR_EXEC_COMMAND_INPUT_SCHEMA);
   });
 
   test("normalizes advertised shell_command cmd args to Responses command before Codex sees them", () => {
@@ -105,13 +115,27 @@ describe("Cursor tool definitions", () => {
       },
     };
 
-    expect(cursorToolInputSchema(tool)).toEqual(CURSOR_EXEC_COMMAND_INPUT_SCHEMA);
-    expect(normalizeArgKeys({ cmd: "git status" }, cursorToolInputSchema(tool))).toEqual({ cmd: "git status" });
-    expect(normalizeArgKeys({ cmd: "git status", workdir: "C:/repo" }, cursorToolArgNormalizeSchema(tool))).toEqual({
+    expect(cursorToolInputSchema(tool)).toEqual(
+      CURSOR_EXEC_COMMAND_INPUT_SCHEMA,
+    );
+    expect(
+      normalizeArgKeys({ cmd: "git status" }, cursorToolInputSchema(tool)),
+    ).toEqual({ cmd: "git status" });
+    expect(
+      normalizeArgKeys(
+        { cmd: "git status", workdir: "C:/repo" },
+        cursorToolArgNormalizeSchema(tool),
+      ),
+    ).toEqual({
       command: "git status",
       workdir: "C:/repo",
     });
-    expect(normalizeArgKeys({ command: "git status" }, cursorToolArgNormalizeSchema(tool))).toEqual({
+    expect(
+      normalizeArgKeys(
+        { command: "git status" },
+        cursorToolArgNormalizeSchema(tool),
+      ),
+    ).toEqual({
       command: "git status",
     });
   });
@@ -138,7 +162,12 @@ describe("Cursor tool definitions", () => {
       },
       required: ["cmd"],
     });
-    expect(normalizeArgKeys({ cmd: "git status", workdir: "C:/repo" }, cursorToolArgNormalizeSchema(tool))).toEqual({
+    expect(
+      normalizeArgKeys(
+        { cmd: "git status", workdir: "C:/repo" },
+        cursorToolArgNormalizeSchema(tool),
+      ),
+    ).toEqual({
       cmd: "git status",
       workdir: "C:/repo",
     });
@@ -154,9 +183,27 @@ describe("Cursor tool definitions", () => {
         required: ["cmd"],
       },
     } as OcxTool);
-    expect(nonEmptyShellBridgeCommandFromArgs(JSON.stringify({ cmd: "echo hi" }), "exec_command", execSchema)).toBe("echo hi");
-    expect(nonEmptyShellBridgeCommandFromArgs(JSON.stringify({ command: "echo hi" }), "exec_command", execSchema)).toBeUndefined();
-    expect(nonEmptyShellBridgeCommandFromArgs(JSON.stringify({ cmd: "", command: "echo hi" }), "exec_command", execSchema)).toBeUndefined();
+    expect(
+      nonEmptyShellBridgeCommandFromArgs(
+        JSON.stringify({ cmd: "echo hi" }),
+        "exec_command",
+        execSchema,
+      ),
+    ).toBe("echo hi");
+    expect(
+      nonEmptyShellBridgeCommandFromArgs(
+        JSON.stringify({ command: "echo hi" }),
+        "exec_command",
+        execSchema,
+      ),
+    ).toBeUndefined();
+    expect(
+      nonEmptyShellBridgeCommandFromArgs(
+        JSON.stringify({ cmd: "", command: "echo hi" }),
+        "exec_command",
+        execSchema,
+      ),
+    ).toBeUndefined();
 
     const shellSchema = cursorToolArgNormalizeSchema({
       name: "shell_command",
@@ -167,8 +214,20 @@ describe("Cursor tool definitions", () => {
         required: ["command"],
       },
     } as OcxTool);
-    expect(nonEmptyShellBridgeCommandFromArgs(JSON.stringify({ command: "echo hi" }), "shell_command", shellSchema)).toBe("echo hi");
-    expect(nonEmptyShellBridgeCommandFromArgs(JSON.stringify({ cmd: "echo hi" }), "shell_command", shellSchema)).toBeUndefined();
+    expect(
+      nonEmptyShellBridgeCommandFromArgs(
+        JSON.stringify({ command: "echo hi" }),
+        "shell_command",
+        shellSchema,
+      ),
+    ).toBe("echo hi");
+    expect(
+      nonEmptyShellBridgeCommandFromArgs(
+        JSON.stringify({ cmd: "echo hi" }),
+        "shell_command",
+        shellSchema,
+      ),
+    ).toBeUndefined();
   });
 
   test("does not alias namespaced exec_command tools", () => {
@@ -176,11 +235,17 @@ describe("Cursor tool definitions", () => {
       name: "exec_command",
       namespace: "mcp__shell",
       description: "Run remote command",
-      parameters: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
+      parameters: {
+        type: "object",
+        properties: { command: { type: "string" } },
+        required: ["command"],
+      },
     };
 
     expect(cursorToolWireName(tool)).toBe("mcp__shell__exec_command");
-    expect(buildCursorToolDefinitions([tool]).map(def => def.toolName)).toEqual(["mcp__shell__exec_command"]);
+    expect(
+      buildCursorToolDefinitions([tool]).map((def) => def.toolName),
+    ).toEqual(["mcp__shell__exec_command"]);
   });
 
   test("detects generic tool-use count demo prompts", () => {
@@ -208,46 +273,84 @@ describe("Cursor tool definitions", () => {
   });
 
   test("appends generic tool-use guidance only when bare exec_command is available", () => {
-    const tools: OcxTool[] = [{ name: "exec_command", description: "Run", parameters: {} }];
+    const tools: OcxTool[] = [
+      { name: "exec_command", description: "Run", parameters: {} },
+    ];
     const prompt = "Use any 10 tools";
 
     const hinted = appendCursorGenericToolUseHint(tools, prompt);
 
     expect(hinted).toContain(prompt);
     expect(hinted).toContain("This turn requests 10 tool uses");
-    expect(hinted).toContain("exactly 10 separate Codex shell bridge function calls/results (`shell_command` or `exec_command`)");
-    expect(hinted).toContain("One shell-bridge call containing chained commands counts as 1 tool call, not 10");
+    expect(hinted).toContain(
+      "exactly 10 separate Codex shell bridge function calls/results (`shell_command` or `exec_command`)",
+    );
+    expect(hinted).toContain(
+      "One shell-bridge call containing chained commands counts as 1 tool call, not 10",
+    );
     expect(hinted).toContain("one parallel tool-call batch containing all 10");
-    expect(hinted).toContain("repeated Codex shell bridge calls (`shell_command` or `exec_command`)");
+    expect(hinted).toContain(
+      "repeated Codex shell bridge calls (`shell_command` or `exec_command`)",
+    );
     expect(hinted).toContain("Codex Responses shell bridge");
     expect(hinted).toContain("external MCP server tool");
     expect(hinted).toContain("bridge may suspend");
-    expect(hinted).toContain("Do not use `tool_search`, external MCP, or resource discovery");
+    expect(hinted).toContain(
+      "Do not use `tool_search`, external MCP, or resource discovery",
+    );
     expect(hinted).toContain("neighboring-agent tools");
-    expect(hinted).toContain("unless this turn's catalog lists those exact names");
+    expect(hinted).toContain(
+      "unless this turn's catalog lists those exact names",
+    );
     expect(appendCursorGenericToolUseHint(tools, hinted)).toBe(hinted);
-    expect(appendCursorGenericToolUseHint(
-      [{ name: "exec_command", namespace: "mcp__shell", description: "Run", parameters: {} }],
-      prompt,
-    )).toBe(prompt);
-    expect(appendCursorGenericToolUseHint(tools, "Run: echo hi")).toBe("Run: echo hi");
-    expect(appendCursorGenericToolUseHint(tools, "Use exec_command 10 times")).toBe("Use exec_command 10 times");
+    expect(
+      appendCursorGenericToolUseHint(
+        [
+          {
+            name: "exec_command",
+            namespace: "mcp__shell",
+            description: "Run",
+            parameters: {},
+          },
+        ],
+        prompt,
+      ),
+    ).toBe(prompt);
+    expect(appendCursorGenericToolUseHint(tools, "Run: echo hi")).toBe(
+      "Run: echo hi",
+    );
+    expect(
+      appendCursorGenericToolUseHint(tools, "Use exec_command 10 times"),
+    ).toBe("Use exec_command 10 times");
   });
 
   test("filters generic tool-count demos to the Codex native exec surface", () => {
     const tools: OcxTool[] = [
       { name: "exec_command", description: "Run", parameters: {} },
       { name: "tool_search", description: "Search tools", parameters: {} },
-      { name: "list_mcp_resources", description: "List resources", parameters: {} },
+      {
+        name: "list_mcp_resources",
+        description: "List resources",
+        parameters: {},
+      },
     ];
 
-    expect(cursorToolsForActivePrompt(tools, "아무 tool 10개 써봐")?.map(tool => cursorToolWireName(tool))).toEqual(["exec_command"]);
-    expect(cursorToolsForActivePrompt(tools, "Use any 10 tools")?.map(tool => cursorToolWireName(tool))).toEqual(["exec_command"]);
-    expect(cursorToolsForActivePrompt(tools, "Use any 10 tools including MCP resources")?.map(tool => cursorToolWireName(tool))).toEqual([
-      "exec_command",
-      "tool_search",
-      "list_mcp_resources",
-    ]);
+    expect(
+      cursorToolsForActivePrompt(tools, "아무 tool 10개 써봐")?.map((tool) =>
+        cursorToolWireName(tool),
+      ),
+    ).toEqual(["exec_command"]);
+    expect(
+      cursorToolsForActivePrompt(tools, "Use any 10 tools")?.map((tool) =>
+        cursorToolWireName(tool),
+      ),
+    ).toEqual(["exec_command"]);
+    expect(
+      cursorToolsForActivePrompt(
+        tools,
+        "Use any 10 tools including MCP resources",
+      )?.map((tool) => cursorToolWireName(tool)),
+    ).toEqual(["exec_command", "tool_search", "list_mcp_resources"]);
   });
 
   test("filters generic tool-count demos when only shell_command is available", () => {
@@ -256,45 +359,96 @@ describe("Cursor tool definitions", () => {
       { name: "tool_search", description: "Search tools", parameters: {} },
     ];
 
-    expect(cursorToolsForActivePrompt(tools, "Use any 10 tools")?.map(tool => cursorToolWireName(tool))).toEqual(["shell_command"]);
+    expect(
+      cursorToolsForActivePrompt(tools, "Use any 10 tools")?.map((tool) =>
+        cursorToolWireName(tool),
+      ),
+    ).toEqual(["shell_command"]);
   });
 
   test("does not erase explicit non-exec tool_choice for generic tool-count prompts", () => {
     const tools: OcxTool[] = [
       { name: "exec_command", description: "Run", parameters: {} },
-      { name: "read_file", namespace: "mcp__fs", description: "Read", parameters: {} },
+      {
+        name: "read_file",
+        namespace: "mcp__fs",
+        description: "Read",
+        parameters: {},
+      },
     ];
 
-    const visible = cursorToolsForActivePrompt(
-      tools,
-      "Use any 10 tools",
-      { mode: "required", allowedTools: ["read_file"] },
-    );
+    const visible = cursorToolsForActivePrompt(tools, "Use any 10 tools", {
+      mode: "required",
+      allowedTools: ["read_file"],
+    });
 
-    expect(visible?.map(tool => cursorToolWireName(tool))).toEqual(["exec_command", "mcp__fs__read_file"]);
-    expect(buildCursorToolDefinitions(visible, { mode: "required", allowedTools: ["read_file"] }).map(tool => tool.toolName)).toEqual([
+    expect(visible?.map((tool) => cursorToolWireName(tool))).toEqual([
+      "exec_command",
       "mcp__fs__read_file",
     ]);
+    expect(
+      buildCursorToolDefinitions(visible, {
+        mode: "required",
+        allowedTools: ["read_file"],
+      }).map((tool) => tool.toolName),
+    ).toEqual(["mcp__fs__read_file"]);
   });
 
   test("applies Responses tool_choice to advertised Cursor tool definitions", () => {
     const tools: OcxTool[] = [
-      { name: "read_file", namespace: "mcp__fs", description: "Read", parameters: {} },
-      { name: "write_file", namespace: "mcp__fs", description: "Write", parameters: {} },
+      {
+        name: "read_file",
+        namespace: "mcp__fs",
+        description: "Read",
+        parameters: {},
+      },
+      {
+        name: "write_file",
+        namespace: "mcp__fs",
+        description: "Write",
+        parameters: {},
+      },
     ];
 
     expect(buildCursorToolDefinitions(tools, "none")).toEqual([]);
-    expect(buildCursorToolDefinitions(tools, { name: "write_file" }).map(tool => tool.toolName)).toEqual(["mcp__fs__write_file"]);
-    expect(buildCursorToolDefinitions(tools, { name: "mcp__fs__read_file" }).map(tool => tool.toolName)).toEqual(["mcp__fs__read_file"]);
-    expect(buildCursorToolDefinitions(tools, { mode: "auto", allowedTools: ["write_file"] }).map(tool => tool.toolName)).toEqual(["mcp__fs__write_file"]);
-    expect(buildCursorToolDefinitions(tools, { mode: "required", allowedTools: ["mcp__fs__read_file"] }).map(tool => tool.toolName)).toEqual(["mcp__fs__read_file"]);
-    expect(buildCursorToolDefinitions(tools, "required").map(tool => tool.toolName)).toEqual(["mcp__fs__read_file", "mcp__fs__write_file"]);
+    expect(
+      buildCursorToolDefinitions(tools, { name: "write_file" }).map(
+        (tool) => tool.toolName,
+      ),
+    ).toEqual(["mcp__fs__write_file"]);
+    expect(
+      buildCursorToolDefinitions(tools, { name: "mcp__fs__read_file" }).map(
+        (tool) => tool.toolName,
+      ),
+    ).toEqual(["mcp__fs__read_file"]);
+    expect(
+      buildCursorToolDefinitions(tools, {
+        mode: "auto",
+        allowedTools: ["write_file"],
+      }).map((tool) => tool.toolName),
+    ).toEqual(["mcp__fs__write_file"]);
+    expect(
+      buildCursorToolDefinitions(tools, {
+        mode: "required",
+        allowedTools: ["mcp__fs__read_file"],
+      }).map((tool) => tool.toolName),
+    ).toEqual(["mcp__fs__read_file"]);
+    expect(
+      buildCursorToolDefinitions(tools, "required").map(
+        (tool) => tool.toolName,
+      ),
+    ).toEqual(["mcp__fs__read_file", "mcp__fs__write_file"]);
   });
 
   test("builds concise Cursor tool guidance from advertised wire names", () => {
     const tools: OcxTool[] = [
       { name: "exec_command", description: "Run", parameters: {} },
-      { name: "read_file", namespace: "mcp__fs", description: "Read", parameters: {} },
+      {
+        name: "read_file",
+        namespace: "mcp__fs",
+        description: "Read",
+        parameters: {},
+      },
     ];
 
     const note = buildCursorToolGuidanceSystemNote(tools);
@@ -304,28 +458,46 @@ describe("Cursor tool definitions", () => {
     expect(note).toContain("`exec_command`");
     expect(note).toContain("`mcp__fs__read_file`");
     expect(note).toContain("current tool catalog as ground truth");
-    expect(note).toContain("This turn does not expose neighboring-agent tool names `Read`, `Grep`, `Glob`, `Bash`, `LS`");
+    expect(note).toContain(
+      "This turn does not expose neighboring-agent tool names `Read`, `Grep`, `Glob`, `Bash`, `LS`",
+    );
     expect(note).toContain("not an external MCP server tool");
-    expect(note).toContain("Never tell the user that shell or read access is blocked");
-    expect(note).toContain("prefer one response containing multiple tool calls");
-    expect(note).toContain("Use MCP only for explicit discovery/resource tasks");
+    expect(note).toContain(
+      "Never tell the user that shell or read access is blocked",
+    );
+    expect(note).toContain(
+      "prefer one response containing multiple tool calls",
+    );
+    expect(note).toContain(
+      "Use MCP only for explicit discovery/resource tasks",
+    );
     expect(note).toContain("not generic tool-count demos");
-    expect(note).toContain("Do not count or report a tool call unless a tool result was actually returned.");
+    expect(note).toContain(
+      "Do not count or report a tool call unless a tool result was actually returned.",
+    );
   });
 
   test("builds shell_command guidance with alias and anti-false-block wording", () => {
-    const note = buildCursorToolGuidanceSystemNote([{ name: "shell_command", description: "Run", parameters: {} }]);
+    const note = buildCursorToolGuidanceSystemNote([
+      { name: "shell_command", description: "Run", parameters: {} },
+    ]);
     expect(note).toBeDefined();
     if (!note) throw new Error("Expected Cursor tool guidance note");
 
     expect(note).toContain("`shell_command`");
-    expect(note).toContain("`shell_command` and `exec_command` are aliases of the same bridge");
+    expect(note).toContain(
+      "`shell_command` and `exec_command` are aliases of the same bridge",
+    );
     expect(note).toContain("mcp_opencodex-responses_shell_command");
-    expect(note).toContain("Never tell the user that shell or read access is blocked");
+    expect(note).toContain(
+      "Never tell the user that shell or read access is blocked",
+    );
   });
 
   test("adds host-shell-neutral PowerShell and one-retry-stop guidance (#604)", () => {
-    const note = buildCursorToolGuidanceSystemNote([{ name: "shell_command", description: "Run", parameters: {} }]);
+    const note = buildCursorToolGuidanceSystemNote([
+      { name: "shell_command", description: "Run", parameters: {} },
+    ]);
     expect(note).toBeDefined();
     if (!note) throw new Error("Expected Cursor tool guidance note");
 
@@ -344,18 +516,31 @@ describe("Cursor tool definitions", () => {
   test("adds codex-native edit guidance only when apply_patch is advertised", () => {
     const tools: OcxTool[] = [
       { name: "exec_command", description: "Run", parameters: {} },
-      { name: "apply_patch", description: "Patch", parameters: {}, freeform: true },
+      {
+        name: "apply_patch",
+        description: "Patch",
+        parameters: {},
+        freeform: true,
+      },
     ];
 
     expect(cursorRequestAdvertisesApplyPatch(tools)).toBe(true);
     const note = buildCursorToolGuidanceSystemNote(tools);
-    expect(note).toContain("For file edits, use the `apply_patch` tool, not built-in file write/delete tools.");
+    expect(note).toContain(
+      "For file edits, use the `apply_patch` tool, not built-in file write/delete tools.",
+    );
 
-    const noPatchNote = buildCursorToolGuidanceSystemNote([{ name: "exec_command", description: "Run", parameters: {} }]);
+    const noPatchNote = buildCursorToolGuidanceSystemNote([
+      { name: "exec_command", description: "Run", parameters: {} },
+    ]);
     expect(noPatchNote).not.toContain("built-in file write/delete tools");
 
-    const execOnlyNote = buildCursorToolGuidanceSystemNote(tools, { name: "exec_command" });
-    expect(cursorRequestAdvertisesApplyPatch(tools, { name: "exec_command" })).toBe(false);
+    const execOnlyNote = buildCursorToolGuidanceSystemNote(tools, {
+      name: "exec_command",
+    });
+    expect(
+      cursorRequestAdvertisesApplyPatch(tools, { name: "exec_command" }),
+    ).toBe(false);
     expect(execOnlyNote).not.toContain("built-in file write/delete tools");
   });
 
@@ -369,21 +554,38 @@ describe("Cursor tool definitions", () => {
     expect(note).toBeDefined();
     if (!note) throw new Error("Expected Cursor tool guidance note");
 
-    expect(note).toContain("available tool names are exactly `exec_command`, `Glob`");
-    expect(note).toContain("This turn does not expose neighboring-agent tool names `Read`, `Grep`, `Bash`, `LS`");
+    expect(note).toContain(
+      "available tool names are exactly `exec_command`, `Glob`",
+    );
+    expect(note).toContain(
+      "This turn does not expose neighboring-agent tool names `Read`, `Grep`, `Bash`, `LS`",
+    );
     expect(note).not.toContain("`Read`, `Grep`, `Glob`, `Bash`, `LS`");
   });
 
   test("omits Cursor tool guidance when no tools are advertised", () => {
     const tools: OcxTool[] = [
-      { name: "read_file", namespace: "mcp__fs", description: "Read", parameters: {} },
-      { name: "write_file", namespace: "mcp__fs", description: "Write", parameters: {} },
+      {
+        name: "read_file",
+        namespace: "mcp__fs",
+        description: "Read",
+        parameters: {},
+      },
+      {
+        name: "write_file",
+        namespace: "mcp__fs",
+        description: "Write",
+        parameters: {},
+      },
     ];
 
     expect(buildCursorToolGuidanceSystemNote(undefined)).toBeUndefined();
     expect(buildCursorToolGuidanceSystemNote([], "required")).toBeUndefined();
     expect(buildCursorToolGuidanceSystemNote(tools, "none")).toBeUndefined();
-    const allowedNote = buildCursorToolGuidanceSystemNote(tools, { mode: "required", allowedTools: ["write_file"] });
+    const allowedNote = buildCursorToolGuidanceSystemNote(tools, {
+      mode: "required",
+      allowedTools: ["write_file"],
+    });
     expect(allowedNote).toBeDefined();
     if (!allowedNote) throw new Error("Expected Cursor tool guidance note");
 

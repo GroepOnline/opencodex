@@ -7,7 +7,10 @@ import { clearKeyCooldowns } from "../src/providers/key-failover";
 import { deriveXaiConvId } from "../src/providers/xai-transport";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 let testDir = "";
 let previousHome: string | undefined;
@@ -44,17 +47,32 @@ describe("server 429 key failover (end-to-end)", () => {
         const headers = new Headers(init?.headers);
         seenHeaders.push(headers);
         if (seenHeaders.length === 1) {
-          return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
-            status: 429,
-            headers: { "retry-after": "30", "content-type": "application/json" },
-          });
+          return new Response(
+            JSON.stringify({ error: { message: "rate limited" } }),
+            {
+              status: 429,
+              headers: {
+                "retry-after": "30",
+                "content-type": "application/json",
+              },
+            },
+          );
         }
-        return new Response(JSON.stringify({
-          id: "chatcmpl-xai-rotate",
-          object: "chat.completion",
-          choices: [{ index: 0, message: { role: "assistant", content: "ok after rotate" }, finish_reason: "stop" }],
-          usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
-        }), { headers: { "content-type": "application/json" } });
+        return new Response(
+          JSON.stringify({
+            id: "chatcmpl-xai-rotate",
+            object: "chat.completion",
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: "ok after rotate" },
+                finish_reason: "stop",
+              },
+            ],
+            usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+          }),
+          { headers: { "content-type": "application/json" } },
+        );
       }
       return originalFetch(input, init);
     }) as typeof fetch;
@@ -91,15 +109,23 @@ describe("server 429 key failover (end-to-end)", () => {
         }),
       });
       expect(res.status).toBe(200);
-      const json = await res.json() as { output?: { type: string; content?: { text?: string }[] }[] };
-      expect(json.output?.find(o => o.type === "message")?.content?.[0]?.text).toBe("ok after rotate");
+      const json = (await res.json()) as {
+        output?: { type: string; content?: { text?: string }[] }[];
+      };
+      expect(
+        json.output?.find((o) => o.type === "message")?.content?.[0]?.text,
+      ).toBe("ok after rotate");
       expect(seenHeaders).toHaveLength(2);
-      expect(seenHeaders.map(headers => headers.get("authorization"))).toEqual([
+      expect(
+        seenHeaders.map((headers) => headers.get("authorization")),
+      ).toEqual([
         "Bearer key-alpha-000111222333",
         "Bearer key-beta-444555666777",
       ]);
       for (const headers of seenHeaders) {
-        expect(headers.get("x-grok-conv-id")).toBe(deriveXaiConvId(promptCacheKey));
+        expect(headers.get("x-grok-conv-id")).toBe(
+          deriveXaiConvId(promptCacheKey),
+        );
         expect(headers.get("x-grok-client-identifier")).toBeNull();
         expect(headers.get("x-grok-client-version")).toBeNull();
         expect(headers.get("x-xai-token-auth")).toBeNull();
@@ -121,7 +147,8 @@ describe("server 429 key failover (end-to-end)", () => {
     // (and every other registry merge) — the rotated attempt then omitted prompt_cache_key.
     const originalFetch = globalThis.fetch;
     const promptCacheKey = "kimi-session-high-entropy-429-e2e";
-    const seen: { auth: string | null; body: { prompt_cache_key?: string } }[] = [];
+    const seen: { auth: string | null; body: { prompt_cache_key?: string } }[] =
+      [];
     globalThis.fetch = (async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url === "https://api.kimi.com/coding/v1/chat/completions") {
@@ -130,17 +157,32 @@ describe("server 429 key failover (end-to-end)", () => {
           body: JSON.parse(String(init?.body)) as { prompt_cache_key?: string },
         });
         if (seen.length === 1) {
-          return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
-            status: 429,
-            headers: { "retry-after": "30", "content-type": "application/json" },
-          });
+          return new Response(
+            JSON.stringify({ error: { message: "rate limited" } }),
+            {
+              status: 429,
+              headers: {
+                "retry-after": "30",
+                "content-type": "application/json",
+              },
+            },
+          );
         }
-        return new Response(JSON.stringify({
-          id: "chatcmpl-kimi-rotate",
-          object: "chat.completion",
-          choices: [{ index: 0, message: { role: "assistant", content: "ok after rotate" }, finish_reason: "stop" }],
-          usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
-        }), { headers: { "content-type": "application/json" } });
+        return new Response(
+          JSON.stringify({
+            id: "chatcmpl-kimi-rotate",
+            object: "chat.completion",
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: "ok after rotate" },
+                finish_reason: "stop",
+              },
+            ],
+            usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+          }),
+          { headers: { "content-type": "application/json" } },
+        );
       }
       return originalFetch(input, init);
     }) as typeof fetch;
@@ -178,15 +220,22 @@ describe("server 429 key failover (end-to-end)", () => {
         }),
       });
       expect(res.status).toBe(200);
-      const json = await res.json() as { output?: { type: string; content?: { text?: string }[] }[] };
-      expect(json.output?.find(o => o.type === "message")?.content?.[0]?.text).toBe("ok after rotate");
+      const json = (await res.json()) as {
+        output?: { type: string; content?: { text?: string }[] }[];
+      };
+      expect(
+        json.output?.find((o) => o.type === "message")?.content?.[0]?.text,
+      ).toBe("ok after rotate");
       expect(seen).toHaveLength(2);
-      expect(seen.map(s => s.auth)).toEqual([
+      expect(seen.map((s) => s.auth)).toEqual([
         "Bearer key-alpha-000111222333",
         "Bearer key-beta-444555666777",
       ]);
       // Both attempts — the rotated retry especially — must carry the cache key.
-      expect(seen.map(s => s.body.prompt_cache_key)).toEqual([promptCacheKey, promptCacheKey]);
+      expect(seen.map((s) => s.body.prompt_cache_key)).toEqual([
+        promptCacheKey,
+        promptCacheKey,
+      ]);
     } finally {
       server?.stop(true);
       globalThis.fetch = originalFetch;
@@ -196,23 +245,43 @@ describe("server 429 key failover (end-to-end)", () => {
   test("routed 429 rotates to the pool's next key and succeeds", async () => {
     const seenAuth: string[] = [];
     upstream = Bun.serve({
-      hostname: "127.0.0.1", port: 0,
+      hostname: "127.0.0.1",
+      port: 0,
       fetch(req) {
         seenAuth.push(req.headers.get("authorization") ?? "");
         if (seenAuth.length === 1) {
-          return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
-            status: 429, headers: { "retry-after": "30", "content-type": "application/json" },
-          });
+          return new Response(
+            JSON.stringify({ error: { message: "rate limited" } }),
+            {
+              status: 429,
+              headers: {
+                "retry-after": "30",
+                "content-type": "application/json",
+              },
+            },
+          );
         }
-        return new Response(JSON.stringify({
-          id: "chatcmpl-1", object: "chat.completion",
-          choices: [{ index: 0, message: { role: "assistant", content: "ok after rotate" }, finish_reason: "stop" }],
-          usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
-        }), { headers: { "content-type": "application/json" } });
+        return new Response(
+          JSON.stringify({
+            id: "chatcmpl-1",
+            object: "chat.completion",
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: "ok after rotate" },
+                finish_reason: "stop",
+              },
+            ],
+            usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+          }),
+          { headers: { "content-type": "application/json" } },
+        );
       },
     });
     const config: OcxConfig = {
-      port: 0, hostname: "127.0.0.1", defaultProvider: "pooled",
+      port: 0,
+      hostname: "127.0.0.1",
+      defaultProvider: "pooled",
       providers: {
         pooled: {
           adapter: "openai-chat",
@@ -232,11 +301,17 @@ describe("server 429 key failover (end-to-end)", () => {
       const res = await fetch(new URL("/v1/responses", server.url), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "pooled/some-model", input: "hello", stream: false }),
+        body: JSON.stringify({
+          model: "pooled/some-model",
+          input: "hello",
+          stream: false,
+        }),
       });
       expect(res.status).toBe(200);
-      const json = await res.json() as { output?: { type: string; content?: { text?: string }[] }[] };
-      const message = json.output?.find(o => o.type === "message");
+      const json = (await res.json()) as {
+        output?: { type: string; content?: { text?: string }[] }[];
+      };
+      const message = json.output?.find((o) => o.type === "message");
       expect(message?.content?.[0]?.text).toBe("ok after rotate");
       expect(seenAuth[0]).toBe("Bearer key-alpha-000111222333");
       expect(seenAuth[1]).toBe("Bearer key-beta-444555666777");
@@ -253,10 +328,16 @@ describe("server 429 key failover (end-to-end)", () => {
       if (url === "https://fault-injected.example/v1/chat/completions") {
         upstreamAttempts += 1;
         if (upstreamAttempts === 1) {
-          return new Response(JSON.stringify({ error: { message: "original rate limit" } }), {
-            status: 429,
-            headers: { "retry-after": "30", "content-type": "application/json" },
-          });
+          return new Response(
+            JSON.stringify({ error: { message: "original rate limit" } }),
+            {
+              status: 429,
+              headers: {
+                "retry-after": "30",
+                "content-type": "application/json",
+              },
+            },
+          );
         }
         throw new TypeError("rotated retry socket reset");
       }
@@ -264,7 +345,9 @@ describe("server 429 key failover (end-to-end)", () => {
     }) as typeof fetch;
 
     const config: OcxConfig = {
-      port: 0, hostname: "127.0.0.1", defaultProvider: "pooled-network-failure",
+      port: 0,
+      hostname: "127.0.0.1",
+      defaultProvider: "pooled-network-failure",
       providers: {
         "pooled-network-failure": {
           adapter: "openai-chat",
@@ -283,9 +366,13 @@ describe("server 429 key failover (end-to-end)", () => {
       const res = await fetch(new URL("/v1/responses", server.url), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "pooled-network-failure/some-model", input: "hello", stream: false }),
+        body: JSON.stringify({
+          model: "pooled-network-failure/some-model",
+          input: "hello",
+          stream: false,
+        }),
       });
-      const json = await res.json() as { error?: { message?: string } };
+      const json = (await res.json()) as { error?: { message?: string } };
 
       expect(upstreamAttempts).toBe(2);
       expect(res.status).toBe(502);
@@ -300,18 +387,31 @@ describe("server 429 key failover (end-to-end)", () => {
   test("noVisionModels model with no sidecar plan gets images stripped fail-closed", async () => {
     let upstreamBody = "";
     upstream = Bun.serve({
-      hostname: "127.0.0.1", port: 0,
+      hostname: "127.0.0.1",
+      port: 0,
       async fetch(req) {
         upstreamBody = await req.text();
-        return new Response(JSON.stringify({
-          id: "chatcmpl-2", object: "chat.completion",
-          choices: [{ index: 0, message: { role: "assistant", content: "text only" }, finish_reason: "stop" }],
-          usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
-        }), { headers: { "content-type": "application/json" } });
+        return new Response(
+          JSON.stringify({
+            id: "chatcmpl-2",
+            object: "chat.completion",
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: "text only" },
+                finish_reason: "stop",
+              },
+            ],
+            usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+          }),
+          { headers: { "content-type": "application/json" } },
+        );
       },
     });
     const config: OcxConfig = {
-      port: 0, hostname: "127.0.0.1", defaultProvider: "textonly",
+      port: 0,
+      hostname: "127.0.0.1",
+      defaultProvider: "textonly",
       providers: {
         textonly: {
           adapter: "openai-chat",
@@ -330,11 +430,21 @@ describe("server 429 key failover (end-to-end)", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          model: "textonly/blind-model", stream: false,
-          input: [{ type: "message", role: "user", content: [
-            { type: "input_text", text: "describe this" },
-            { type: "input_image", image_url: "data:image/png;base64,aGVsbG8=" },
-          ]}],
+          model: "textonly/blind-model",
+          stream: false,
+          input: [
+            {
+              type: "message",
+              role: "user",
+              content: [
+                { type: "input_text", text: "describe this" },
+                {
+                  type: "input_image",
+                  image_url: "data:image/png;base64,aGVsbG8=",
+                },
+              ],
+            },
+          ],
         }),
       });
       expect(res.status).toBe(200);
@@ -354,20 +464,35 @@ describe("server 429 key failover (end-to-end)", () => {
         const headers = new Headers(init?.headers);
         seenAuth.push(headers.get("authorization") ?? "");
         if (seenAuth.length === 1) {
-          return new Response(JSON.stringify({
-            type: "error",
-            error: { type: "overloaded_error", message: "Overloaded" },
-          }), {
-            status: 529,
-            headers: { "retry-after": "2", "content-type": "application/json" },
-          });
+          return new Response(
+            JSON.stringify({
+              type: "error",
+              error: { type: "overloaded_error", message: "Overloaded" },
+            }),
+            {
+              status: 529,
+              headers: {
+                "retry-after": "2",
+                "content-type": "application/json",
+              },
+            },
+          );
         }
-        return new Response(JSON.stringify({
-          id: "chatcmpl-xai-529",
-          object: "chat.completion",
-          choices: [{ index: 0, message: { role: "assistant", content: "ok after 529 hop" }, finish_reason: "stop" }],
-          usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
-        }), { headers: { "content-type": "application/json" } });
+        return new Response(
+          JSON.stringify({
+            id: "chatcmpl-xai-529",
+            object: "chat.completion",
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: "ok after 529 hop" },
+                finish_reason: "stop",
+              },
+            ],
+            usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+          }),
+          { headers: { "content-type": "application/json" } },
+        );
       }
       return originalFetch(input, init);
     }) as typeof fetch;
@@ -403,8 +528,12 @@ describe("server 429 key failover (end-to-end)", () => {
         }),
       });
       expect(res.status).toBe(200);
-      const json = await res.json() as { output?: { type: string; content?: { text?: string }[] }[] };
-      expect(json.output?.find(o => o.type === "message")?.content?.[0]?.text).toBe("ok after 529 hop");
+      const json = (await res.json()) as {
+        output?: { type: string; content?: { text?: string }[] }[];
+      };
+      expect(
+        json.output?.find((o) => o.type === "message")?.content?.[0]?.text,
+      ).toBe("ok after 529 hop");
       expect(seenAuth).toEqual([
         "Bearer key-alpha-000111222333",
         "Bearer key-beta-444555666777",

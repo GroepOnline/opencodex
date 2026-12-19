@@ -236,8 +236,14 @@ function targetMetric(config: Record<string, unknown>): TargetConfig["metric"] {
 function targetMutablePaths(config: Record<string, unknown>): string[] {
   const mutable = targetStrings(config, "mutable");
   for (const entry of mutable) {
-    if (ALWAYS_FROZEN.some((frozen) => pathMatches(entry, frozen) || pathMatches(frozen, entry))) {
-      targetConfigError("mutable path " + entry + " overlaps the always-frozen set");
+    if (
+      ALWAYS_FROZEN.some(
+        (frozen) => pathMatches(entry, frozen) || pathMatches(frozen, entry),
+      )
+    ) {
+      targetConfigError(
+        "mutable path " + entry + " overlaps the always-frozen set",
+      );
     }
   }
   return mutable;
@@ -245,40 +251,75 @@ function targetMutablePaths(config: Record<string, unknown>): string[] {
 
 function targetGuards(config: Record<string, unknown>): string[][] {
   const guards = config.guards;
-  if (!Array.isArray(guards) || guards.some((g) => !Array.isArray(g) || g.length === 0 || g.some((s) => typeof s !== "string"))) {
+  if (
+    !Array.isArray(guards) ||
+    guards.some(
+      (g) =>
+        !Array.isArray(g) ||
+        g.length === 0 ||
+        g.some((s) => typeof s !== "string"),
+    )
+  ) {
     targetConfigError("guards must be an array of non-empty argv arrays");
   }
   return guards as string[][];
 }
 
-function validateTargetHeader(config: Record<string, unknown>, expectedId?: string): void {
+function validateTargetHeader(
+  config: Record<string, unknown>,
+  expectedId?: string,
+): void {
   if (config.schema !== 1) targetConfigError("schema must be 1");
-  if (typeof config.id !== "string" || !TARGET_ID.test(config.id)) targetConfigError("id must match [a-z0-9-]+");
+  if (typeof config.id !== "string" || !TARGET_ID.test(config.id))
+    targetConfigError("id must match [a-z0-9-]+");
   if (expectedId !== undefined && config.id !== expectedId) {
-    targetConfigError("id " + String(config.id) + " does not match file " + expectedId);
+    targetConfigError(
+      "id " + String(config.id) + " does not match file " + expectedId,
+    );
   }
-  if (config.status !== "ready" && config.status !== "analysis-only" && config.status !== "blocked") {
+  if (
+    config.status !== "ready" &&
+    config.status !== "analysis-only" &&
+    config.status !== "blocked"
+  ) {
     targetConfigError("status must be ready, analysis-only, or blocked");
   }
-  if (typeof config.description !== "string" || config.description.length === 0) {
+  if (
+    typeof config.description !== "string" ||
+    config.description.length === 0
+  ) {
     targetConfigError("description is required");
   }
 }
 
 function validateTargetLimits(config: Record<string, unknown>): void {
-  if (!Number.isInteger(config.runs) || (config.runs as number) < 1 || (config.runs as number) > 25) {
+  if (
+    !Number.isInteger(config.runs) ||
+    (config.runs as number) < 1 ||
+    (config.runs as number) > 25
+  ) {
     targetConfigError("runs must be an integer 1..25");
   }
-  if (typeof config.minImprovementPct !== "number" || !(config.minImprovementPct > 0)) {
+  if (
+    typeof config.minImprovementPct !== "number" ||
+    !(config.minImprovementPct > 0)
+  ) {
     targetConfigError("minImprovementPct must be > 0");
   }
-  if (!Number.isInteger(config.timeoutMs) || (config.timeoutMs as number) < 1000) {
+  if (
+    !Number.isInteger(config.timeoutMs) ||
+    (config.timeoutMs as number) < 1000
+  ) {
     targetConfigError("timeoutMs must be an integer >= 1000");
   }
 }
 
-export function parseTargetConfig(raw: unknown, expectedId?: string): TargetConfig {
-  if (typeof raw !== "object" || raw === null) targetConfigError("not an object");
+export function parseTargetConfig(
+  raw: unknown,
+  expectedId?: string,
+): TargetConfig {
+  if (typeof raw !== "object" || raw === null)
+    targetConfigError("not an object");
   const config = raw as Record<string, unknown>;
   validateTargetHeader(config, expectedId);
   const metric = targetMetric(config);
@@ -334,9 +375,13 @@ export function hashFiles(root: string, relPaths: readonly string[]): string {
   for (const rel of [...relPaths].map(normalizePath).sort()) {
     const abs = join(root, rel);
     if (!existsSync(abs)) {
-      throw new Error(`fixture missing: ${rel} (see scripts/research/README.md)`);
+      throw new Error(
+        `fixture missing: ${rel} (see scripts/research/README.md)`,
+      );
     }
-    const fileHash = createHash("sha256").update(readFileSync(abs)).digest("hex");
+    const fileHash = createHash("sha256")
+      .update(readFileSync(abs))
+      .digest("hex");
     hash.update(`${rel}\0${fileHash}\n`);
   }
   return hash.digest("hex");
@@ -363,15 +408,22 @@ export function findForbiddenReferences(
 }
 
 function tail(text: string): string {
-  return text.length > OUTPUT_TAIL_CHARS ? text.slice(-OUTPUT_TAIL_CHARS) : text;
+  return text.length > OUTPUT_TAIL_CHARS
+    ? text.slice(-OUTPUT_TAIL_CHARS)
+    : text;
 }
 
 /** Run argv without a shell. `bun` is replaced by the current Bun binary; output keeps only the tail. */
 export async function runCommand(
   argv: readonly string[],
-  options: { cwd: string; timeoutMs: number; env?: Record<string, string | undefined> },
+  options: {
+    cwd: string;
+    timeoutMs: number;
+    env?: Record<string, string | undefined>;
+  },
 ): Promise<CommandResult> {
-  const command = argv[0] === "bun" ? [process.execPath, ...argv.slice(1)] : [...argv];
+  const command =
+    argv[0] === "bun" ? [process.execPath, ...argv.slice(1)] : [...argv];
   const started = performance.now();
   const child = Bun.spawn(command, {
     cwd: options.cwd,
@@ -404,16 +456,29 @@ export async function runCommand(
 }
 
 export async function gitHeadSha(root: string): Promise<string> {
-  const result = await runCommand(["git", "rev-parse", "HEAD"], { cwd: root, timeoutMs: 15_000 });
+  const result = await runCommand(["git", "rev-parse", "HEAD"], {
+    cwd: root,
+    timeoutMs: 15_000,
+  });
   if (result.exitCode !== 0) throw new Error("git rev-parse HEAD failed");
   return result.stdout.trim();
 }
 
 /** Files changed since `sinceSha`: committed or not, plus untracked files that are not ignored. */
-export async function gitChangedPaths(root: string, sinceSha: string): Promise<string[]> {
-  const diff = await runCommand(["git", "diff", "--name-only", sinceSha], { cwd: root, timeoutMs: 30_000 });
-  const untracked = await runCommand(["git", "ls-files", "--others", "--exclude-standard"], { cwd: root, timeoutMs: 30_000 });
-  if (diff.exitCode !== 0 || untracked.exitCode !== 0) throw new Error("git could not list changed files");
+export async function gitChangedPaths(
+  root: string,
+  sinceSha: string,
+): Promise<string[]> {
+  const diff = await runCommand(["git", "diff", "--name-only", sinceSha], {
+    cwd: root,
+    timeoutMs: 30_000,
+  });
+  const untracked = await runCommand(
+    ["git", "ls-files", "--others", "--exclude-standard"],
+    { cwd: root, timeoutMs: 30_000 },
+  );
+  if (diff.exitCode !== 0 || untracked.exitCode !== 0)
+    throw new Error("git could not list changed files");
   const all = `${diff.stdout}\n${untracked.stdout}`
     .split("\n")
     .map((line) => normalizePath(line.trim()))
@@ -438,14 +503,16 @@ export function validatePartition(
   const seen = new Map<string, number>();
   for (const shard of shards) {
     if (!Array.isArray(shard)) return "a shard is not an array";
-    for (const file of shard) seen.set(file.path, (seen.get(file.path) ?? 0) + 1);
+    for (const file of shard)
+      seen.set(file.path, (seen.get(file.path) ?? 0) + 1);
   }
   const expected = new Set(input.map((file) => file.path));
   for (const [path, count] of seen) {
     if (!expected.has(path)) return `unknown file in shards: ${path}`;
     if (count > 1) return `file assigned ${count} times: ${path}`;
   }
-  for (const path of expected) if (!seen.has(path)) return `file missing from shards: ${path}`;
+  for (const path of expected)
+    if (!seen.has(path)) return `file missing from shards: ${path}`;
   return null;
 }
 
@@ -457,7 +524,9 @@ export function shardTotals(
     shard.reduce((sum, file) => {
       const value = seconds[file.path];
       if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-        throw new Error(`no valid timing for ${file.path}; refresh the timings fixture`);
+        throw new Error(
+          `no valid timing for ${file.path}; refresh the timings fixture`,
+        );
       }
       return sum + value;
     }, 0),

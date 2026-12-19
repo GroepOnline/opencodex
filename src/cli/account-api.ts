@@ -6,7 +6,10 @@
 import { findLiveProxy, probeHostname } from "../server/proxy-liveness";
 import { runningProxyUpdateHeaders } from "../oauth/login-cli";
 import { isPublicOAuthProvider } from "../oauth/index";
-import { getProviderRegistryEntry, providerCodexAccountMode } from "../providers/registry";
+import {
+  getProviderRegistryEntry,
+  providerCodexAccountMode,
+} from "../providers/registry";
 import type { OcxConfig } from "../types";
 
 export type AccountType = "codex" | "oauth" | "api-key";
@@ -37,18 +40,29 @@ export interface AccountDeps {
   stdinTimeoutMs?: number;
 }
 
-export function classifyAccount(config: OcxConfig, name: string): ClassifyResult {
+export function classifyAccount(
+  config: OcxConfig,
+  name: string,
+): ClassifyResult {
   const provider = config.providers?.[name];
   if (providerCodexAccountMode(name, provider)) return { type: "codex" };
   const entry = getProviderRegistryEntry(name);
   if (entry?.authKind === "local") {
-    return { error: `provider "${name}" is a local provider and has no credentials` };
+    return {
+      error: `provider "${name}" is a local provider and has no credentials`,
+    };
   }
   if (provider?.authMode === "forward") {
-    return { error: `provider "${name}" uses forward auth and has no switchable credentials` };
+    return {
+      error: `provider "${name}" uses forward auth and has no switchable credentials`,
+    };
   }
   if (provider?.authMode === "key") return { type: "api-key" };
-  if (provider && !provider.authMode && (provider.apiKey || (provider.apiKeyPool?.length ?? 0) > 0)) {
+  if (
+    provider &&
+    !provider.authMode &&
+    (provider.apiKey || (provider.apiKeyPool?.length ?? 0) > 0)
+  ) {
     return { type: "api-key" };
   }
   if (isPublicOAuthProvider(name)) return { type: "oauth" };
@@ -76,14 +90,19 @@ export async function apiJson(
       headers: runningProxyUpdateHeaders(),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    const json = (await res.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
     return { status: res.status, json };
   } catch {
     return { status: 0, json: {} };
   }
 }
 
-export async function resolveBaseUrl(deps: AccountDeps): Promise<string | null> {
+export async function resolveBaseUrl(
+  deps: AccountDeps,
+): Promise<string | null> {
   if (deps.baseUrl) return deps.baseUrl;
   const live = await findLiveProxy();
   if (!live) return null;
@@ -91,11 +110,16 @@ export async function resolveBaseUrl(deps: AccountDeps): Promise<string | null> 
 }
 
 export function proxyUnreachable(): number {
-  console.error("Proxy not reachable. Start it with 'ocx start' or 'ocx ensure'.");
+  console.error(
+    "Proxy not reachable. Start it with 'ocx start' or 'ocx ensure'.",
+  );
   return 1;
 }
 
-export function apiError(json: Record<string, unknown>, fallback: string): number {
+export function apiError(
+  json: Record<string, unknown>,
+  fallback: string,
+): number {
   const message = typeof json.error === "string" ? json.error : fallback;
   console.error(`Error: ${message}`);
   return 1;
@@ -151,11 +175,19 @@ interface CodexAccountDto {
   quota?: CodexQuotaDto | null;
 }
 
-function projectQuota(quota: CodexQuotaDto | null | undefined): CodexQuotaDto | null {
+function projectQuota(
+  quota: CodexQuotaDto | null | undefined,
+): CodexQuotaDto | null {
   if (!quota) return null;
   const projected: CodexQuotaDto = {};
-  for (const key of ["weeklyPercent", "monthlyPercent", "weeklyResetAt", "monthlyResetAt"] as const) {
-    if (typeof quota[key] === "number" && Number.isFinite(quota[key])) projected[key] = quota[key];
+  for (const key of [
+    "weeklyPercent",
+    "monthlyPercent",
+    "weeklyResetAt",
+    "monthlyResetAt",
+  ] as const) {
+    if (typeof quota[key] === "number" && Number.isFinite(quota[key]))
+      projected[key] = quota[key];
   }
   return projected;
 }
@@ -171,22 +203,36 @@ export async function fetchCodexRows(
     apiJson(deps, baseUrl, "GET", "/api/codex-auth/active"),
   ]);
   if (accountsRes.status !== 0 && accountsRes.status !== 200) {
-    return { rows: [], activeId: null, status: accountsRes.status, errorJson: accountsRes.json };
+    return {
+      rows: [],
+      activeId: null,
+      status: accountsRes.status,
+      errorJson: accountsRes.json,
+    };
   }
   if (activeRes.status !== 0 && activeRes.status !== 200) {
-    return { rows: [], activeId: null, status: activeRes.status, errorJson: activeRes.json };
+    return {
+      rows: [],
+      activeId: null,
+      status: activeRes.status,
+      errorJson: activeRes.json,
+    };
   }
   if (accountsRes.status === 0 || activeRes.status === 0) {
     return { rows: [], activeId: null, status: 0, networkDown: true };
   }
-  const activeId = typeof activeRes.json.activeCodexAccountId === "string"
-    ? activeRes.json.activeCodexAccountId
-    : null;
-  const autoSwitchThreshold = typeof activeRes.json.autoSwitchThreshold === "number"
-    ? activeRes.json.autoSwitchThreshold
-    : undefined;
-  const accounts = Array.isArray(accountsRes.json.accounts) ? accountsRes.json.accounts as CodexAccountDto[] : [];
-  const rows = accounts.map(a => ({
+  const activeId =
+    typeof activeRes.json.activeCodexAccountId === "string"
+      ? activeRes.json.activeCodexAccountId
+      : null;
+  const autoSwitchThreshold =
+    typeof activeRes.json.autoSwitchThreshold === "number"
+      ? activeRes.json.autoSwitchThreshold
+      : undefined;
+  const accounts = Array.isArray(accountsRes.json.accounts)
+    ? (accountsRes.json.accounts as CodexAccountDto[])
+    : [];
+  const rows = accounts.map((a) => ({
     provider: "openai",
     type: "codex" as const,
     id: a.id,
@@ -208,12 +254,33 @@ interface OAuthAccountDto {
   needsReauth?: boolean;
 }
 
-async function fetchOAuthRows(deps: AccountDeps, baseUrl: string, name: string): Promise<FamilyRows> {
-  const res = await apiJson(deps, baseUrl, "GET", `/api/oauth/accounts?provider=${encodeURIComponent(name)}`);
-  if (res.status === 0) return { rows: [], activeId: null, status: 0, networkDown: true };
-  if (res.status !== 200) return { rows: [], activeId: null, status: res.status, errorJson: res.json };
-  const activeId = typeof res.json.activeAccountId === "string" ? res.json.activeAccountId : null;
-  const accounts = Array.isArray(res.json.accounts) ? res.json.accounts as OAuthAccountDto[] : [];
+async function fetchOAuthRows(
+  deps: AccountDeps,
+  baseUrl: string,
+  name: string,
+): Promise<FamilyRows> {
+  const res = await apiJson(
+    deps,
+    baseUrl,
+    "GET",
+    `/api/oauth/accounts?provider=${encodeURIComponent(name)}`,
+  );
+  if (res.status === 0)
+    return { rows: [], activeId: null, status: 0, networkDown: true };
+  if (res.status !== 200)
+    return {
+      rows: [],
+      activeId: null,
+      status: res.status,
+      errorJson: res.json,
+    };
+  const activeId =
+    typeof res.json.activeAccountId === "string"
+      ? res.json.activeAccountId
+      : null;
+  const accounts = Array.isArray(res.json.accounts)
+    ? (res.json.accounts as OAuthAccountDto[])
+    : [];
   const rows = accounts.map((a, i) => ({
     provider: name,
     type: "oauth" as const,
@@ -233,13 +300,32 @@ interface ApiKeyDto {
   active?: boolean;
 }
 
-async function fetchKeyRows(deps: AccountDeps, baseUrl: string, name: string): Promise<FamilyRows> {
-  const res = await apiJson(deps, baseUrl, "GET", `/api/providers/keys?name=${encodeURIComponent(name)}`);
-  if (res.status === 0) return { rows: [], activeId: null, status: 0, networkDown: true };
-  if (res.status !== 200) return { rows: [], activeId: null, status: res.status, errorJson: res.json };
-  const activeId = typeof res.json.activeId === "string" ? res.json.activeId : null;
-  const keys = Array.isArray(res.json.keys) ? res.json.keys as ApiKeyDto[] : [];
-  const rows = keys.map(k => ({
+async function fetchKeyRows(
+  deps: AccountDeps,
+  baseUrl: string,
+  name: string,
+): Promise<FamilyRows> {
+  const res = await apiJson(
+    deps,
+    baseUrl,
+    "GET",
+    `/api/providers/keys?name=${encodeURIComponent(name)}`,
+  );
+  if (res.status === 0)
+    return { rows: [], activeId: null, status: 0, networkDown: true };
+  if (res.status !== 200)
+    return {
+      rows: [],
+      activeId: null,
+      status: res.status,
+      errorJson: res.json,
+    };
+  const activeId =
+    typeof res.json.activeId === "string" ? res.json.activeId : null;
+  const keys = Array.isArray(res.json.keys)
+    ? (res.json.keys as ApiKeyDto[])
+    : [];
+  const rows = keys.map((k) => ({
     provider: name,
     type: "api-key" as const,
     id: k.id,
@@ -250,7 +336,12 @@ async function fetchKeyRows(deps: AccountDeps, baseUrl: string, name: string): P
   return { rows, activeId, status: 200 };
 }
 
-export function fetchRows(deps: AccountDeps, baseUrl: string, name: string, type: AccountType): Promise<FamilyRows> {
+export function fetchRows(
+  deps: AccountDeps,
+  baseUrl: string,
+  name: string,
+  type: AccountType,
+): Promise<FamilyRows> {
   if (type === "codex") return fetchCodexRows(deps, baseUrl);
   if (type === "oauth") return fetchOAuthRows(deps, baseUrl, name);
   return fetchKeyRows(deps, baseUrl, name);
@@ -260,9 +351,24 @@ export async function fetchProviderQuotaReport(
   deps: AccountDeps,
   baseUrl: string,
   name: string,
-): Promise<{ status: number; report: ProviderQuotaReportDto | null; errorJson?: Record<string, unknown> }> {
-  const res = await apiJson(deps, baseUrl, "GET", "/api/provider-quotas?refresh=1");
-  if (res.status !== 200) return { status: res.status, report: null, errorJson: res.json };
-  const reports = Array.isArray(res.json.reports) ? res.json.reports as ProviderQuotaReportDto[] : [];
-  return { status: 200, report: reports.find(report => report?.provider === name) ?? null };
+): Promise<{
+  status: number;
+  report: ProviderQuotaReportDto | null;
+  errorJson?: Record<string, unknown>;
+}> {
+  const res = await apiJson(
+    deps,
+    baseUrl,
+    "GET",
+    "/api/provider-quotas?refresh=1",
+  );
+  if (res.status !== 200)
+    return { status: res.status, report: null, errorJson: res.json };
+  const reports = Array.isArray(res.json.reports)
+    ? (res.json.reports as ProviderQuotaReportDto[])
+    : [];
+  return {
+    status: 200,
+    report: reports.find((report) => report?.provider === name) ?? null,
+  };
 }

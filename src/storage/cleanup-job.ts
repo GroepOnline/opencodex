@@ -19,7 +19,9 @@ import {
 
 export type CleanupJobTestHooks = StorageMutationCoordinatorTestHooks;
 
-export function setArchivedCleanupJobTestHooks(hooks: CleanupJobTestHooks | null): void {
+export function setArchivedCleanupJobTestHooks(
+  hooks: CleanupJobTestHooks | null,
+): void {
   setStorageMutationCoordinatorTestHooks(hooks);
 }
 
@@ -41,8 +43,14 @@ export async function runArchivedCleanupJob(
   const result = await withStorageMutationSlot("cleanup", codexHome, () =>
     executeArchivedCleanup(options),
   );
-  if (result && typeof result === "object" && "ok" in result && result.ok === false
-    && "error" in result && result.error === "storage_mutation_busy") {
+  if (
+    result &&
+    typeof result === "object" &&
+    "ok" in result &&
+    result.ok === false &&
+    "error" in result &&
+    result.error === "storage_mutation_busy"
+  ) {
     return {
       ok: false,
       mode,

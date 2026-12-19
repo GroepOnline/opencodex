@@ -9,13 +9,13 @@ export function baseUrlForChoice(
   choiceId: string,
   previousBaseUrl: string,
 ): string {
-  const choice = choices?.find(c => c.id === choiceId);
+  const choice = choices?.find((c) => c.id === choiceId);
   if (!choice) return previousBaseUrl;
   if (choice.baseUrl) return choice.baseUrl;
   // Switching into custom: clear known preset URLs so the field is empty for paste.
   const known = new Set(
     (choices ?? [])
-      .map(c => c.baseUrl?.trim().replace(/\/+$/, ""))
+      .map((c) => c.baseUrl?.trim().replace(/\/+$/, ""))
       .filter((u): u is string => !!u),
   );
   const prev = previousBaseUrl.trim().replace(/\/+$/, "");
@@ -31,9 +31,10 @@ export function matchChoiceId(
   const normalized = baseUrl.trim().replace(/\/+$/, "");
   for (const choice of choices) {
     if (!choice.baseUrl) continue;
-    if (choice.baseUrl.trim().replace(/\/+$/, "") === normalized) return choice.id;
+    if (choice.baseUrl.trim().replace(/\/+$/, "") === normalized)
+      return choice.id;
   }
-  return choices.some(c => c.id === "custom") ? "custom" : choices[0]!.id;
+  return choices.some((c) => c.id === "custom") ? "custom" : choices[0]!.id;
 }
 
 /** Resolve the URL that should be persisted for the current dropdown selection. */
@@ -42,7 +43,7 @@ export function resolvedBaseUrlForChoice(
   choiceId: string,
   customBaseUrl: string,
 ): string {
-  const choice = choices?.find(c => c.id === choiceId);
+  const choice = choices?.find((c) => c.id === choiceId);
   if (choice?.baseUrl) return choice.baseUrl.trim();
   return customBaseUrl.trim();
 }

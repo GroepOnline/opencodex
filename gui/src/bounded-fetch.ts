@@ -12,9 +12,9 @@ export type BoundedFetch = {
 export function createBoundedFetch(ms: number): BoundedFetch {
   const controller = new AbortController();
   if (
-    typeof AbortSignal !== "undefined"
-    && typeof AbortSignal.any === "function"
-    && typeof AbortSignal.timeout === "function"
+    typeof AbortSignal !== "undefined" &&
+    typeof AbortSignal.any === "function" &&
+    typeof AbortSignal.timeout === "function"
   ) {
     return {
       controller,

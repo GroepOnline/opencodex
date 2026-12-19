@@ -16,23 +16,23 @@ from install → first successful routed turn → trustworthy ops at kitchen sca
 
 ### Product shape
 
-| Layer | State on `dev` | Notes |
-| --- | --- | --- |
-| Runtime proxy | Mature | Bun-native; Responses + Claude Messages + images; adapters for 60+ presets |
-| CLI (`ocx`) | Wide but uneven | ~30 command families; init/doctor/observe exist; little personality or guided recovery |
-| GUI | ChefGroep skin landed (#30) | Warm Devin / Strak skins; nl default; De Pas WIP pages live on `main` only, unwired |
-| Observability | Partial | Prometheus metrics (#42); rate-limit admission (#44/#45); projection PR #52 open |
-| Plugins | Contract only | Observational lifecycle (#40); no dynamic loaders; ROADMAP still lists plugins as long-term |
-| Provider security | ChefVault slots (#38) | Per-request credentials; vault tunnel outages are an external dependency |
-| Fork identity | Split brain | `dev` @ 2.7.43; `main` still carries 2.7.42 + unfinished `v1.0.0-alpha.1` attempt |
+| Layer             | State on `dev`              | Notes                                                                                       |
+| ----------------- | --------------------------- | ------------------------------------------------------------------------------------------- |
+| Runtime proxy     | Mature                      | Bun-native; Responses + Claude Messages + images; adapters for 60+ presets                  |
+| CLI (`ocx`)       | Wide but uneven             | ~30 command families; init/doctor/observe exist; little personality or guided recovery      |
+| GUI               | ChefGroep skin landed (#30) | Warm Devin / Strak skins; nl default; De Pas WIP pages live on `main` only, unwired         |
+| Observability     | Partial                     | Prometheus metrics (#42); rate-limit admission (#44/#45); projection PR #52 open            |
+| Plugins           | Contract only               | Observational lifecycle (#40); no dynamic loaders; ROADMAP still lists plugins as long-term |
+| Provider security | ChefVault slots (#38)       | Per-request credentials; vault tunnel outages are an external dependency                    |
+| Fork identity     | Split brain                 | `dev` @ 2.7.43; `main` still carries 2.7.42 + unfinished `v1.0.0-alpha.1` attempt           |
 
 ### Branch divergence (highest systemic risk)
 
-| Metric | Value |
-| --- | --- |
-| `dev` ahead of `main` | ~222 commits |
-| `dev` behind `main` | ~43 commits |
-| Relationship | **Diverged** (not fast-forwardable) |
+| Metric                | Value                               |
+| --------------------- | ----------------------------------- |
+| `dev` ahead of `main` | ~222 commits                        |
+| `dev` behind `main`   | ~43 commits                         |
+| Relationship          | **Diverged** (not fast-forwardable) |
 
 `main`-only value to preserve on intake: upstream OmniRoute / provider parity
 fixes, PostHog + budget/latency experiments, De Pas page stubs, any release-
@@ -54,17 +54,17 @@ Until this is reconciled, every release and every “ship x10” claim is blocke
 
 ### Debt / risk hotspots
 
-| Hotspot | Why it matters |
-| --- | --- |
-| `src/server/responses/core.ts` (~2k LOC) | Central path; hard to change safely |
-| Cursor / Kiro adapters | Largest adapter complexity |
-| `dev` ↔ `main` divergence | Blocks first fork release |
-| ROADMAP vs reality | Claims CodeQL / strict / GUI theme done or pending incorrectly |
-| Dead De Pas pages on `main` | Brand work without routing |
-| Windows CI ~13 min | Near timeout without #51 sharding |
-| Docs / package URLs | Residual upstream residue on some branches |
-| No real e2e smoke | ROADMAP item still open |
-| ChefVault dependency | Provider-security degrades when vault tunnel is down |
+| Hotspot                                  | Why it matters                                                 |
+| ---------------------------------------- | -------------------------------------------------------------- |
+| `src/server/responses/core.ts` (~2k LOC) | Central path; hard to change safely                            |
+| Cursor / Kiro adapters                   | Largest adapter complexity                                     |
+| `dev` ↔ `main` divergence                | Blocks first fork release                                      |
+| ROADMAP vs reality                       | Claims CodeQL / strict / GUI theme done or pending incorrectly |
+| Dead De Pas pages on `main`              | Brand work without routing                                     |
+| Windows CI ~13 min                       | Near timeout without #51 sharding                              |
+| Docs / package URLs                      | Residual upstream residue on some branches                     |
+| No real e2e smoke                        | ROADMAP item still open                                        |
+| ChefVault dependency                     | Provider-security degrades when vault tunnel is down           |
 
 ---
 
@@ -73,11 +73,11 @@ Until this is reconciled, every release and every “ship x10” claim is blocke
 **Superseded — no open actions remain.** The train merged to `dev` on
 2026-08-03 (see Phase 0 item 1). Kept for the record:
 
-| Pri | PR | Action taken | Outcome |
-| --- | --- | --- | --- |
-| 1 | [#51](https://github.com/GroepOnline/opencodex/pull/51) CI shard | Rebased onto `dev`; Greptile thread resolved; merge-ready comment | ~~Security sign-off on workflow → merge~~ **Merged 2026-08-03** |
-| 2 | [#53](https://github.com/GroepOnline/opencodex/pull/53) Claude recursive OCX | Stale P1/trivial threads resolved; CI green | ~~Merge~~ **Merged 2026-08-03** |
-| 3 | [#52](https://github.com/GroepOnline/opencodex/pull/52) rate-limit metrics | Threads resolved; still **draft** | ~~Undraft → review → merge~~ **Undrafted and merged 2026-08-03** |
+| Pri | PR                                                                           | Action taken                                                      | Outcome                                                          |
+| --- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 1   | [#51](https://github.com/GroepOnline/opencodex/pull/51) CI shard             | Rebased onto `dev`; Greptile thread resolved; merge-ready comment | ~~Security sign-off on workflow → merge~~ **Merged 2026-08-03**  |
+| 2   | [#53](https://github.com/GroepOnline/opencodex/pull/53) Claude recursive OCX | Stale P1/trivial threads resolved; CI green                       | ~~Merge~~ **Merged 2026-08-03**                                  |
+| 3   | [#52](https://github.com/GroepOnline/opencodex/pull/52) rate-limit metrics   | Threads resolved; still **draft**                                 | ~~Undraft → review → merge~~ **Undrafted and merged 2026-08-03** |
 
 No code conflicts between these three. #51 first protected CI for everything else.
 
@@ -119,14 +119,14 @@ maintainer-controlled release step.
 
 This is the core “terminal x10” phase.
 
-| Workstream | Concrete deliverables |
-| --- | --- |
-| **Guided `ocx init`** | Design-first wizard (structure/07 dials): auth-kind stages, Dutch/EN voice, OnlineChef gateway as first-class preset when ready |
-| **Doctor → fix loops** | `ocx doctor --fix` for safe auto-repairs (shim, catalog inject, port conflict, vault degraded mode messaging) |
-| **Observe as cockpit** | Unify `observe logs`, `observe usage`, and `observe memory` into one TUI-friendly status strip + JSON for agents |
-| **Claude/Codex spawn reliability** | Land #53; add e2e regression for nested `claude` + Agent View; document recursive PATH rules |
-| **Star/update noise** | Keep star prompt opt-in; make update notify fork-correct and quiet by default |
-| **Help IA** | Restructure `ocx help` into lifecycle / providers / observe / integrations; drop dead aliases |
+| Workstream                         | Concrete deliverables                                                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Guided `ocx init`**              | Design-first wizard (structure/07 dials): auth-kind stages, Dutch/EN voice, OnlineChef gateway as first-class preset when ready |
+| **Doctor → fix loops**             | `ocx doctor --fix` for safe auto-repairs (shim, catalog inject, port conflict, vault degraded mode messaging)                   |
+| **Observe as cockpit**             | Unify `observe logs`, `observe usage`, and `observe memory` into one TUI-friendly status strip + JSON for agents                |
+| **Claude/Codex spawn reliability** | Land #53; add e2e regression for nested `claude` + Agent View; document recursive PATH rules                                    |
+| **Star/update noise**              | Keep star prompt opt-in; make update notify fork-correct and quiet by default                                                   |
+| **Help IA**                        | Restructure `ocx help` into lifecycle / providers / observe / integrations; drop dead aliases                                   |
 
 **Exit gate:** Timed cold-start scenario (clean home → init → start → one mock Responses turn) documented and covered by an e2e-style test; doctor can repair the top 5 failure modes without reading source.
 
@@ -169,16 +169,16 @@ This is the core “terminal x10” phase.
 
 ## D. Priority matrix (what moves the needle)
 
-| Lever | Impact | Invasiveness | Phase |
-| --- | --- | --- | --- |
-| Merge open PRs + fix CI shards | High | Low | 0 |
-| Reconcile `dev`/`main` | Critical | High | 0 |
-| First alpha release + npm identity | High | Medium | 1 |
-| Doctor--fix + init redesign | Very high | Medium | 2 |
-| Claude recursive routing (#53) | High | Low | 0/2 |
-| De Pas / metrics GUI | High | Medium | 3 |
-| OnlineChef gateway + Vault UX | Differentiating | Medium–High | 4 |
-| Fleet multi-host | Strategic | High | 5 |
+| Lever                              | Impact          | Invasiveness | Phase |
+| ---------------------------------- | --------------- | ------------ | ----- |
+| Merge open PRs + fix CI shards     | High            | Low          | 0     |
+| Reconcile `dev`/`main`             | Critical        | High         | 0     |
+| First alpha release + npm identity | High            | Medium       | 1     |
+| Doctor--fix + init redesign        | Very high       | Medium       | 2     |
+| Claude recursive routing (#53)     | High            | Low          | 0/2   |
+| De Pas / metrics GUI               | High            | Medium       | 3     |
+| OnlineChef gateway + Vault UX      | Differentiating | Medium–High  | 4     |
+| Fleet multi-host                   | Strategic       | High         | 5     |
 
 ---
 
@@ -194,14 +194,14 @@ This is the core “terminal x10” phase.
 
 ## F. Linear packaging (created 2026-08-02)
 
-| Phase | Linear | URL |
-| --- | --- | --- |
-| 0 Stabilize | [CHE-5](https://linear.app/chefgroepp/issue/CHE-5/ocx-0-stabilize-train-merge-515352-reconcile-devmain) | Urgent / Todo |
-| 1 Identity | [CHE-6](https://linear.app/chefgroepp/issue/CHE-6/ocx-1-ship-fork-identity-alpha-release-npmdocs) | High / Backlog (child of CHE-5) |
-| 2 Terminal UX | [CHE-9](https://linear.app/chefgroepp/issue/CHE-9/ocx-2-terminal-ux-10x-init-doctor-fix-observe-help) | High / Backlog |
-| 3 Control plane | [CHE-10](https://linear.app/chefgroepp/issue/CHE-10/ocx-3-control-plane-de-pas-gui-metrics-visibility) | Medium / Backlog |
-| 4 Platform | [CHE-8](https://linear.app/chefgroepp/issue/CHE-8/ocx-4-platform-gateway-vault-ux-plugins-completion-smoke) | Medium / Backlog |
-| 5 Scale | [CHE-7](https://linear.app/chefgroepp/issue/CHE-7/ocx-5-scale-fleet-service-parity-latency-gates) | Low / Backlog |
+| Phase           | Linear                                                                                                      | URL                             |
+| --------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| 0 Stabilize     | [CHE-5](https://linear.app/chefgroepp/issue/CHE-5/ocx-0-stabilize-train-merge-515352-reconcile-devmain)     | Urgent / Todo                   |
+| 1 Identity      | [CHE-6](https://linear.app/chefgroepp/issue/CHE-6/ocx-1-ship-fork-identity-alpha-release-npmdocs)           | High / Backlog (child of CHE-5) |
+| 2 Terminal UX   | [CHE-9](https://linear.app/chefgroepp/issue/CHE-9/ocx-2-terminal-ux-10x-init-doctor-fix-observe-help)       | High / Backlog                  |
+| 3 Control plane | [CHE-10](https://linear.app/chefgroepp/issue/CHE-10/ocx-3-control-plane-de-pas-gui-metrics-visibility)      | Medium / Backlog                |
+| 4 Platform      | [CHE-8](https://linear.app/chefgroepp/issue/CHE-8/ocx-4-platform-gateway-vault-ux-plugins-completion-smoke) | Medium / Backlog                |
+| 5 Scale         | [CHE-7](https://linear.app/chefgroepp/issue/CHE-7/ocx-5-scale-fleet-service-parity-latency-gates)           | Low / Backlog                   |
 
 Each phase opens as a stacked PR series against `dev`.
 

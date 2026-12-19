@@ -1,13 +1,25 @@
 import { redactSecretString } from "../lib/redact";
 
-const REASON_KEYS = ["finish_reason", "finishReason", "stop_reason", "stopReason", "completionReason", "reason"];
-const TRUNCATION_PATTERN = /length|max[_-]?tokens?|truncat|incomplete|context_length/i;
+const REASON_KEYS = [
+  "finish_reason",
+  "finishReason",
+  "stop_reason",
+  "stopReason",
+  "completionReason",
+  "reason",
+];
+const TRUNCATION_PATTERN =
+  /length|max[_-]?tokens?|truncat|incomplete|context_length/i;
 
 function safeString(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : undefined;
 }
 
-export function kiroTruncationReason(parsed: Record<string, unknown>): string | undefined {
+export function kiroTruncationReason(
+  parsed: Record<string, unknown>,
+): string | undefined {
   if (parsed.truncated === true) return "truncated";
   for (const key of REASON_KEYS) {
     const value = safeString(parsed[key]);

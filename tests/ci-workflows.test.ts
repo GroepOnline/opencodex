@@ -196,6 +196,7 @@ describe("GitHub Actions hardening", () => {
       "merge-gate",
       "npm-global-smoke",
       "security",
+      "static-checks",
       "test",
     ]);
     for (const [event, ref, fullMatrix] of [
@@ -339,6 +340,60 @@ describe("GitHub Actions hardening", () => {
     expect(commands).not.toMatch(
       /ocx (?:start|sync|claude desktop protocol install)|claude-desktop-protocol\.test/,
     );
+  });
+
+  test("static-checks job runs in parallel, stays read-only, and enforces root static gates", async () => {
+    const workflow = Bun.YAML.parse(
+      await readText(".github/workflows/ci.yml"),
+    ) as RunnerWorkflow;
+    const job = workflow.jobs["static-checks"] as RunnerJob & {
+      name?: string;
+      needs?: unknown;
+      "timeout-minutes": number;
+      steps: {
+        name?: string;
+        run?: string;
+        uses?: string;
+        with?: Record<string, unknown>;
+      }[];
+    };
+    expect(job).toBeDefined();
+    expect(job.name).toBe("Static checks");
+    expect(job["runs-on"]).toBe("ubuntu-latest");
+    expect(job.needs).toBeUndefined();
+    expect(job["timeout-minutes"]).toBe(10);
+    expectReadOnlyJob(workflow, job);
+    expect(
+      job.steps.find((step) => step.uses?.startsWith("actions/checkout@"))
+        ?.with?.["persist-credentials"],
+    ).toBe(false);
+    const commands = job.steps.map((step) => step.run ?? "").join("\n");
+    expect(commands).toContain("bun install --frozen-lockfile");
+    expect(commands).toContain("cd gui && bun install --frozen-lockfile");
+    expect(commands).toContain("bun run typecheck");
+    expect(commands).toContain("bun run lint:root");
+    expect(commands).toContain("bun run lint:src");
+    expect(commands).toContain("bun run lint:imports");
+    expect(commands).toContain("bun run check:source-quality");
+    expect(commands).toContain("bun x prettier --check .");
+  });
+
+  test("lint-github-actions enforces ShellCheck in actionlint without disabling it", async () => {
+    const workflow = Bun.YAML.parse(
+      await readText(".github/workflows/ci.yml"),
+    ) as {
+      jobs?: Record<string, { steps?: { name?: string; run?: string }[] }>;
+    };
+    const lintStep = workflow.jobs?.["lint-github-actions"]?.steps?.find(
+      (step) => step.name === "Lint workflows",
+    );
+    expect(lintStep?.run).toBeDefined();
+    expect(lintStep?.run).toContain("command -v shellcheck");
+    expect(lintStep?.run).toContain("shellcheck --version");
+    expect(lintStep?.run).toContain(
+      "./actionlint -config-file .github/actionlint.yaml",
+    );
+    expect(lintStep?.run).not.toContain("-shellcheck=");
   });
 
   test.each([

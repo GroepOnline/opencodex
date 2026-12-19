@@ -15,23 +15,41 @@
  *  - created_at is a fixed constant; max_input_tokens and max_tokens are
  *    authoritative-or-null (native override / CatalogModel / jawcode). Nothing is guessed.
  */
-import { catalogModelEfforts, nativeEffortClamp, nativeOpenAiContextWindow, nativeOpenAiMaxOutputTokens, type CatalogModel } from "../codex/catalog";
+import {
+  catalogModelEfforts,
+  nativeEffortClamp,
+  nativeOpenAiContextWindow,
+  nativeOpenAiMaxOutputTokens,
+  type CatalogModel,
+} from "../codex/catalog";
 import { claudeCodeAlias, claudeCodeNativeAlias } from "./alias";
 import { desktop3pAlias } from "./desktop-3p";
-import { AUTO_CONTEXT_OFF, shouldMarkOneMillion, type AutoContextMode } from "./context-windows";
+import {
+  AUTO_CONTEXT_OFF,
+  shouldMarkOneMillion,
+  type AutoContextMode,
+} from "./context-windows";
 
 const MODEL_INFO_CREATED_AT = "2026-01-01T00:00:00Z";
-const ANTHROPIC_EFFORT_RUNGS = new Set(["low", "medium", "high", "xhigh", "max"]);
+const ANTHROPIC_EFFORT_RUNGS = new Set([
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+]);
 const ONE_MILLION = 1_000_000;
 
-interface CapabilitySupport { supported: boolean }
+interface CapabilitySupport {
+  supported: boolean;
+}
 
 function cap(supported: boolean): CapabilitySupport {
   return { supported };
 }
 
 function effortCapability(ladder: readonly string[]) {
-  const rungs = new Set(ladder.filter(r => ANTHROPIC_EFFORT_RUNGS.has(r)));
+  const rungs = new Set(ladder.filter((r) => ANTHROPIC_EFFORT_RUNGS.has(r)));
   const supported = rungs.size > 0;
   return {
     supported,
@@ -61,14 +79,19 @@ function modelCapabilities(ladder: readonly string[], imageInput: boolean) {
     structured_outputs: cap(false),
     thinking: reasons
       ? { supported: true, types: { adaptive: cap(true), enabled: cap(true) } }
-      : { supported: false, types: { adaptive: cap(false), enabled: cap(false) } },
+      : {
+          supported: false,
+          types: { adaptive: cap(false), enabled: cap(false) },
+        },
   };
 }
 
 /** Native ladder: catalog rungs that the native effort clamp passes through as identity. */
 export function nativeEffectiveLadder(slug: string): string[] {
   const ladder = catalogModelEfforts([slug]).get(slug) ?? [];
-  return ladder.filter(r => r !== "ultra" && (nativeEffortClamp(slug, r) ?? r) === r);
+  return ladder.filter(
+    (r) => r !== "ultra" && (nativeEffortClamp(slug, r) ?? r) === r,
+  );
 }
 
 export interface AnthropicModelInfo {
@@ -95,8 +118,14 @@ function modelInfo(
     type: "model",
     created_at: MODEL_INFO_CREATED_AT,
     capabilities: modelCapabilities(ladder, imageInput),
-    max_input_tokens: typeof contextWindow === "number" && contextWindow > 0 ? contextWindow : null,
-    max_tokens: typeof maxOutputTokens === "number" && maxOutputTokens > 0 ? maxOutputTokens : null,
+    max_input_tokens:
+      typeof contextWindow === "number" && contextWindow > 0
+        ? contextWindow
+        : null,
+    max_tokens:
+      typeof maxOutputTokens === "number" && maxOutputTokens > 0
+        ? maxOutputTokens
+        : null,
   };
 }
 
@@ -123,20 +152,36 @@ export function buildAnthropicModelInfos(
   // only models with an authoritative >=1M window get a second selectable row.
   // The compact window is a summarization threshold, not a larger model capacity.
   // Guards (audit R1#11): same dedupe set, never double-suffix.
-  const push1mVariant = (base: AnthropicModelInfo, contextWindow: number | undefined, mode: AutoContextMode = auto) => {
+  const push1mVariant = (
+    base: AnthropicModelInfo,
+    contextWindow: number | undefined,
+    mode: AutoContextMode = auto,
+  ) => {
     if (!shouldMarkOneMillion(contextWindow, mode)) return;
     if (base.id.includes("[1m]")) return;
     const id = `${base.id}[1m]`;
     if (seen.has(id)) return;
     seen.add(id);
     const window = contextWindow as number;
-    const label = window >= ONE_MILLION ? "1M" : `${Math.round(window / 1_000)}k`;
-    out.push({ ...base, id, display_name: `${base.display_name} · ${label}`, max_input_tokens: Math.min(window, ONE_MILLION) });
+    const label =
+      window >= ONE_MILLION ? "1M" : `${Math.round(window / 1_000)}k`;
+    out.push({
+      ...base,
+      id,
+      display_name: `${base.display_name} · ${label}`,
+      max_input_tokens: Math.min(window, ONE_MILLION),
+    });
   };
   for (const slug of nativeSlugs) {
     let id: string;
-    try { id = idStyle === "readable" ? claudeCodeNativeAlias(slug) : aliasForRoute("native", slug); }
-    catch { continue; }
+    try {
+      id =
+        idStyle === "readable"
+          ? claudeCodeNativeAlias(slug)
+          : aliasForRoute("native", slug);
+    } catch {
+      continue;
+    }
     if (seen.has(id)) continue;
     seen.add(id);
     const info = modelInfo(
@@ -152,17 +197,36 @@ export function buildAnthropicModelInfos(
   }
   for (const m of routedModels) {
     let id: string;
-    try { id = idStyle === "readable" ? claudeCodeAlias(m.provider, m.id) : aliasForRoute(m.provider, m.id); }
-    catch { continue; }
+    try {
+      id =
+        idStyle === "readable"
+          ? claudeCodeAlias(m.provider, m.id)
+          : aliasForRoute(m.provider, m.id);
+    } catch {
+      continue;
+    }
     if (seen.has(id)) continue;
     seen.add(id);
     const ladder = Array.isArray(m.reasoningEfforts) ? m.reasoningEfforts : [];
-    const imageInput = Array.isArray(m.inputModalities) ? m.inputModalities.includes("image") : false;
-    const info = modelInfo(id, `${m.id} (${m.provider})`, ladder, imageInput, m.contextWindow, m.maxOutputTokens);
+    const imageInput = Array.isArray(m.inputModalities)
+      ? m.inputModalities.includes("image")
+      : false;
+    const info = modelInfo(
+      id,
+      `${m.id} (${m.provider})`,
+      ladder,
+      imageInput,
+      m.contextWindow,
+      m.maxOutputTokens,
+    );
     out.push(info);
     // Anthropic passthrough guard (audit 021 #3): never auto-widen canonical claude
     // routes — only a genuine >=1M window earns the variant row there.
-    push1mVariant(info, m.contextWindow, m.provider === "anthropic" ? AUTO_CONTEXT_OFF : auto);
+    push1mVariant(
+      info,
+      m.contextWindow,
+      m.provider === "anthropic" ? AUTO_CONTEXT_OFF : auto,
+    );
   }
   return out;
 }

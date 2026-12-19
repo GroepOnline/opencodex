@@ -26,28 +26,30 @@
 
 ## File map
 
-| File | Role |
-| --- | --- |
-| `.github/scripts/pr-quality.cjs` | Pure ancestry + description assessment + failure collectors |
-| `.github/scripts/pr-quality.test.cjs` | Node unit tests for pure rules |
-| `.github/workflows/enforce-pr-target.yml` | Checkout + require + multi-gate orchestration |
+| File                                         | Role                                                             |
+| -------------------------------------------- | ---------------------------------------------------------------- |
+| `.github/scripts/pr-quality.cjs`             | Pure ancestry + description assessment + failure collectors      |
+| `.github/scripts/pr-quality.test.cjs`        | Node unit tests for pure rules                                   |
+| `.github/workflows/enforce-pr-target.yml`    | Checkout + require + multi-gate orchestration                    |
 | `.github/scripts/enforce-pr-target.test.cjs` | Static workflow assertions (checkout safety, synchronize, paths) |
 | `tests/helpers/enforce-pr-target-harness.ts` | Allow `require` of scripts; mock compare + permission; PR `body` |
-| `tests/ci-workflows.test.ts` | Structural allowlist + behavioral scenarios |
-| `.github/workflows/issue-quality-tests.yml` | Path filters for new script/tests |
-| `docs-site/src/content/docs/contributing.md` | User-facing branch + description rules |
-| `AGENTS.md` / `MAINTAINERS.md` | One-line CI policy note |
+| `tests/ci-workflows.test.ts`                 | Structural allowlist + behavioral scenarios                      |
+| `.github/workflows/issue-quality-tests.yml`  | Path filters for new script/tests                                |
+| `docs-site/src/content/docs/contributing.md` | User-facing branch + description rules                           |
+| `AGENTS.md` / `MAINTAINERS.md`               | One-line CI policy note                                          |
 
 ---
 
 ### Task 1: Pure `pr-quality.cjs` (ancestry + description)
 
 **Files:**
+
 - Create: `.github/scripts/pr-quality.cjs`
 - Create: `.github/scripts/pr-quality.test.cjs`
 - Modify: `.github/workflows/issue-quality-tests.yml` (add path filters + `node --test` line)
 
 **Interfaces:**
+
 - Produces:
   - `ANCESTRY_BEHIND_THRESHOLD` number (`20`)
   - `isWrongAncestry({ behindMain, behindBase, threshold? }) → boolean`
@@ -77,10 +79,7 @@ const {
 
 describe("isWrongAncestry", () => {
   it("flags #644-shaped compares (0 behind main, far behind base)", () => {
-    assert.equal(
-      isWrongAncestry({ behindMain: 0, behindBase: 44 }),
-      true,
-    );
+    assert.equal(isWrongAncestry({ behindMain: 0, behindBase: 44 }), true);
   });
 
   it("uses threshold 20 by default", () => {
@@ -110,7 +109,9 @@ describe("assessPrDescription", () => {
     assert.equal(assessPrDescription("").ok, false);
     assert.equal(assessPrDescription("   ").ok, false);
     assert.equal(
-      assessPrDescription("<!-- release notes by coderabbit.ai -->\n\n<!-- end -->").reason,
+      assessPrDescription(
+        "<!-- release notes by coderabbit.ai -->\n\n<!-- end -->",
+      ).reason,
       "empty",
     );
   });
@@ -158,7 +159,8 @@ describe("collectPrQualityFailures", () => {
     const failures = collectPrQualityFailures({
       baseRef: "main",
       allowedBases: allowed,
-      body: "## Summary\n" + "x".repeat(50) + "\n\n## Test plan\n" + "y".repeat(50),
+      body:
+        "## Summary\n" + "x".repeat(50) + "\n\n## Test plan\n" + "y".repeat(50),
       behindMain: 0,
       behindBase: 0,
       authorPermission: "read",
@@ -252,12 +254,20 @@ const MIN_RICH_SECTIONS = 2;
 const UNSTRUCTURED_MIN_LEN = 120;
 const UNSTRUCTURED_MIN_BLOCKS = 2;
 
-function isWrongAncestry({ behindMain, behindBase, threshold = ANCESTRY_BEHIND_THRESHOLD }) {
+function isWrongAncestry({
+  behindMain,
+  behindBase,
+  threshold = ANCESTRY_BEHIND_THRESHOLD,
+}) {
   return behindMain === 0 && behindBase >= threshold;
 }
 
 function authorHasPushPermission(permission) {
-  return permission === "admin" || permission === "maintain" || permission === "write";
+  return (
+    permission === "admin" ||
+    permission === "maintain" ||
+    permission === "write"
+  );
 }
 
 /**
@@ -303,7 +313,9 @@ function assessPrDescription(body) {
   if (isPlaceholderOnlyValue(cleaned)) {
     return { ok: false, reason: "placeholder" };
   }
-  if (hasSubstantialStructuredContent(cleaned, MIN_SECTION_LEN, MIN_RICH_SECTIONS)) {
+  if (
+    hasSubstantialStructuredContent(cleaned, MIN_SECTION_LEN, MIN_RICH_SECTIONS)
+  ) {
     return { ok: true };
   }
   if (
@@ -366,14 +378,14 @@ Expected: all tests pass.
 In both `pull_request` and `push` `paths:` lists, add:
 
 ```yaml
-      - ".github/scripts/pr-quality.cjs"
-      - ".github/scripts/pr-quality.test.cjs"
+- ".github/scripts/pr-quality.cjs"
+- ".github/scripts/pr-quality.test.cjs"
 ```
 
 In the test step commands, add:
 
 ```yaml
-          node --test .github/scripts/pr-quality.test.cjs
+node --test .github/scripts/pr-quality.test.cjs
 ```
 
 - [ ] **Step 6: Commit**
@@ -388,10 +400,12 @@ git commit -m "feat(ci): add pure PR ancestry and description quality checks"
 ### Task 2: Workflow orchestration (checkout + multi-gate)
 
 **Files:**
+
 - Modify: `.github/workflows/enforce-pr-target.yml`
 - Modify: `.github/scripts/enforce-pr-target.test.cjs`
 
 **Interfaces:**
+
 - Consumes: `collectPrQualityFailures` from `pr-quality.cjs`
 - Produces: workflow that on any failure drafts (soft-fail) + upserts multi-section comment + `core.setFailed`; on all-clear restores prior bot draft/title state
 
@@ -400,22 +414,28 @@ git commit -m "feat(ci): add pure PR ancestry and description quality checks"
 Append to `.github/scripts/enforce-pr-target.test.cjs`:
 
 ```js
-  it("listens for synchronize so rebase can clear ancestry failures", () => {
-    assert.match(workflow, /synchronize/);
-  });
+it("listens for synchronize so rebase can clear ancestry failures", () => {
+  assert.match(workflow, /synchronize/);
+});
 
-  it("checks out trusted default-branch scripts only (never PR head)", () => {
-    assert.match(workflow, /actions\/checkout@[0-9a-f]{40}/);
-    assert.match(workflow, /ref:\s*\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}/);
-    assert.match(workflow, /sparse-checkout:\s*\.github\/scripts/);
-    assert.match(workflow, /persist-credentials:\s*false/);
-    assert.doesNotMatch(workflow, /ref:\s*\$\{\{\s*github\.event\.pull_request\.head/);
-  });
+it("checks out trusted default-branch scripts only (never PR head)", () => {
+  assert.match(workflow, /actions\/checkout@[0-9a-f]{40}/);
+  assert.match(
+    workflow,
+    /ref:\s*\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}/,
+  );
+  assert.match(workflow, /sparse-checkout:\s*\.github\/scripts/);
+  assert.match(workflow, /persist-credentials:\s*false/);
+  assert.doesNotMatch(
+    workflow,
+    /ref:\s*\$\{\{\s*github\.event\.pull_request\.head/,
+  );
+});
 
-  it("loads pr-quality via require from the checked-out scripts", () => {
-    assert.match(workflow, /pr-quality\.cjs/);
-    assert.match(workflow, /collectPrQualityFailures/);
-  });
+it("loads pr-quality via require from the checked-out scripts", () => {
+  assert.match(workflow, /pr-quality\.cjs/);
+  assert.match(workflow, /collectPrQualityFailures/);
+});
 ```
 
 - [ ] **Step 2: Run static test — expect FAIL**
@@ -434,12 +454,12 @@ Replace the single-step job with two steps. Keep the existing GraphQL helpers, c
 2. First step: trusted checkout
 
 ```yaml
-      - name: Checkout trusted PR-quality scripts
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-          sparse-checkout: .github/scripts
+- name: Checkout trusted PR-quality scripts
+  uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+  with:
+    ref: ${{ github.event.repository.default_branch }}
+    persist-credentials: false
+    sparse-checkout: .github/scripts
 ```
 
 3. Second step: `github-script` that:
@@ -489,10 +509,12 @@ git commit -m "feat(ci): enforce PR ancestry and description in target gate"
 ### Task 3: Harness + behavioral CI tests
 
 **Files:**
+
 - Modify: `tests/helpers/enforce-pr-target-harness.ts`
 - Modify: `tests/ci-workflows.test.ts`
 
 **Interfaces:**
+
 - Consumes: workflow script that `require`s `pr-quality.cjs` and calls compare/permission APIs
 - Produces: harness options for `body`, compare fixtures, permission; scoped `require` for `.github/scripts/*` only
 
@@ -516,7 +538,10 @@ const scriptsRoot = path.resolve(process.cwd(), ".github", "scripts");
 function scopedRequire(id: string) {
   calls.push({ method: "require", args: [id] });
   const resolved = path.isAbsolute(id) ? id : path.resolve(process.cwd(), id);
-  if (!resolved.startsWith(scriptsRoot + path.sep) && resolved !== scriptsRoot) {
+  if (
+    !resolved.startsWith(scriptsRoot + path.sep) &&
+    resolved !== scriptsRoot
+  ) {
     // Also allow require of files already under scripts via absolute path from path.join
     const norm = resolved.replace(/\\/g, "/");
     if (!norm.includes("/.github/scripts/")) {
@@ -567,6 +592,7 @@ git commit -m "test(ci): cover PR ancestry and description enforcement paths"
 ### Task 4: Docs and agent policy notes
 
 **Files:**
+
 - Modify: `docs-site/src/content/docs/contributing.md`
 - Modify: `AGENTS.md`
 - Modify: `MAINTAINERS.md`
@@ -624,18 +650,18 @@ Confirm no unrelated files; no PR-head checkout; title prefix only on wrong base
 
 ## Spec coverage checklist
 
-| Spec requirement | Task |
-| --- | --- |
-| Wrong ancestry rule + threshold 20 | Task 1 |
-| Maintainer push escape hatch; fail-closed permission | Task 1–3 |
-| Description option 2 | Task 1 |
-| Collect all failures; draft + setFailed | Task 2–3 |
-| No `[WRONG BRANCH]` for ancestry/description | Task 2–3 |
-| `synchronize` trigger | Task 2–3 |
-| Trusted checkout only | Task 2–3 |
-| Unit + harness + ci-workflows tests | Task 1–3, 5 |
-| Contributing + AGENTS/MAINTAINERS | Task 4 |
-| Default-branch promotion ops note | Task 4 |
+| Spec requirement                                     | Task        |
+| ---------------------------------------------------- | ----------- |
+| Wrong ancestry rule + threshold 20                   | Task 1      |
+| Maintainer push escape hatch; fail-closed permission | Task 1–3    |
+| Description option 2                                 | Task 1      |
+| Collect all failures; draft + setFailed              | Task 2–3    |
+| No `[WRONG BRANCH]` for ancestry/description         | Task 2–3    |
+| `synchronize` trigger                                | Task 2–3    |
+| Trusted checkout only                                | Task 2–3    |
+| Unit + harness + ci-workflows tests                  | Task 1–3, 5 |
+| Contributing + AGENTS/MAINTAINERS                    | Task 4      |
+| Default-branch promotion ops note                    | Task 4      |
 
 ## Placeholder / consistency self-review
 

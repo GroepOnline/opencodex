@@ -14,8 +14,12 @@ let store: Map<string, string>;
 function install(language: string): void {
   const localStorageStub = {
     getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => { store.set(key, value); },
-    removeItem: (key: string) => { store.delete(key); },
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
   };
   Object.defineProperties(globalThis, {
     localStorage: { configurable: true, value: localStorageStub },
@@ -25,7 +29,10 @@ function install(language: string): void {
 
 beforeEach(() => {
   previous = Object.fromEntries(
-    globals.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]),
+    globals.map((key) => [
+      key,
+      Object.getOwnPropertyDescriptor(globalThis, key),
+    ]),
   ) as typeof previous;
   store = new Map();
 });

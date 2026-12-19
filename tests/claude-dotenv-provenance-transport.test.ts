@@ -24,17 +24,25 @@ describe("empty-string env transport across a real spawn (#701)", () => {
   const probe = join(dir, "probe.mjs");
   writeFileSync(
     probe,
-    'const v = process.env.OCX_PRE_BUN_ANTHROPIC_ENV;\n'
-      + 'process.stdout.write(JSON.stringify({ type: typeof v, value: v ?? null, own: "OCX_PRE_BUN_ANTHROPIC_ENV" in process.env }));\n',
+    "const v = process.env.OCX_PRE_BUN_ANTHROPIC_ENV;\n" +
+      'process.stdout.write(JSON.stringify({ type: typeof v, value: v ?? null, own: "OCX_PRE_BUN_ANTHROPIC_ENV" in process.env }));\n',
   );
 
-  function probeWith(env: NodeJS.ProcessEnv | undefined): { type: string; value: string | null; own: boolean } {
+  function probeWith(env: NodeJS.ProcessEnv | undefined): {
+    type: string;
+    value: string | null;
+    own: boolean;
+  } {
     const result = spawnSync(process.execPath, [probe], {
       encoding: "utf8",
       ...(env ? { env } : {}),
     });
     expect(result.status).toBe(0);
-    return JSON.parse(result.stdout) as { type: string; value: string | null; own: boolean };
+    return JSON.parse(result.stdout) as {
+      type: string;
+      value: string | null;
+      own: boolean;
+    };
   }
 
   test("an empty marker arrives as an own property whose value is the empty string", () => {
@@ -45,7 +53,10 @@ describe("empty-string env transport across a real spawn (#701)", () => {
   });
 
   test("a populated marker arrives verbatim", () => {
-    const seen = probeWith({ ...process.env, OCX_PRE_BUN_ANTHROPIC_ENV: "ANTHROPIC_API_KEY" });
+    const seen = probeWith({
+      ...process.env,
+      OCX_PRE_BUN_ANTHROPIC_ENV: "ANTHROPIC_API_KEY",
+    });
     expect(seen.value).toBe("ANTHROPIC_API_KEY");
   });
 

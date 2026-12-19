@@ -11,11 +11,23 @@
  * Ownership contract: this module only creates/overwrites/deletes files matching
  * `ocx-*.md` inside the agents dir. User-authored agents are never touched.
  */
-import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import type { OcxConfig } from "../types";
 import { claudeCodeAlias, claudeCodeNativeAlias } from "./alias";
-import { resolveAutoContext, stripOneMillionMarker, withOneMillionMarker } from "./context-windows";
+import {
+  resolveAutoContext,
+  stripOneMillionMarker,
+  withOneMillionMarker,
+} from "./context-windows";
 import { claudeConfigDir } from "./gateway-cache";
 import { DEFAULT_SUBAGENT_MODELS, hasOwnProvider } from "../config";
 import { effectiveBlockedSkillNames, resolveInboundModel } from "./inbound";
@@ -39,7 +51,10 @@ const OWNED_PREFIX = "ocx-";
 const GENERATED_MARKER = "generated-by: opencodex";
 
 function sanitizeName(value: string): string {
-  const cleaned = value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const cleaned = value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
   return cleaned.length > 0 ? cleaned : "model";
 }
 
@@ -51,8 +66,12 @@ function sanitizeName(value: string): string {
  */
 function pickerDefaultModel(configDir: string): string | null {
   try {
-    const parsed = JSON.parse(readFileSync(join(configDir, "settings.json"), "utf8")) as Record<string, unknown>;
-    return typeof parsed.model === "string" && parsed.model.trim() !== "" ? parsed.model.trim() : null;
+    const parsed = JSON.parse(
+      readFileSync(join(configDir, "settings.json"), "utf8"),
+    ) as Record<string, unknown>;
+    return typeof parsed.model === "string" && parsed.model.trim() !== ""
+      ? parsed.model.trim()
+      : null;
   } catch {
     return null;
   }
@@ -61,28 +80,41 @@ function pickerDefaultModel(configDir: string): string | null {
 /** Roster entry -> alias + display parts. Entries are bare native slugs or "provider/id".
  * Codex-facing encoded ids (`provider/vendor-model`) decode to the native slash id first
  * so the alias joins the raw-native context-window map (context-windows.ts). */
-function entryParts(entry: string, config: OcxConfig): { alias: string; id: string; provider: string } {
+function entryParts(
+  entry: string,
+  config: OcxConfig,
+): { alias: string; id: string; provider: string } {
   const slash = entry.indexOf("/");
   if (slash > 0) {
     const provider = entry.slice(0, slash);
-    const prov = hasOwnProvider(config.providers, provider) ? config.providers[provider] : undefined;
+    const prov = hasOwnProvider(config.providers, provider)
+      ? config.providers[provider]
+      : undefined;
     const id = prov
-      ? decodeRoutedModelId(entry.slice(slash + 1), knownModelIdsForProvider(provider, prov))
+      ? decodeRoutedModelId(
+          entry.slice(slash + 1),
+          knownModelIdsForProvider(provider, prov),
+        )
       : entry.slice(slash + 1);
     return { alias: claudeCodeAlias(provider, id), id, provider };
   }
   return { alias: claudeCodeNativeAlias(entry), id: entry, provider: "native" };
 }
 
-export function buildClaudeAgentDefs(config: OcxConfig, windows: Record<string, number>, configDir = claudeConfigDir()): ClaudeAgentDef[] {
+export function buildClaudeAgentDefs(
+  config: OcxConfig,
+  windows: Record<string, number>,
+  configDir = claudeConfigDir(),
+): ClaudeAgentDef[] {
   const auto = resolveAutoContext(config.claudeCode);
   const blockedSkills = effectiveBlockedSkillNames(config.claudeCode);
   const blockedSkillsFor = (model: string): readonly string[] => {
     const unmarked = stripOneMillionMarker(model);
-    const nativePassthrough = config.claudeCode?.nativePassthrough !== false
-      && !unmarked.includes("/")
-      && /^(claude|anthropic)(?:-|$)/i.test(unmarked)
-      && resolveInboundModel(unmarked, config.claudeCode) === unmarked;
+    const nativePassthrough =
+      config.claudeCode?.nativePassthrough !== false &&
+      !unmarked.includes("/") &&
+      /^(claude|anthropic)(?:-|$)/i.test(unmarked) &&
+      resolveInboundModel(unmarked, config.claudeCode) === unmarked;
     return nativePassthrough ? [] : blockedSkills;
   };
   const defs: ClaudeAgentDef[] = [];
@@ -90,18 +122,21 @@ export function buildClaudeAgentDefs(config: OcxConfig, windows: Record<string, 
   const coveredModels = new Set<string>();
 
   if (config.claudeCode?.agentRouting === "dynamic") {
-    return [{
-      file: `${OWNED_PREFIX}auto.md`,
-      name: `${OWNED_PREFIX}auto`,
-      // The frontmatter value is only a harmless Claude Code placeholder. The
-      // system-prompt directive below is the authority at the OCX boundary.
-      model: "haiku",
-      routeMode: "dynamic",
-      description: "Delegate work through opencodex dynamic routing. OCX selects an available backend from the configured featured roster for each dispatch and applies bounded failover.",
-      effort: config.claudeCode?.subagentEffort,
-      blockedSkills,
-      dynamic: true,
-    }];
+    return [
+      {
+        file: `${OWNED_PREFIX}auto.md`,
+        name: `${OWNED_PREFIX}auto`,
+        // The frontmatter value is only a harmless Claude Code placeholder. The
+        // system-prompt directive below is the authority at the OCX boundary.
+        model: "haiku",
+        routeMode: "dynamic",
+        description:
+          "Delegate work through opencodex dynamic routing. OCX selects an available backend from the configured featured roster for each dispatch and applies bounded failover.",
+        effort: config.claudeCode?.subagentEffort,
+        blockedSkills,
+        dynamic: true,
+      },
+    ];
   }
 
   const push = (name: string, alias: string, description: string) => {
@@ -126,18 +161,26 @@ export function buildClaudeAgentDefs(config: OcxConfig, windows: Record<string, 
 
   // Default roster applies only when the field is UNSET — an explicit [] is
   // respected (audit 071 #6: an upgraded config must not lose the default five).
-  const roster = config.subagentModels === undefined ? DEFAULT_SUBAGENT_MODELS : config.subagentModels;
+  const roster =
+    config.subagentModels === undefined
+      ? DEFAULT_SUBAGENT_MODELS
+      : config.subagentModels;
   for (const entry of roster.slice(0, 5)) {
     if (typeof entry !== "string" || entry.trim() === "") continue;
     const { alias, id, provider } = entryParts(entry.trim(), config);
-    push(sanitizeName(id), alias, `Delegate work to ${id} (${provider}) via opencodex routing. General-purpose worker/explorer on that model. ${NO_MODEL_ARG}`);
+    push(
+      sanitizeName(id),
+      alias,
+      `Delegate work to ${id} (${provider}) via opencodex routing. General-purpose worker/explorer on that model. ${NO_MODEL_ARG}`,
+    );
   }
 
   // Self-clone slot: pin the picker-saved default (settings.json), falling back to
   // config.claudeCode.model. `inherit` is NOT honored by 2.1.207 (live-disproven,
   // devlog 072); a session started with a divergent --model stays divergent until
   // the next launch sync — documented limit. No resolvable default -> no self def.
-  const selfModel = pickerDefaultModel(configDir) ?? (config.claudeCode?.model?.trim() || null);
+  const selfModel =
+    pickerDefaultModel(configDir) ?? (config.claudeCode?.model?.trim() || null);
   if (selfModel) {
     const marked = withOneMillionMarker(selfModel, windows, auto) ?? selfModel;
     defs.push({
@@ -161,11 +204,14 @@ function skillNameLiteral(name: string): string {
 }
 
 function renderAgentDef(def: ClaudeAgentDef): string {
-  const blockedSkillGuard = def.blockedSkills.length === 0 ? [] : [
-    "",
-    `Do not invoke blocked Claude Code skills: ${def.blockedSkills.map(skillNameLiteral).join(", ")}.`,
-    "Their document bundles are intentionally omitted for routed models; continue without loading them.",
-  ];
+  const blockedSkillGuard =
+    def.blockedSkills.length === 0
+      ? []
+      : [
+          "",
+          `Do not invoke blocked Claude Code skills: ${def.blockedSkills.map(skillNameLiteral).join(", ")}.`,
+          "Their document bundles are intentionally omitted for routed models; continue without loading them.",
+        ];
   // YAML frontmatter: model ids carry dots/brackets — always double-quote scalars.
   return [
     "---",
@@ -180,26 +226,34 @@ function renderAgentDef(def: ClaudeAgentDef): string {
     // ids in agent frontmatter (falls back to sonnet — live-proven), but the agent
     // BODY rides the subagent's system prompt verbatim. The proxy detects this
     // directive and overrides the request model before routing/passthrough.
-    ...(def.routeMode ? [`<!-- ocx-route-mode: ${def.routeMode} -->`] : [`<!-- ocx-route: ${def.route} -->`]),
+    ...(def.routeMode
+      ? [`<!-- ocx-route-mode: ${def.routeMode} -->`]
+      : [`<!-- ocx-route: ${def.route} -->`]),
     ...(def.effort ? [`<!-- ocx-effort: ${def.effort} -->`] : []),
     "",
-    ...(def.dynamic ? [
-      "You are a delegated worker routed dynamically through the local opencodex proxy.",
-      "OCX selects the actual backend from the operator-approved featured roster for this dispatch.",
-      "Do not infer your backend model from Claude Code's placeholder model label.",
-    ] : [
-      `You are a delegated worker running on \`${def.model}\` through the local opencodex proxy.`,
-      `IDENTITY: your ACTUAL underlying model is \`${def.model}\` — the opencodex proxy routes this`,
-      "session there regardless of what model name the Claude Code harness displays or claims.",
-      "If asked which model you are, answer with the id above; do not guess a Claude model name.",
-    ]),
+    ...(def.dynamic
+      ? [
+          "You are a delegated worker routed dynamically through the local opencodex proxy.",
+          "OCX selects the actual backend from the operator-approved featured roster for this dispatch.",
+          "Do not infer your backend model from Claude Code's placeholder model label.",
+        ]
+      : [
+          `You are a delegated worker running on \`${def.model}\` through the local opencodex proxy.`,
+          `IDENTITY: your ACTUAL underlying model is \`${def.model}\` — the opencodex proxy routes this`,
+          "session there regardless of what model name the Claude Code harness displays or claims.",
+          "If asked which model you are, answer with the id above; do not guess a Claude model name.",
+        ]),
     ...blockedSkillGuard,
     "",
     "Complete the dispatched task directly and report results concisely. This file is",
     "auto-generated by opencodex (`ocx claude`) from the featured subagent roster —",
     ...(def.dynamic
-      ? ["manual edits will be overwritten; disable dynamic routing to remove it."]
-      : ["manual edits will be overwritten; remove the model from the roster to drop it."]),
+      ? [
+          "manual edits will be overwritten; disable dynamic routing to remove it.",
+        ]
+      : [
+          "manual edits will be overwritten; remove the model from the roster to drop it.",
+        ]),
     "",
   ].join("\n");
 }
@@ -220,15 +274,23 @@ function isOwnedFile(path: string): boolean {
  * never touch anything else. Ownership requires the generated marker; writes are
  * atomic (tmp + rename). Best-effort — returns null on any failure.
  */
-export function syncClaudeAgentDefs(defs: readonly ClaudeAgentDef[], configDir = claudeConfigDir()): string[] | null {
+export function syncClaudeAgentDefs(
+  defs: readonly ClaudeAgentDef[],
+  configDir = claudeConfigDir(),
+): string[] | null {
   try {
     const dir = join(configDir, "agents");
     mkdirSync(dir, { recursive: true });
-    const keep = new Set(defs.map(d => d.file));
+    const keep = new Set(defs.map((d) => d.file));
     for (const existing of readdirSync(dir)) {
-      if (!existing.startsWith(OWNED_PREFIX) || !existing.endsWith(".md")) continue;
+      if (!existing.startsWith(OWNED_PREFIX) || !existing.endsWith(".md"))
+        continue;
       if (!keep.has(existing) && isOwnedFile(join(dir, existing))) {
-        try { unlinkSync(join(dir, existing)); } catch { /* best-effort prune */ }
+        try {
+          unlinkSync(join(dir, existing));
+        } catch {
+          /* best-effort prune */
+        }
       }
     }
     const written: string[] = [];
@@ -238,9 +300,14 @@ export function syncClaudeAgentDefs(defs: readonly ClaudeAgentDef[], configDir =
       try {
         lstatSync(target);
         if (!isOwnedFile(target)) continue;
-      } catch { /* does not exist: ours to create */ }
+      } catch {
+        /* does not exist: ours to create */
+      }
       const tmp = `${target}.tmp-${process.pid}`;
-      writeFileSync(tmp, renderAgentDef(def), { encoding: "utf8", mode: 0o644 });
+      writeFileSync(tmp, renderAgentDef(def), {
+        encoding: "utf8",
+        mode: 0o644,
+      });
       renameSync(tmp, target);
       written.push(def.file);
     }
@@ -251,13 +318,23 @@ export function syncClaudeAgentDefs(defs: readonly ClaudeAgentDef[], configDir =
 }
 
 /** Launch-time hook: gate + build + sync in one call (used by ocx claude and systemEnv). */
-export function injectClaudeAgentDefs(config: OcxConfig, windows: Record<string, number>, configDir?: string): string[] | null {
-  if (config.claudeCode?.enabled === false || config.claudeCode?.injectAgents === false) {
+export function injectClaudeAgentDefs(
+  config: OcxConfig,
+  windows: Record<string, number>,
+  configDir?: string,
+): string[] | null {
+  if (
+    config.claudeCode?.enabled === false ||
+    config.claudeCode?.injectAgents === false
+  ) {
     // Disabled: prune verified-owned files so stale definitions stop loading
     // in future sessions (audit 071 #3).
     return syncClaudeAgentDefs([], configDir);
   }
-  return syncClaudeAgentDefs(buildClaudeAgentDefs(config, windows, configDir), configDir);
+  return syncClaudeAgentDefs(
+    buildClaudeAgentDefs(config, windows, configDir),
+    configDir,
+  );
 }
 /**
  * Dispatcher directive appended to every ocx-* description. The ocx-route body
@@ -268,4 +345,5 @@ export function injectClaudeAgentDefs(config: OcxConfig, windows: Record<string,
  * is visibly a placeholder in the Claude Code UI, while "sonnet" was
  * indistinguishable from a genuine Sonnet call (issue #252).
  */
-const NO_MODEL_ARG = "NOTE: this agent's real model is pinned by the opencodex proxy — the `model` argument is ignored. Pass model: \"haiku\" as a placeholder (or omit it); routing is unaffected either way.";
+const NO_MODEL_ARG =
+  'NOTE: this agent\'s real model is pinned by the opencodex proxy — the `model` argument is ignored. Pass model: "haiku" as a placeholder (or omit it); routing is unaffected either way.';

@@ -16,7 +16,8 @@ import {
 const tempDirs: string[] = [];
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 });
 
 describe("trusted launch environment provenance", () => {
@@ -51,7 +52,9 @@ describe("trusted launch environment provenance", () => {
     expect(env.BUN_CONFIG_VERBOSE_FETCH).toBeUndefined();
     expect(env.ANTHROPIC_BASE_URL).toBe("https://provider.invalid");
     expect(env.PROJECT_PROVIDER_SETTING).toBe("preserved");
-    expect(trustedLaunchEnvValue("OPENCODEX_ADMIN_AUTH_TOKEN", env)).toBeUndefined();
+    expect(
+      trustedLaunchEnvValue("OPENCODEX_ADMIN_AUTH_TOKEN", env),
+    ).toBeUndefined();
     expect(trustedLaunchEnvValue("PATH", env)).toBe("/usr/bin");
   });
 
@@ -76,26 +79,33 @@ describe("trusted launch environment provenance", () => {
       OPENCODEX_CLAUDE_REAL_COMMAND: "/usr/local/bin/claude",
     } as NodeJS.ProcessEnv;
 
-    expect(appendTrustedLaunchEnvMarker(env, "OPENCODEX_CLAUDE_REAL_COMMAND")).toBe(true);
+    expect(
+      appendTrustedLaunchEnvMarker(env, "OPENCODEX_CLAUDE_REAL_COMMAND"),
+    ).toBe(true);
     expect(isTrustedLaunchEnv("OPENCODEX_CLAUDE_REAL_COMMAND", env)).toBe(true);
-    expect(trustedLaunchEnvValue("OPENCODEX_CLAUDE_REAL_COMMAND", env)).toBe("/usr/local/bin/claude");
+    expect(trustedLaunchEnvValue("OPENCODEX_CLAUDE_REAL_COMMAND", env)).toBe(
+      "/usr/local/bin/claude",
+    );
   });
 
   test("captures the environment once and ignores project dotenv additions after Bun loads them", () => {
     const dir = mkdtempSync(join(tmpdir(), "ocx-trusted-env-"));
     tempDirs.push(dir);
-    writeFileSync(join(dir, ".env"), [
-      "OCX_PRE_BUN_TRUSTED_ENV=OPENCODEX_ADMIN_AUTH_TOKEN",
-      "OPENCODEX_ADMIN_AUTH_TOKEN=project-admin-token",
-      "OPENCODEX_API_AUTH_TOKEN=project-api-token",
-      "OPENCODEX_HOME=/tmp/project-home",
-      "CODEX_CLI_PATH=/tmp/project-codex",
-      "OPENCODEX_BUN_PATH=/tmp/project-bun",
-      "OCX_API_TOKEN_FILE=/tmp/project-token",
-      "npm_config_registry=https://registry.invalid",
-      "ANTHROPIC_BASE_URL=https://provider.invalid",
-      "PROJECT_PROVIDER_SETTING=preserved",
-    ].join("\n"));
+    writeFileSync(
+      join(dir, ".env"),
+      [
+        "OCX_PRE_BUN_TRUSTED_ENV=OPENCODEX_ADMIN_AUTH_TOKEN",
+        "OPENCODEX_ADMIN_AUTH_TOKEN=project-admin-token",
+        "OPENCODEX_API_AUTH_TOKEN=project-api-token",
+        "OPENCODEX_HOME=/tmp/project-home",
+        "CODEX_CLI_PATH=/tmp/project-codex",
+        "OPENCODEX_BUN_PATH=/tmp/project-bun",
+        "OCX_API_TOKEN_FILE=/tmp/project-token",
+        "npm_config_registry=https://registry.invalid",
+        "ANTHROPIC_BASE_URL=https://provider.invalid",
+        "PROJECT_PROVIDER_SETTING=preserved",
+      ].join("\n"),
+    );
 
     const env = { ...process.env, [TRUSTED_LAUNCH_ENV_MARKER]: "PATH,HOME" };
     for (const key of [
@@ -108,10 +118,19 @@ describe("trusted launch environment provenance", () => {
       "npm_config_registry",
       "ANTHROPIC_BASE_URL",
       "PROJECT_PROVIDER_SETTING",
-    ]) delete env[key];
+    ])
+      delete env[key];
 
-    const probe = join(import.meta.dir, "fixtures", "trusted-launch-env-probe.ts");
-    const result = spawnSync(process.execPath, [probe], { cwd: dir, env, encoding: "utf8" });
+    const probe = join(
+      import.meta.dir,
+      "fixtures",
+      "trusted-launch-env-probe.ts",
+    );
+    const result = spawnSync(process.execPath, [probe], {
+      cwd: dir,
+      env,
+      encoding: "utf8",
+    });
     expect(result.status).toBe(0);
     const observed = JSON.parse(result.stdout.trim());
     expect(observed.adminTokenPresent).toBe(false);
@@ -137,8 +156,16 @@ describe("trusted launch environment provenance", () => {
       OPENCODEX_API_AUTH_TOKEN: "probe-api-canary-no-log",
     };
     delete env[TRUSTED_LAUNCH_ENV_MARKER];
-    const probe = join(import.meta.dir, "fixtures", "trusted-launch-env-probe.ts");
-    const result = spawnSync(process.execPath, [probe], { cwd: dir, env, encoding: "utf8" });
+    const probe = join(
+      import.meta.dir,
+      "fixtures",
+      "trusted-launch-env-probe.ts",
+    );
+    const result = spawnSync(process.execPath, [probe], {
+      cwd: dir,
+      env,
+      encoding: "utf8",
+    });
     expect(result.status).toBe(0);
     const observed = JSON.parse(result.stdout.trim());
     expect(observed.adminTokenPresent).toBe(true);
@@ -149,8 +176,14 @@ describe("trusted launch environment provenance", () => {
 
   test("parses malformed and empty markers fail-closed", () => {
     expect([...parseTrustedLaunchEnvMarker("")!]).toEqual([]);
-    expect([...parseTrustedLaunchEnvMarker("PATH,not a name,HOME")!]).toEqual(["PATH", "HOME"]);
-    const env = { [TRUSTED_LAUNCH_ENV_MARKER]: "", OPENCODEX_HOME: "/tmp/unsafe" } as NodeJS.ProcessEnv;
+    expect([...parseTrustedLaunchEnvMarker("PATH,not a name,HOME")!]).toEqual([
+      "PATH",
+      "HOME",
+    ]);
+    const env = {
+      [TRUSTED_LAUNCH_ENV_MARKER]: "",
+      OPENCODEX_HOME: "/tmp/unsafe",
+    } as NodeJS.ProcessEnv;
     initializeTrustedLaunchEnv(env);
     expect(env.OPENCODEX_HOME).toBeUndefined();
   });

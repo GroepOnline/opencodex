@@ -14,7 +14,14 @@ await seedDicts();
  * after success, `chosen` reconciles from `d.applied`.
  */
 
-const globals = ["document", "window", "navigator", "localStorage", "fetch", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "fetch",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 let previousGlobals: Record<(typeof globals)[number], unknown>;
 let testWindow: Window;
 let container: HTMLElement;
@@ -27,16 +34,23 @@ let putGate: Promise<void> | null = null;
 let appliedOnSave: string[] = [];
 
 beforeEach(() => {
-  previousGlobals = Object.fromEntries(globals.map((k) => [k, Reflect.get(globalThis, k)])) as typeof previousGlobals;
+  previousGlobals = Object.fromEntries(
+    globals.map((k) => [k, Reflect.get(globalThis, k)]),
+  ) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/" });
-  Object.defineProperty(testWindow.navigator, "language", { configurable: true, value: "en-US" });
+  Object.defineProperty(testWindow.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
     window: { configurable: true, value: testWindow },
     navigator: { configurable: true, value: testWindow.navigator },
     localStorage: { configurable: true, value: testWindow.localStorage },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
 
   available = ["a-1", "a-2", "a-3", "a-4"];
   chosen = ["a-1", "a-2"];
@@ -69,7 +83,9 @@ beforeEach(() => {
     },
   });
 
-  container = testWindow.document.createElement("div") as unknown as HTMLElement;
+  container = testWindow.document.createElement(
+    "div",
+  ) as unknown as HTMLElement;
   testWindow.document.body.appendChild(container as never);
 });
 
@@ -85,7 +101,10 @@ afterEach(async () => {
   releasePut = null;
   putGate = null;
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previousGlobals[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previousGlobals[key],
+    });
   }
 });
 
@@ -113,7 +132,9 @@ function addToggle(id: string): HTMLButtonElement {
 
 /** Featured-list remove only (rail also has "Remove … from featured"). */
 function removeButtons(): HTMLButtonElement[] {
-  return Array.from(container.querySelectorAll(".swi-featured-actions button")).filter((b) =>
+  return Array.from(
+    container.querySelectorAll(".swi-featured-actions button"),
+  ).filter((b) =>
     /^Remove /.test(b.getAttribute("aria-label") ?? ""),
   ) as unknown as HTMLButtonElement[];
 }
@@ -127,7 +148,9 @@ function moveUp(id: string): HTMLButtonElement {
 }
 
 function saveButton(): HTMLButtonElement {
-  const btn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Save");
+  const btn = Array.from(container.querySelectorAll("button")).find(
+    (b) => b.textContent?.trim() === "Save",
+  );
   if (!btn) throw new Error("Save button not found");
   return btn as unknown as HTMLButtonElement;
 }
@@ -150,9 +173,21 @@ test("blocks edits while save is busy and reconciles chosen from applied", async
 
   // Force clicks past disabled attributes — state guards must still no-op.
   await act(async () => {
-    addToggle("a-3").dispatchEvent(new (globalThis as { window: Window }).window.MouseEvent("click", { bubbles: true }));
-    removeButtons()[1]!.dispatchEvent(new (globalThis as { window: Window }).window.MouseEvent("click", { bubbles: true }));
-    moveUp("a-2").dispatchEvent(new (globalThis as { window: Window }).window.MouseEvent("click", { bubbles: true }));
+    addToggle("a-3").dispatchEvent(
+      new (globalThis as { window: Window }).window.MouseEvent("click", {
+        bubbles: true,
+      }),
+    );
+    removeButtons()[1]!.dispatchEvent(
+      new (globalThis as { window: Window }).window.MouseEvent("click", {
+        bubbles: true,
+      }),
+    );
+    moveUp("a-2").dispatchEvent(
+      new (globalThis as { window: Window }).window.MouseEvent("click", {
+        bubbles: true,
+      }),
+    );
   });
 
   // Featured list unchanged while the gated PUT is outstanding.

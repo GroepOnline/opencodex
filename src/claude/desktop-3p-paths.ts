@@ -27,7 +27,10 @@ import { posix, win32 } from "node:path";
 const SUFFIX = "-3p";
 const APP_DIR = `Claude${SUFFIX}`;
 
-function joinForPlatform(platform: NodeJS.Platform, ...parts: string[]): string {
+function joinForPlatform(
+  platform: NodeJS.Platform,
+  ...parts: string[]
+): string {
   return platform === "win32" ? win32.join(...parts) : posix.join(...parts);
 }
 
@@ -42,11 +45,16 @@ export function resolveElectronUserData(inputs: DesktopPathInputs): string {
   const { env, platform, home } = inputs;
   if (platform === "win32") {
     const appData = env.APPDATA?.trim();
-    return appData ? win32.join(appData, "Claude") : win32.join(home, "AppData", "Roaming", "Claude");
+    return appData
+      ? win32.join(appData, "Claude")
+      : win32.join(home, "AppData", "Roaming", "Claude");
   }
-  if (platform === "darwin") return posix.join(home, "Library", "Application Support", "Claude");
+  if (platform === "darwin")
+    return posix.join(home, "Library", "Application Support", "Claude");
   const xdg = env.XDG_CONFIG_HOME?.trim();
-  return xdg ? posix.join(xdg, "Claude") : posix.join(home, ".config", "Claude");
+  return xdg
+    ? posix.join(xdg, "Claude")
+    : posix.join(home, ".config", "Claude");
 }
 
 /** Desktop's userData root, mirroring `GE()` branch for branch. */
@@ -75,10 +83,18 @@ export function resolveUserDataDir(inputs: DesktopPathInputs): string {
 export function resolveConfigLibraryDir(inputs: DesktopPathInputs): string {
   const override = inputs.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR?.trim();
   if (override) return override;
-  return joinForPlatform(inputs.platform, resolveUserDataDir(inputs), "configLibrary");
+  return joinForPlatform(
+    inputs.platform,
+    resolveUserDataDir(inputs),
+    "configLibrary",
+  );
 }
 
 /** Runtime wrapper. Keep it thin: all branching lives in the pure functions above. */
 export function claudeDesktopConfigLibraryDir(): string {
-  return resolveConfigLibraryDir({ env: process.env, platform: process.platform, home: homedir() });
+  return resolveConfigLibraryDir({
+    env: process.env,
+    platform: process.platform,
+    home: homedir(),
+  });
 }

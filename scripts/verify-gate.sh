@@ -39,47 +39,6 @@ run_step() {
   record_check "$step_name"
 }
 
-check_changed_format() {
-  base_ref=""
-  if git rev-parse --verify origin/main >/dev/null 2>&1; then
-    base_ref="origin/main"
-  elif git rev-parse --verify main >/dev/null 2>&1; then
-    base_ref="main"
-  fi
-
-  if [ -z "$base_ref" ]; then
-    echo "verify-gate: no main/origin/main ref for changed-file format diff; skipping"
-    return 0
-  fi
-
-  changed_files="$(git diff --name-only --diff-filter=ACMR "${base_ref}...HEAD" || true)"
-  if [ -z "$changed_files" ]; then
-    echo "verify-gate: no changed files vs $base_ref for Prettier check"
-    return 0
-  fi
-
-  # Check only existing files that Prettier supports.
-  tmp_list="$(mktemp)"
-  printf '%s\n' "$changed_files" | while IFS= read -r rel_path; do
-    if [ -n "$rel_path" ] && [ -f "$rel_path" ]; then
-      printf '%s\n' "$rel_path" >> "$tmp_list"
-    fi
-  done
-
-  if [ ! -s "$tmp_list" ]; then
-    rm -f "$tmp_list"
-    return 0
-  fi
-
-  # shellcheck disable=SC2046
-  if ! xargs bun x prettier --ignore-unknown --check < "$tmp_list"; then
-    rm -f "$tmp_list"
-    echo "verify-gate: formatting check failed. Run 'bun x prettier --write' on changed files." >&2
-    return 1
-  fi
-  rm -f "$tmp_list"
-}
-
 run_gui_tests() {
   (cd "$REPO_ROOT/gui" || exit 1; bun test tests --isolate)
 }
@@ -145,7 +104,7 @@ run_step "typecheck" bun run typecheck
 run_step "lint-src" bun run lint:src
 run_step "root-lint" bun run lint:root
 run_step "unused-imports" bun run lint:imports
-run_step "format-check" check_changed_format
+run_step "format-check" bun run format:check
 run_step "test" bun scripts/ci-test-shard.ts 0 1
 run_step "gui-test" run_gui_tests
 run_step "gui-lint-design-tokens" run_gui_lint_and_tokens

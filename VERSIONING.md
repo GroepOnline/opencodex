@@ -22,9 +22,9 @@ MAJOR.MINOR.PATCH-preview.N  prerelease dist-tag: preview
 
 ## Dist-tags
 
-| Dist-tag | Meaning | Shape |
-| --- | --- | --- |
-| `latest` | Stable, production installs | `X.Y.Z` |
+| Dist-tag  | Meaning                                   | Shape             |
+| --------- | ----------------------------------------- | ----------------- |
+| `latest`  | Stable, production installs               | `X.Y.Z`           |
 | `preview` | Prerelease train, update-notifier channel | `X.Y.Z-preview.N` |
 
 The update client recognizes the `preview` channel; a stable release must never be published under

@@ -1,7 +1,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./isolated-codex-home";
 
 /**
  * PATH for tests that must stop PATH-based codex discovery while keeping shell
@@ -17,7 +20,9 @@ export interface StandaloneRuntimeEnv {
   restore(): void;
 }
 
-export function installStandaloneRuntimeEnv(prefix = "ocx-standalone-"): StandaloneRuntimeEnv {
+export function installStandaloneRuntimeEnv(
+  prefix = "ocx-standalone-",
+): StandaloneRuntimeEnv {
   const previousPath = process.env.PATH;
   const previousCodexCliPath = process.env.CODEX_CLI_PATH;
   const previousOpencodexHome = process.env.OPENCODEX_HOME;
@@ -43,7 +48,8 @@ export function installStandaloneRuntimeEnv(prefix = "ocx-standalone-"): Standal
       else process.env.PATH = previousPath;
       if (previousCodexCliPath === undefined) delete process.env.CODEX_CLI_PATH;
       else process.env.CODEX_CLI_PATH = previousCodexCliPath;
-      if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
+      if (previousOpencodexHome === undefined)
+        delete process.env.OPENCODEX_HOME;
       else process.env.OPENCODEX_HOME = previousOpencodexHome;
       codexHome.restore();
       rmSync(opencodexHome, { recursive: true, force: true });

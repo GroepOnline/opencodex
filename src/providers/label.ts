@@ -1,7 +1,9 @@
 import { CODEX_ACCOUNT_LOG_LABEL_RE } from "../codex/account-label";
 
 function canonicalUsageProviderLabel(provider: string): string {
-  return provider === "chatgpt" || provider === "openai-multi" ? "openai" : provider;
+  return provider === "chatgpt" || provider === "openai-multi"
+    ? "openai"
+    : provider;
 }
 
 /**
@@ -22,8 +24,11 @@ export function baseProviderLabel(provider: string): string {
   // log under the base provider name, but historical `<provider>-main` entries must still collapse.
   // ChatGPT auth-pool and OpenAI passthrough are the same Codex/OpenAI usage surface, so display
   // summaries normalize them to one `openai` row after recognized main/pool suffixes are removed.
-  if (suffix === "main") return canonicalUsageProviderLabel(provider.slice(0, cut));
-  return CODEX_ACCOUNT_LOG_LABEL_RE.test(suffix) ? canonicalUsageProviderLabel(provider.slice(0, cut)) : provider;
+  if (suffix === "main")
+    return canonicalUsageProviderLabel(provider.slice(0, cut));
+  return CODEX_ACCOUNT_LOG_LABEL_RE.test(suffix)
+    ? canonicalUsageProviderLabel(provider.slice(0, cut))
+    : provider;
 }
 
 /**
@@ -36,6 +41,7 @@ export function providerAccountLabel(provider: string): string | undefined {
   const cut = provider.lastIndexOf("-");
   if (cut <= 0) return undefined;
   const suffix = provider.slice(cut + 1);
-  if (suffix === "main") return baseProviderLabel(provider) !== provider ? "main" : undefined;
+  if (suffix === "main")
+    return baseProviderLabel(provider) !== provider ? "main" : undefined;
   return CODEX_ACCOUNT_LOG_LABEL_RE.test(suffix) ? suffix : undefined;
 }

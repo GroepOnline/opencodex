@@ -14,11 +14,11 @@ opencodex bundles the Bun runtime (currently **1.3.14**). The memory growth is
 driven by known upstream Bun issues, not by JavaScript-level leaks in the
 proxy:
 
-| Bun issue | State (checked 2026-07-23) |
-|---|---|
-| [#28035](https://github.com/oven-sh/bun/issues/28035) — `fetch()` receive backpressure not coupled to JS consumption | Fixed by [PR #29831](https://github.com/oven-sh/bun/pull/29831); **which release carries it is unverified** — we assume the bundled 1.3.14 does not |
-| [#32111](https://github.com/oven-sh/bun/issues/32111) — crash when a client aborts an async-pull stream | Fix [PR #32120](https://github.com/oven-sh/bun/pull/32120) merged 2026-06-21; not assumed present in 1.3.14. Note: this crash is **not Windows-specific** (it also reproduced on macOS/Linux) |
-| [PR #31654](https://github.com/oven-sh/bun/pull/31654) — `node:net` socket handle leak | Still **open** upstream |
+| Bun issue                                                                                                            | State (checked 2026-07-23)                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [#28035](https://github.com/oven-sh/bun/issues/28035) — `fetch()` receive backpressure not coupled to JS consumption | Fixed by [PR #29831](https://github.com/oven-sh/bun/pull/29831); **which release carries it is unverified** — we assume the bundled 1.3.14 does not                                           |
+| [#32111](https://github.com/oven-sh/bun/issues/32111) — crash when a client aborts an async-pull stream              | Fix [PR #32120](https://github.com/oven-sh/bun/pull/32120) merged 2026-06-21; not assumed present in 1.3.14. Note: this crash is **not Windows-specific** (it also reproduced on macOS/Linux) |
+| [PR #31654](https://github.com/oven-sh/bun/pull/31654) — `node:net` socket handle leak                               | Still **open** upstream                                                                                                                                                                       |
 
 On Windows, opencodex must keep streaming responses on a conservative code
 path to avoid the #32111 crash, and that path is the one most exposed to the
@@ -35,7 +35,7 @@ runtime the leak itself remains an upstream problem:
   the largest of RSS, `external`, and `arrayBuffers` (not their sum), because
   Windows working-set/RSS counters can under-report committed external
   retention.
-- **`ocx doctor`** — a "Memory / runtime" section shows the *service*
+- **`ocx doctor`** — a "Memory / runtime" section shows the _service_
   process's Bun version, RSS, external/ArrayBuffers counters, JS-heap context,
   and stream-mode decision. On the bundled Bun 1.3.14 runtime, `heapUsed` /
   `jscHeap` alone are not a leak discriminator; compare observed memory with

@@ -12,7 +12,9 @@ export const DEFAULT_STALL_TIMEOUT_SEC = 300;
  * - unset / non-finite config → {@link DEFAULT_STALL_TIMEOUT_SEC}
  * - finite config → ceil, minimum 1
  */
-export function resolveStallTimeoutSec(configuredSec: number | undefined): number {
+export function resolveStallTimeoutSec(
+  configuredSec: number | undefined,
+): number {
   if (typeof configuredSec === "number" && Number.isFinite(configuredSec)) {
     return Math.max(1, Math.ceil(configuredSec));
   }

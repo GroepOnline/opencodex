@@ -43,13 +43,18 @@ function clearStaleViewKeys(): void {
 export function useAppRouteState() {
   // The first hash must go through the same resolver as `hashchange`: legacy
   // hashes (`#codex-auth/accounts`, `#dashboard/models`) land on their new view.
-  const [route, setRoute] = useState<Route>(() =>
-    resolveAppHashChange(
-      normalizeHashPath(typeof window === "undefined" ? "" : window.location.hash),
-    ).route,
+  const [route, setRoute] = useState<Route>(
+    () =>
+      resolveAppHashChange(
+        normalizeHashPath(
+          typeof window === "undefined" ? "" : window.location.hash,
+        ),
+      ).route,
   );
 
-  useEffect(() => { clearStaleViewKeys(); }, []);
+  useEffect(() => {
+    clearStaleViewKeys();
+  }, []);
 
   const applyHashAction = useCallback((rawHash: string) => {
     const action = resolveAppHashChange(rawHash);
@@ -79,7 +84,9 @@ export function useAppRouteState() {
     // Honour the resolver's rewrite on mount too: a legacy hash (#dashboard,
     // #codex-auth/accounts) is replaced by its canonical view hash right away,
     // passively, so Back never traps on the redirect.
-    const action = resolveAppHashChange(normalizeHashPath(window.location.hash));
+    const action = resolveAppHashChange(
+      normalizeHashPath(window.location.hash),
+    );
     if (action.replaceTo) replaceHash(action.replaceTo);
   }, [route]);
 

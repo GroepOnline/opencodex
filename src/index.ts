@@ -1,6 +1,10 @@
 export { startServer } from "./server";
 export { parseRequest } from "./responses/parser";
-export { bridgeToResponsesSSE, buildResponseJSON, formatErrorResponse } from "./bridge";
+export {
+  bridgeToResponsesSSE,
+  buildResponseJSON,
+  formatErrorResponse,
+} from "./bridge";
 export { createAnthropicAdapter } from "./adapters/anthropic";
 export { createAzureAdapter } from "./adapters/azure";
 export { createCursorAdapter } from "./adapters/cursor";

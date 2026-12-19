@@ -26,7 +26,9 @@ export const DEFAULT_ENDPOINTS: ApiEndpointInfo = {
 export function deriveApiEndpoints(endpoint: string): ApiEndpointInfo {
   const responses = endpoint || DEFAULT_ENDPOINTS.responses;
   const match = responses.match(/^(.*)\/v1\/responses\/?$/);
-  const baseUrl = match ? `${match[1]}/v1` : responses.replace(/\/responses\/?$/, "");
+  const baseUrl = match
+    ? `${match[1]}/v1`
+    : responses.replace(/\/responses\/?$/, "");
   return {
     baseUrl,
     responses,

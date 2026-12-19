@@ -7,7 +7,14 @@
  * settable alone via PUT (legacy codexAutoStart-only PUTs keep working).
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getConfigPath, loadConfig, saveConfig } from "../src/config";
@@ -33,7 +40,10 @@ function baseConfig(): OcxConfig {
   };
 }
 
-function putSettings(config: OcxConfig, body: unknown): Promise<Response | null> {
+function putSettings(
+  config: OcxConfig,
+  body: unknown,
+): Promise<Response | null> {
   const req = new Request("http://127.0.0.1:10100/api/settings", {
     method: "PUT",
     headers: { "content-type": "application/json" },
@@ -71,59 +81,73 @@ describe("GET /api/settings", () => {
     const config = baseConfig();
     const res = await getSettings(config);
     expect(res).not.toBeNull();
-    const body = await res!.json() as { streamMode?: string };
+    const body = (await res!.json()) as { streamMode?: string };
     expect(body.streamMode).toBe("auto");
   });
 
   test("reports a persisted non-auto streamMode", async () => {
     const config = { ...baseConfig(), streamMode: "eager-relay" as const };
-    const body = await (await getSettings(config))!.json() as { streamMode?: string };
+    const body = (await (await getSettings(config))!.json()) as {
+      streamMode?: string;
+    };
     expect(body.streamMode).toBe("eager-relay");
   });
 
   test("reports redacted codexRuntime diagnostics and clamp correlation", async () => {
     const { chmodSync } = await import("node:fs");
-    const {
-      persistEffortClamp,
-      resetCodexRuntimeResolveCacheForTests,
-    } = await import("../src/codex/runtime");
+    const { persistEffortClamp, resetCodexRuntimeResolveCacheForTests } =
+      await import("../src/codex/runtime");
     resetCodexRuntimeResolveCacheForTests();
 
-    const fakeCodex = process.platform === "win32"
-      ? join(TEST_DIR, "bin", "codex.cmd")
-      : join(TEST_DIR, "bin", "codex");
+    const fakeCodex =
+      process.platform === "win32"
+        ? join(TEST_DIR, "bin", "codex.cmd")
+        : join(TEST_DIR, "bin", "codex");
     mkdirSync(join(TEST_DIR, "bin"), { recursive: true });
     if (process.platform === "win32") {
-      writeFileSync(fakeCodex, "@echo off\r\necho codex-cli 0.133.0\r\n", "utf8");
+      writeFileSync(
+        fakeCodex,
+        "@echo off\r\necho codex-cli 0.133.0\r\n",
+        "utf8",
+      );
     } else {
       writeFileSync(fakeCodex, "#!/bin/sh\necho 'codex-cli 0.133.0'\n", "utf8");
       chmodSync(fakeCodex, 0o755);
     }
-    persistEffortClamp({
-      runtimePath: fakeCodex,
-      runtimeVersion: "0.133.0",
-      removedEfforts: ["max", "ultra"],
-      affectedModels: ["gpt-5.6-sol"],
-    }, { configDir: TEST_DIR });
+    persistEffortClamp(
+      {
+        runtimePath: fakeCodex,
+        runtimeVersion: "0.133.0",
+        removedEfforts: ["max", "ultra"],
+        affectedModels: ["gpt-5.6-sol"],
+      },
+      { configDir: TEST_DIR },
+    );
 
     const previousCli = process.env.CODEX_CLI_PATH;
     const previousPath = process.env.PATH;
     try {
       process.env.CODEX_CLI_PATH = fakeCodex;
       process.env.PATH = "";
-      const body = await (await getSettings(baseConfig()))!.json() as {
+      const body = (await (await getSettings(baseConfig()))!.json()) as {
         codexRuntime?: {
           path?: string;
           version?: string | null;
           source?: string;
           warning?: string | null;
           newerAvailable?: { path?: string; version?: string | null } | null;
-          catalogClamp?: { active?: boolean; removedEfforts?: string[]; runtimeVersion?: string | null };
+          catalogClamp?: {
+            active?: boolean;
+            removedEfforts?: string[];
+            runtimeVersion?: string | null;
+          };
         };
       };
       expect(typeof body.codexRuntime?.path).toBe("string");
       // OPENCODEX_HOME lives under the OS user profile; username must stay redacted on all OS.
-      expect(body.codexRuntime?.path?.toLowerCase()).not.toMatch(/[/\\]users[/\\][^/\\[\]]+[/\\]/i);
+      expect(body.codexRuntime?.path?.toLowerCase()).not.toMatch(
+        /[/\\]users[/\\][^/\\[\]]+[/\\]/i,
+      );
       expect(body.codexRuntime?.path?.toLowerCase()).not.toContain("alice");
       expect(body.codexRuntime?.version).toBe("0.133.0");
       expect(body.codexRuntime?.source).toBe("environment");
@@ -133,8 +157,9 @@ describe("GET /api/settings", () => {
         runtimeVersion: "0.133.0",
       });
       expect(
-        body.codexRuntime?.newerAvailable === null
-        || (typeof body.codexRuntime?.newerAvailable === "object" && body.codexRuntime?.newerAvailable !== null),
+        body.codexRuntime?.newerAvailable === null ||
+          (typeof body.codexRuntime?.newerAvailable === "object" &&
+            body.codexRuntime?.newerAvailable !== null),
       ).toBe(true);
       expect(typeof body.codexRuntime?.warning).toBe("string");
       expect(body.codexRuntime?.warning).toContain("0.133.0");
@@ -160,7 +185,7 @@ describe("PUT /api/settings", () => {
     const config = baseConfig();
     const res = await putSettings(config, { streamMode: "eager-relay" });
     expect(res!.status).toBe(200);
-    const body = await res!.json() as { streamMode?: string };
+    const body = (await res!.json()) as { streamMode?: string };
     expect(body.streamMode).toBe("eager-relay");
     expect(config.streamMode).toBe("eager-relay");
   });
@@ -170,7 +195,10 @@ describe("PUT /api/settings", () => {
     const res = await putSettings(config, { streamMode: "auto" });
     expect(res!.status).toBe(200);
     expect(config.streamMode).toBeUndefined();
-    const raw = JSON.parse(readFileSync(getConfigPath(), "utf-8")) as Record<string, unknown>;
+    const raw = JSON.parse(readFileSync(getConfigPath(), "utf-8")) as Record<
+      string,
+      unknown
+    >;
     expect("streamMode" in raw).toBe(false);
   });
 
@@ -185,7 +213,7 @@ describe("PUT /api/settings", () => {
     const config = baseConfig();
     const res = await putSettings(config, { streamMode: "bogus" });
     expect(res!.status).toBe(400);
-    const body = await res!.json() as { error?: string };
+    const body = (await res!.json()) as { error?: string };
     expect(body.error).toContain("streamMode");
   });
 
@@ -200,7 +228,10 @@ describe("config.json schema resilience", () => {
   test("invalid persisted streamMode degrades to auto without nuking the config", () => {
     const config = { ...baseConfig(), streamMode: "eager-relay" as const };
     saveConfig(config);
-    const raw = JSON.parse(readFileSync(getConfigPath(), "utf-8")) as Record<string, unknown>;
+    const raw = JSON.parse(readFileSync(getConfigPath(), "utf-8")) as Record<
+      string,
+      unknown
+    >;
     raw.streamMode = "legacy_tee"; // hand-edit typo
     writeFileSync(getConfigPath(), JSON.stringify(raw, null, 2));
     const reloaded = loadConfig();

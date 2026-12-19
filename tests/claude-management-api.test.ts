@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, expect, setDefaultTimeout, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  setDefaultTimeout,
+  spyOn,
+  test,
+} from "bun:test";
 import { managementFetch as fetch } from "./helpers/management-auth";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +14,10 @@ import { loadConfig, saveConfig } from "../src/config";
 import { startServer } from "../src/server";
 import * as systemEnv from "../src/server/system-env";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 // Full-suite Windows load: startServer + multi-PUT management flows often exceed bun's
 // default 5s per-test budget (same flake class as 810fa115 / kiro-oauth).
@@ -20,7 +30,10 @@ let previousDesktopConfigDir: string | undefined;
 let isolatedCodexHome: IsolatedCodexHome | null = null;
 
 function setPlatform(platform: NodeJS.Platform): void {
-  Object.defineProperty(process, "platform", { configurable: true, value: platform });
+  Object.defineProperty(process, "platform", {
+    configurable: true,
+    value: platform,
+  });
 }
 
 const originalPlatform = process.platform;
@@ -35,12 +48,22 @@ beforeEach(() => {
   // These API tests intentionally toggle agent injection off. Never let that
   // prune the developer's real ~/.claude/agents directory.
   process.env.CLAUDE_CONFIG_DIR = join(testDir, "claude");
-  process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR = join(testDir, "claude-desktop");
+  process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR = join(
+    testDir,
+    "claude-desktop",
+  );
   saveConfig({
     port: 0,
     defaultProvider: "mock",
     providers: {
-      mock: { adapter: "openai-chat", baseUrl: "http://127.0.0.1:1/v1", apiKey: "k", allowPrivateNetwork: true, liveModels: false, models: ["test-model"] },
+      mock: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:1/v1",
+        apiKey: "k",
+        allowPrivateNetwork: true,
+        liveModels: false,
+        models: ["test-model"],
+      },
     },
   } as OcxConfig);
 });
@@ -49,10 +72,13 @@ afterEach(() => {
   setPlatform(originalPlatform);
   if (previousHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousHome;
-  if (previousClaudeConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+  if (previousClaudeConfigDir === undefined)
+    delete process.env.CLAUDE_CONFIG_DIR;
   else process.env.CLAUDE_CONFIG_DIR = previousClaudeConfigDir;
-  if (previousDesktopConfigDir === undefined) delete process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR;
-  else process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR = previousDesktopConfigDir;
+  if (previousDesktopConfigDir === undefined)
+    delete process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR;
+  else
+    process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR = previousDesktopConfigDir;
   isolatedCodexHome?.restore();
   isolatedCodexHome = null;
   if (testDir) rmSync(testDir, { recursive: true, force: true });
@@ -63,14 +89,18 @@ test("GET /api/claude-code returns defaults + available + aliases", async () => 
   try {
     const r = await fetch(new URL("/api/claude-code", server.url));
     expect(r.status).toBe(200);
-    const d = await r.json() as Record<string, any>;
+    const d = (await r.json()) as Record<string, any>;
     expect(d.enabled).toBe(true);
     expect(d.model).toBe("");
     expect(d.smallFastModel).toBe("");
     expect(d.modelMap).toEqual({});
     expect(d.available).toContain("mock/test-model");
     // Aliases preview uses the readable CLI-surface family (devlog 050 / audit 051 #2).
-    expect(d.aliases.some((a: { id: string }) => a.id === "claude-ocx-mock--test-model")).toBe(true);
+    expect(
+      d.aliases.some(
+        (a: { id: string }) => a.id === "claude-ocx-mock--test-model",
+      ),
+    ).toBe(true);
     expect(typeof d.port).toBe("number");
   } finally {
     server.stop(true);
@@ -91,7 +121,7 @@ test("PUT round-trips settings and persists to config", async () => {
       }),
     });
     expect(put.status).toBe(200);
-    const putBody = await put.json() as Record<string, unknown>;
+    const putBody = (await put.json()) as Record<string, unknown>;
     expect(putBody.ok).toBe(true);
     expect(putBody.enabled).toBe(false);
 
@@ -128,7 +158,9 @@ test("PUT round-trips three-state authMode (devlog 260720 + 260726_claude_auth_a
   try {
     // An absent config key is AUTO, not subscription: the old coercion turned every
     // save into a sticky manual subscription (devlog 260726_claude_auth_auto/002 §3).
-    let get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
+    let get = (await fetch(new URL("/api/claude-code", server.url)).then((r) =>
+      r.json(),
+    )) as Record<string, unknown>;
     expect(get.authMode).toBe("auto");
 
     // proxy persists to config and reads back.
@@ -138,7 +170,9 @@ test("PUT round-trips three-state authMode (devlog 260720 + 260726_claude_auth_a
       body: JSON.stringify({ authMode: "proxy" }),
     });
     expect(put.status).toBe(200);
-    get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
+    get = (await fetch(new URL("/api/claude-code", server.url)).then((r) =>
+      r.json(),
+    )) as Record<string, unknown>;
     expect(get.authMode).toBe("proxy");
     expect(loadConfig().claudeCode?.authMode).toBe("proxy");
 
@@ -150,7 +184,9 @@ test("PUT round-trips three-state authMode (devlog 260720 + 260726_claude_auth_a
     });
     expect(back.status).toBe(200);
     expect(loadConfig().claudeCode?.authMode).toBe("subscription");
-    get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
+    get = (await fetch(new URL("/api/claude-code", server.url)).then((r) =>
+      r.json(),
+    )) as Record<string, unknown>;
     expect(get.authMode).toBe("subscription");
 
     // "auto" is the return path: it deletes the key so detection drives the mode again.
@@ -161,7 +197,9 @@ test("PUT round-trips three-state authMode (devlog 260720 + 260726_claude_auth_a
     });
     expect(auto.status).toBe(200);
     expect(loadConfig().claudeCode?.authMode).toBeUndefined();
-    get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
+    get = (await fetch(new URL("/api/claude-code", server.url)).then((r) =>
+      r.json(),
+    )) as Record<string, unknown>;
     expect(get.authMode).toBe("auto");
   } finally {
     server.stop(true);
@@ -171,9 +209,13 @@ test("PUT round-trips three-state authMode (devlog 260720 + 260726_claude_auth_a
 test("GET exposes the resolved marker mode and its provenance", async () => {
   const server = startServer(0);
   try {
-    const get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
+    const get = (await fetch(new URL("/api/claude-code", server.url)).then(
+      (r) => r.json(),
+    )) as Record<string, unknown>;
     expect(["proxy", "subscription"]).toContain(get.markerMode);
-    expect(["manual", "auto-present", "auto-absent", "auto-unknown"]).toContain(get.authModeOrigin);
+    expect(["manual", "auto-present", "auto-absent", "auto-unknown"]).toContain(
+      get.authModeOrigin,
+    );
     expect(typeof get.admissionKeyActive).toBe("boolean");
     // The badge must say it is daemon-side: a terminal-exported key is invisible here.
     expect(get.detectionScope).toBe("daemon");
@@ -195,7 +237,9 @@ test("an unrelated PUT leaves an auto config on auto", async () => {
     });
     expect(put.status).toBe(200);
     expect(loadConfig().claudeCode?.authMode).toBeUndefined();
-    const get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
+    const get = (await fetch(new URL("/api/claude-code", server.url)).then(
+      (r) => r.json(),
+    )) as Record<string, unknown>;
     expect(get.authMode).toBe("auto");
   } finally {
     server.stop(true);
@@ -225,7 +269,9 @@ test("auto survives a restart instead of being migrated back to subscription", a
   const second = startServer(0);
   try {
     expect(loadConfig().claudeCode?.authMode).toBeUndefined();
-    const get = await fetch(new URL("/api/claude-code", second.url)).then(r => r.json()) as Record<string, unknown>;
+    const get = (await fetch(new URL("/api/claude-code", second.url)).then(
+      (r) => r.json(),
+    )) as Record<string, unknown>;
     expect(get.authMode).toBe("auto");
   } finally {
     second.stop(true);
@@ -285,7 +331,10 @@ test("PUT rejects invalid authMode values (invalid string + non-string)", async 
 });
 
 test("authMode-only PUT triggers system-env reconciliation (audit R2 #1)", async () => {
-  const applySpy = spyOn(systemEnv, "applySystemEnvToggle").mockResolvedValue({ reverted: false, reason: "test" });
+  const applySpy = spyOn(systemEnv, "applySystemEnvToggle").mockResolvedValue({
+    reverted: false,
+    reason: "test",
+  });
   const server = startServer(0);
   try {
     const r = await fetch(new URL("/api/claude-code", server.url), {
@@ -303,11 +352,12 @@ test("authMode-only PUT triggers system-env reconciliation (audit R2 #1)", async
 
 test("Claude sidecar overrides round-trip, partially update, clear, and reject unknown backends", async () => {
   const server = startServer(0);
-  const put = (body: unknown) => fetch(new URL("/api/claude-code", server.url), {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const put = (body: unknown) =>
+    fetch(new URL("/api/claude-code", server.url), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
   try {
     let response = await put({
       webSearchSidecar: { backend: "anthropic", model: "claude-search" },
@@ -319,15 +369,29 @@ test("Claude sidecar overrides round-trip, partially update, clear, and reject u
       visionSidecar: { backend: "openai", model: "gpt-vision" },
     });
 
-    let get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
-    expect(get.webSearchSidecar).toEqual({ backend: "anthropic", model: "claude-search" });
-    expect(get.visionSidecar).toEqual({ backend: "openai", model: "gpt-vision" });
+    let get = (await fetch(new URL("/api/claude-code", server.url)).then((r) =>
+      r.json(),
+    )) as Record<string, unknown>;
+    expect(get.webSearchSidecar).toEqual({
+      backend: "anthropic",
+      model: "claude-search",
+    });
+    expect(get.visionSidecar).toEqual({
+      backend: "openai",
+      model: "gpt-vision",
+    });
 
     // Nested partial updates preserve omitted fields and omitted sections.
     response = await put({ webSearchSidecar: { model: "claude-search-2" } });
     expect(response.status).toBe(200);
-    expect(loadConfig().claudeCode?.webSearchSidecar).toEqual({ backend: "anthropic", model: "claude-search-2" });
-    expect(loadConfig().claudeCode?.visionSidecar).toEqual({ backend: "openai", model: "gpt-vision" });
+    expect(loadConfig().claudeCode?.webSearchSidecar).toEqual({
+      backend: "anthropic",
+      model: "claude-search-2",
+    });
+    expect(loadConfig().claudeCode?.visionSidecar).toEqual({
+      backend: "openai",
+      model: "gpt-vision",
+    });
 
     // null backend is the explicit Auto/inherit transition; empty model deletes only model.
     response = await put({
@@ -335,9 +399,13 @@ test("Claude sidecar overrides round-trip, partially update, clear, and reject u
       visionSidecar: { backend: null, model: "" },
     });
     expect(response.status).toBe(200);
-    expect(loadConfig().claudeCode?.webSearchSidecar).toEqual({ model: "claude-search-2" });
+    expect(loadConfig().claudeCode?.webSearchSidecar).toEqual({
+      model: "claude-search-2",
+    });
     expect(loadConfig().claudeCode?.visionSidecar).toBeUndefined();
-    get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
+    get = (await fetch(new URL("/api/claude-code", server.url)).then((r) =>
+      r.json(),
+    )) as Record<string, unknown>;
     expect(get.webSearchSidecar).toEqual({ model: "claude-search-2" });
     expect(get.visionSidecar).toBeUndefined();
 
@@ -373,7 +441,9 @@ test("PUT immediately restores generated agents after re-enable and roster chang
       body: JSON.stringify({ injectAgents: true }),
     });
     expect(enable.status).toBe(200);
-    expect(readdirSync(agentsDir).some(name => name === "ocx-gpt-5-6-sol.md")).toBe(true);
+    expect(
+      readdirSync(agentsDir).some((name) => name === "ocx-gpt-5-6-sol.md"),
+    ).toBe(true);
 
     const disable = await fetch(new URL("/api/claude-code", server.url), {
       method: "PUT",
@@ -389,7 +459,9 @@ test("PUT immediately restores generated agents after re-enable and roster chang
       body: JSON.stringify({ injectAgents: true }),
     });
     expect(reenable.status).toBe(200);
-    expect(readdirSync(agentsDir).some(name => name === "ocx-gpt-5-6-sol.md")).toBe(true);
+    expect(
+      readdirSync(agentsDir).some((name) => name === "ocx-gpt-5-6-sol.md"),
+    ).toBe(true);
 
     const roster = await fetch(new URL("/api/subagent-models", server.url), {
       method: "PUT",
@@ -409,14 +481,19 @@ test("PUT/GET round-trips the context/effort levers (devlog 136 B6)", async () =
     const put = await fetch(new URL("/api/claude-code", server.url), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ maxContextTokens: 1_000_000, alwaysEnableEffort: true }),
+      body: JSON.stringify({
+        maxContextTokens: 1_000_000,
+        alwaysEnableEffort: true,
+      }),
     });
     expect(put.status).toBe(200);
     let persisted = loadConfig();
     expect(persisted.claudeCode?.maxContextTokens).toBe(1_000_000);
     expect(persisted.claudeCode?.alwaysEnableEffort).toBe(true);
 
-    const get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
+    const get = (await fetch(new URL("/api/claude-code", server.url)).then(
+      (r) => r.json(),
+    )) as Record<string, unknown>;
     expect(get.maxContextTokens).toBe(1_000_000);
     expect(get.alwaysEnableEffort).toBe(true);
 
@@ -424,7 +501,10 @@ test("PUT/GET round-trips the context/effort levers (devlog 136 B6)", async () =
     const clear = await fetch(new URL("/api/claude-code", server.url), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ maxContextTokens: null, alwaysEnableEffort: false }),
+      body: JSON.stringify({
+        maxContextTokens: null,
+        alwaysEnableEffort: false,
+      }),
     });
     expect(clear.status).toBe(200);
     persisted = loadConfig();
@@ -438,7 +518,9 @@ test("PUT/GET round-trips the context/effort levers (devlog 136 B6)", async () =
 test("PUT/GET round-trips generated-agent routing", async () => {
   const server = startServer(0);
   try {
-    let get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
+    let get = (await fetch(new URL("/api/claude-code", server.url)).then((r) =>
+      r.json(),
+    )) as Record<string, unknown>;
     expect(get.agentRouting).toBe("pinned");
 
     const put = await fetch(new URL("/api/claude-code", server.url), {
@@ -448,7 +530,9 @@ test("PUT/GET round-trips generated-agent routing", async () => {
     });
     expect(put.status).toBe(200);
     expect(loadConfig().claudeCode?.agentRouting).toBe("dynamic");
-    get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
+    get = (await fetch(new URL("/api/claude-code", server.url)).then((r) =>
+      r.json(),
+    )) as Record<string, unknown>;
     expect(get.agentRouting).toBe("dynamic");
 
     const reset = await fetch(new URL("/api/claude-code", server.url), {
@@ -467,7 +551,9 @@ test("PUT/GET round-trips auto-context (devlog 260712 020)", async () => {
   const server = startServer(0);
   try {
     // Defaults: on, window null (GUI shows the 350000 placeholder).
-    let get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
+    let get = (await fetch(new URL("/api/claude-code", server.url)).then((r) =>
+      r.json(),
+    )) as Record<string, unknown>;
     expect(get.autoContext).toBe(true);
     expect(get.autoCompactWindow).toBeNull();
     expect(get.blockedSkills).toBeNull(); // null = built-in default (claude-api)
@@ -475,14 +561,23 @@ test("PUT/GET round-trips auto-context (devlog 260712 020)", async () => {
     const put = await fetch(new URL("/api/claude-code", server.url), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ autoContext: false, autoCompactWindow: 400_000, blockedSkills: ["claude-api", "my-skill"] }),
+      body: JSON.stringify({
+        autoContext: false,
+        autoCompactWindow: 400_000,
+        blockedSkills: ["claude-api", "my-skill"],
+      }),
     });
     expect(put.status).toBe(200);
     let persisted = loadConfig();
     expect(persisted.claudeCode?.autoContext).toBe(false);
     expect(persisted.claudeCode?.autoCompactWindow).toBe(400_000);
-    expect(persisted.claudeCode?.blockedSkills).toEqual(["claude-api", "my-skill"]);
-    get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, unknown>;
+    expect(persisted.claudeCode?.blockedSkills).toEqual([
+      "claude-api",
+      "my-skill",
+    ]);
+    get = (await fetch(new URL("/api/claude-code", server.url)).then((r) =>
+      r.json(),
+    )) as Record<string, unknown>;
     expect(get.autoContext).toBe(false);
     expect(get.autoCompactWindow).toBe(400_000);
     expect(get.blockedSkills).toEqual(["claude-api", "my-skill"]);
@@ -491,7 +586,11 @@ test("PUT/GET round-trips auto-context (devlog 260712 020)", async () => {
     const clear = await fetch(new URL("/api/claude-code", server.url), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ autoContext: true, autoCompactWindow: null, blockedSkills: null }),
+      body: JSON.stringify({
+        autoContext: true,
+        autoCompactWindow: null,
+        blockedSkills: null,
+      }),
     });
     expect(clear.status).toBe(200);
     persisted = loadConfig();
@@ -509,18 +608,34 @@ test("PUT/GET round-trips tierModels and GET exposes contextWindows + effectiveM
     const put = await fetch(new URL("/api/claude-code", server.url), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tierModels: { opus: "mock/test-model", haiku: " mock/other-model " } }),
+      body: JSON.stringify({
+        tierModels: { opus: "mock/test-model", haiku: " mock/other-model " },
+      }),
     });
     expect(put.status).toBe(200);
     const persisted = loadConfig();
-    expect(persisted.claudeCode?.tierModels).toEqual({ opus: "mock/test-model", haiku: "mock/other-model" });
+    expect(persisted.claudeCode?.tierModels).toEqual({
+      opus: "mock/test-model",
+      haiku: "mock/other-model",
+    });
 
-    const get = await fetch(new URL("/api/claude-code", server.url)).then(r => r.json()) as Record<string, any>;
-    expect(get.tierModels).toEqual({ opus: "mock/test-model", haiku: "mock/other-model" });
+    const get = (await fetch(new URL("/api/claude-code", server.url)).then(
+      (r) => r.json(),
+    )) as Record<string, any>;
+    expect(get.tierModels).toEqual({
+      opus: "mock/test-model",
+      haiku: "mock/other-model",
+    });
     expect(typeof get.contextWindows).toBe("object");
-    expect(get.effectiveModelEnv.ANTHROPIC_DEFAULT_OPUS_MODEL).toBe("mock/test-model");
-    expect(get.effectiveModelEnv.ANTHROPIC_DEFAULT_HAIKU_MODEL).toBe("mock/other-model");
-    expect(get.effectiveModelEnv.ANTHROPIC_SMALL_FAST_MODEL).toBe("mock/other-model");
+    expect(get.effectiveModelEnv.ANTHROPIC_DEFAULT_OPUS_MODEL).toBe(
+      "mock/test-model",
+    );
+    expect(get.effectiveModelEnv.ANTHROPIC_DEFAULT_HAIKU_MODEL).toBe(
+      "mock/other-model",
+    );
+    expect(get.effectiveModelEnv.ANTHROPIC_SMALL_FAST_MODEL).toBe(
+      "mock/other-model",
+    );
 
     // Clearing with empty strings deletes the block; bad shapes 400.
     const clear = await fetch(new URL("/api/claude-code", server.url), {
@@ -547,22 +662,61 @@ test("PUT validation rejects bad shapes", async () => {
     const cases: [Record<string, unknown>, string][] = [
       [{ enabled: "yes" }, "enabled must be a boolean"],
       [{ model: 5 }, "model must be a string"],
-      [{ maxContextTokens: 0 }, "maxContextTokens must be a positive integer or null"],
-      [{ maxContextTokens: -1 }, "maxContextTokens must be a positive integer or null"],
-      [{ maxContextTokens: 1.5 }, "maxContextTokens must be a positive integer or null"],
-      [{ maxContextTokens: "1000000" }, "maxContextTokens must be a positive integer or null"],
+      [
+        { maxContextTokens: 0 },
+        "maxContextTokens must be a positive integer or null",
+      ],
+      [
+        { maxContextTokens: -1 },
+        "maxContextTokens must be a positive integer or null",
+      ],
+      [
+        { maxContextTokens: 1.5 },
+        "maxContextTokens must be a positive integer or null",
+      ],
+      [
+        { maxContextTokens: "1000000" },
+        "maxContextTokens must be a positive integer or null",
+      ],
       [{ alwaysEnableEffort: "on" }, "alwaysEnableEffort must be a boolean"],
       [{ autoContext: "on" }, "autoContext must be a boolean"],
       [{ injectAgents: "on" }, "injectAgents must be a boolean"],
-      [{ agentRouting: "random" }, 'agentRouting must be "pinned" or "dynamic"'],
-      [{ blockedSkills: "claude-api" }, "blockedSkills must be an array of non-empty strings, or null"],
-      [{ blockedSkills: [""] }, "blockedSkills must be an array of non-empty strings, or null"],
-      [{ blockedSkills: [1] }, "blockedSkills must be an array of non-empty strings, or null"],
-      [{ autoCompactWindow: 50_000 }, "autoCompactWindow must be an integer between 100000 and 1000000, or null"],
-      [{ autoCompactWindow: 2_000_000 }, "autoCompactWindow must be an integer between 100000 and 1000000, or null"],
-      [{ autoCompactWindow: 350_000.5 }, "autoCompactWindow must be an integer between 100000 and 1000000, or null"],
-      [{ autoCompactWindow: "350000" }, "autoCompactWindow must be an integer between 100000 and 1000000, or null"],
-      [{ modelMap: ["a"] }, "modelMap must be an object of string->string, or null"],
+      [
+        { agentRouting: "random" },
+        'agentRouting must be "pinned" or "dynamic"',
+      ],
+      [
+        { blockedSkills: "claude-api" },
+        "blockedSkills must be an array of non-empty strings, or null",
+      ],
+      [
+        { blockedSkills: [""] },
+        "blockedSkills must be an array of non-empty strings, or null",
+      ],
+      [
+        { blockedSkills: [1] },
+        "blockedSkills must be an array of non-empty strings, or null",
+      ],
+      [
+        { autoCompactWindow: 50_000 },
+        "autoCompactWindow must be an integer between 100000 and 1000000, or null",
+      ],
+      [
+        { autoCompactWindow: 2_000_000 },
+        "autoCompactWindow must be an integer between 100000 and 1000000, or null",
+      ],
+      [
+        { autoCompactWindow: 350_000.5 },
+        "autoCompactWindow must be an integer between 100000 and 1000000, or null",
+      ],
+      [
+        { autoCompactWindow: "350000" },
+        "autoCompactWindow must be an integer between 100000 and 1000000, or null",
+      ],
+      [
+        { modelMap: ["a"] },
+        "modelMap must be an object of string->string, or null",
+      ],
       [{ modelMap: { "": "x" } }, "modelMap entries must be non-empty strings"],
       [{ modelMap: { a: "" } }, "modelMap entries must be non-empty strings"],
       [{ modelMap: { a: 3 } }, "modelMap entries must be non-empty strings"],
@@ -588,7 +742,7 @@ test("GET /api/claude-code reports Auto-connect support on Darwin", async () => 
   try {
     const r = await fetch(new URL("/api/claude-code", server.url));
     expect(r.status).toBe(200);
-    const d = await r.json() as Record<string, any>;
+    const d = (await r.json()) as Record<string, any>;
     expect(d.autoConnectSupported).toBe(true);
   } finally {
     server.stop(true);
@@ -605,9 +759,9 @@ test("GET /api/claude-code reports Auto-connect unsupported outside Darwin", asy
   try {
     const r = await fetch(new URL("/api/claude-code", server.url));
     expect(r.status).toBe(200);
-    const d = await r.json() as Record<string, any>;
-    expect(d.systemEnv).toBe(true);              // raw stored preference
-    expect(d.autoConnectSupported).toBe(false);  // effective capability
+    const d = (await r.json()) as Record<string, any>;
+    expect(d.systemEnv).toBe(true); // raw stored preference
+    expect(d.autoConnectSupported).toBe(false); // effective capability
   } finally {
     server.stop(true);
   }
@@ -616,16 +770,23 @@ test("GET /api/claude-code reports Auto-connect unsupported outside Darwin", asy
 test("Claude Desktop profile GET, PUT and apply round-trip four-family assignments", async () => {
   const server = startServer(0);
   try {
-    const initial = await fetch(new URL("/api/claude-desktop", server.url)).then(r => r.json()) as Record<string, any>;
+    const initial = (await fetch(
+      new URL("/api/claude-desktop", server.url),
+    ).then((r) => r.json())) as Record<string, any>;
     expect(initial.profile.version).toBe(1);
-    expect(initial.models.some((model: { route: string }) => model.route === "mock/test-model")).toBe(true);
+    expect(
+      initial.models.some(
+        (model: { route: string }) => model.route === "mock/test-model",
+      ),
+    ).toBe(true);
     expect(initial.profile.assignments["mock/test-model"].family).toBe("opus");
 
     const edited = structuredClone(initial.profile);
     edited.assignments["mock/test-model"].family = "sonnet";
-    edited.defaults.opus = Object.keys(edited.assignments)
-      .filter(route => edited.assignments[route].family === "opus")
-      .sort()[0] ?? null;
+    edited.defaults.opus =
+      Object.keys(edited.assignments)
+        .filter((route) => edited.assignments[route].family === "opus")
+        .sort()[0] ?? null;
     edited.defaults.sonnet = "mock/test-model";
     const put = await fetch(new URL("/api/claude-desktop", server.url), {
       method: "PUT",
@@ -633,19 +794,34 @@ test("Claude Desktop profile GET, PUT and apply round-trip four-family assignmen
       body: JSON.stringify({ profile: edited }),
     });
     expect(put.status).toBe(200);
-    expect(loadConfig().claudeCode?.desktopProfile?.defaults.sonnet).toBe("mock/test-model");
+    expect(loadConfig().claudeCode?.desktopProfile?.defaults.sonnet).toBe(
+      "mock/test-model",
+    );
 
-    const alias = loadConfig().claudeCode?.desktopProfile?.assignments["mock/test-model"]?.alias;
-    const discovery = await fetch(new URL("/v1/models?flavor=anthropic", server.url)).then(r => r.json()) as { data: Array<{ id: string }> };
-    expect(discovery.data.some(model => model.id === alias)).toBe(true);
+    const alias =
+      loadConfig().claudeCode?.desktopProfile?.assignments["mock/test-model"]
+        ?.alias;
+    const discovery = (await fetch(
+      new URL("/v1/models?flavor=anthropic", server.url),
+    ).then((r) => r.json())) as { data: Array<{ id: string }> };
+    expect(discovery.data.some((model) => model.id === alias)).toBe(true);
 
-    const apply = await fetch(new URL("/api/claude-desktop/apply", server.url), { method: "POST" });
+    const apply = await fetch(
+      new URL("/api/claude-desktop/apply", server.url),
+      { method: "POST" },
+    );
     expect(apply.status).toBe(200);
-    const result = await apply.json() as { path: string; applied: boolean };
+    const result = (await apply.json()) as { path: string; applied: boolean };
     expect(result.applied).toBe(true);
-    expect(result.path.startsWith(process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR!)).toBe(true);
-    const appliedConfig = JSON.parse(readFileSync(result.path, "utf8")) as { inferenceGatewayBaseUrl: string };
-    expect(appliedConfig.inferenceGatewayBaseUrl).toBe(new URL(server.url).origin);
+    expect(
+      result.path.startsWith(process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR!),
+    ).toBe(true);
+    const appliedConfig = JSON.parse(readFileSync(result.path, "utf8")) as {
+      inferenceGatewayBaseUrl: string;
+    };
+    expect(appliedConfig.inferenceGatewayBaseUrl).toBe(
+      new URL(server.url).origin,
+    );
   } finally {
     server.stop(true);
   }
@@ -658,7 +834,13 @@ test("Claude Desktop PUT rejects invalid JSON profile without mutating saved con
     const put = await fetch(new URL("/api/claude-desktop", server.url), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ profile: { version: 1, assignments: {}, defaults: { opus: "missing", fable: null, sonnet: null, haiku: null } } }),
+      body: JSON.stringify({
+        profile: {
+          version: 1,
+          assignments: {},
+          defaults: { opus: "missing", fable: null, sonnet: null, haiku: null },
+        },
+      }),
     });
     expect(put.status).toBe(400);
     expect(loadConfig()).toEqual(before);
@@ -673,19 +855,36 @@ test("Claude Desktop PUT retains but cannot move an unavailable route", async ()
     desktopProfile: {
       version: 1,
       assignments: {
-        "missing/old-model": { family: "opus", alias: "claude-opus-4-8-20260101" },
+        "missing/old-model": {
+          family: "opus",
+          alias: "claude-opus-4-8-20260101",
+        },
       },
-      defaults: { opus: "missing/old-model", fable: null, sonnet: null, haiku: null },
+      defaults: {
+        opus: "missing/old-model",
+        fable: null,
+        sonnet: null,
+        haiku: null,
+      },
     },
   };
   saveConfig(seeded);
   const server = startServer(0);
   try {
-    const state = await fetch(new URL("/api/claude-desktop", server.url)).then(r => r.json()) as Record<string, any>;
-    expect(state.models.find((model: { route: string }) => model.route === "missing/old-model")?.available).toBe(false);
+    const state = (await fetch(new URL("/api/claude-desktop", server.url)).then(
+      (r) => r.json(),
+    )) as Record<string, any>;
+    expect(
+      state.models.find(
+        (model: { route: string }) => model.route === "missing/old-model",
+      )?.available,
+    ).toBe(false);
     const edited = structuredClone(state.profile);
     edited.assignments["missing/old-model"].family = "haiku";
-    edited.defaults.opus = Object.keys(edited.assignments).filter(route => edited.assignments[route].family === "opus").sort()[0] ?? null;
+    edited.defaults.opus =
+      Object.keys(edited.assignments)
+        .filter((route) => edited.assignments[route].family === "opus")
+        .sort()[0] ?? null;
     edited.defaults.haiku = "missing/old-model";
     const put = await fetch(new URL("/api/claude-desktop", server.url), {
       method: "PUT",
@@ -693,8 +892,13 @@ test("Claude Desktop PUT retains but cannot move an unavailable route", async ()
       body: JSON.stringify({ profile: edited }),
     });
     expect(put.status).toBe(400);
-    expect((await put.json() as { error: string }).error).toContain("사용할 수 없는 모델");
-    expect(loadConfig().claudeCode?.desktopProfile?.assignments["missing/old-model"]?.family).toBe("opus");
+    expect(((await put.json()) as { error: string }).error).toContain(
+      "사용할 수 없는 모델",
+    );
+    expect(
+      loadConfig().claudeCode?.desktopProfile?.assignments["missing/old-model"]
+        ?.family,
+    ).toBe("opus");
   } finally {
     server.stop(true);
   }

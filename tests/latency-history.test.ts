@@ -7,8 +7,18 @@ const readRecentUsageEntries = spyOn(usageLog, "readRecentUsageEntries");
 
 function entriesFor(bucketStartMs: number): PersistedUsageEntry[] {
   return [
-    { provider: "p1", model: "m1", durationMs: 100, timestamp: bucketStartMs + 1_000 },
-    { provider: "p1", model: "m1", durationMs: 300, timestamp: bucketStartMs + 2_000 },
+    {
+      provider: "p1",
+      model: "m1",
+      durationMs: 100,
+      timestamp: bucketStartMs + 1_000,
+    },
+    {
+      provider: "p1",
+      model: "m1",
+      durationMs: 300,
+      timestamp: bucketStartMs + 2_000,
+    },
   ] as unknown as PersistedUsageEntry[];
 }
 
@@ -20,7 +30,12 @@ describe("p50DurationForModel window cache", () => {
 
     const now = t0 + 5_000;
     const first = p50DurationForModel("p1", "m1", now - 60_000, now);
-    const second = p50DurationForModel("p1", "m1", (now + 4_000) - 60_000, now + 4_000);
+    const second = p50DurationForModel(
+      "p1",
+      "m1",
+      now + 4_000 - 60_000,
+      now + 4_000,
+    );
 
     expect(first).toBe(200);
     expect(second).toBe(200);
@@ -30,11 +45,29 @@ describe("p50DurationForModel window cache", () => {
   test("filters samples against the exact requested sinceMs", () => {
     readRecentUsageEntries.mockReset();
     const t0 = Date.UTC(2026, 7, 22, 10, 30, 0);
-    readRecentUsageEntries.mockImplementation(() => [
-      { provider: "p1", model: "m1", durationMs: 999, timestamp: t0 - 59_000 },
-      { provider: "p1", model: "m1", durationMs: 100, timestamp: t0 - 49_000 },
-      { provider: "p1", model: "m1", durationMs: 300, timestamp: t0 - 48_000 },
-    ] as unknown as PersistedUsageEntry[]);
+    readRecentUsageEntries.mockImplementation(
+      () =>
+        [
+          {
+            provider: "p1",
+            model: "m1",
+            durationMs: 999,
+            timestamp: t0 - 59_000,
+          },
+          {
+            provider: "p1",
+            model: "m1",
+            durationMs: 100,
+            timestamp: t0 - 49_000,
+          },
+          {
+            provider: "p1",
+            model: "m1",
+            durationMs: 300,
+            timestamp: t0 - 48_000,
+          },
+        ] as unknown as PersistedUsageEntry[],
+    );
 
     expect(p50DurationForModel("p1", "m1", t0 - 50_000, t0)).toBe(200);
   });

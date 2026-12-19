@@ -14,7 +14,7 @@ function hasHeaderCaseInsensitive(
   name: string,
 ): boolean {
   const target = name.toLowerCase();
-  return Object.keys(headers ?? {}).some(key => key.toLowerCase() === target);
+  return Object.keys(headers ?? {}).some((key) => key.toLowerCase() === target);
 }
 
 function withoutUserOverridden(
@@ -22,7 +22,9 @@ function withoutUserOverridden(
   userHeaders: Record<string, string> | undefined,
 ): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(defaults).filter(([name]) => !hasHeaderCaseInsensitive(userHeaders, name)),
+    Object.entries(defaults).filter(
+      ([name]) => !hasHeaderCaseInsensitive(userHeaders, name),
+    ),
   );
 }
 
@@ -35,7 +37,10 @@ export function resolveGithubCopilotTransport(
   provider: OcxProviderTransport,
   apiBaseUrl?: string,
 ): OcxProviderTransport {
-  const stableDefaults = withoutUserOverridden(GITHUB_COPILOT_EDITOR_HEADERS, provider.headers);
+  const stableDefaults = withoutUserOverridden(
+    GITHUB_COPILOT_EDITOR_HEADERS,
+    provider.headers,
+  );
   const headers = {
     ...stableDefaults,
     ...(provider.headers ?? {}),
@@ -43,11 +48,14 @@ export function resolveGithubCopilotTransport(
   // Fail closed: the OAuth bearer only ever goes to an allowlisted *.githubcopilot.com
   // host. A legacy/crafted credential without endpoints.api, or a user-edited baseUrl,
   // must not redirect the token — fall back to the canonical default instead.
-  const baseUrl = provider.authMode === "oauth"
-    ? validateCopilotApiBaseUrl(apiBaseUrl)
-      ?? validateCopilotApiBaseUrl(provider.baseUrl)
-      ?? GITHUB_COPILOT_DEFAULT_API_BASE
-    : apiBaseUrl?.trim() || provider.baseUrl || GITHUB_COPILOT_DEFAULT_API_BASE;
+  const baseUrl =
+    provider.authMode === "oauth"
+      ? (validateCopilotApiBaseUrl(apiBaseUrl) ??
+        validateCopilotApiBaseUrl(provider.baseUrl) ??
+        GITHUB_COPILOT_DEFAULT_API_BASE)
+      : apiBaseUrl?.trim() ||
+        provider.baseUrl ||
+        GITHUB_COPILOT_DEFAULT_API_BASE;
   return {
     ...provider,
     baseUrl,

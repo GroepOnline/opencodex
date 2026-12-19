@@ -7,7 +7,9 @@ import { interactiveConfirm } from "../src/cli/interactive-confirm";
  * keypress path), and the output side records everything painted.
  */
 function makeTty() {
-  const input = new PassThrough() as unknown as NodeJS.ReadStream & { isRaw: boolean };
+  const input = new PassThrough() as unknown as NodeJS.ReadStream & {
+    isRaw: boolean;
+  };
   input.isRaw = false;
   input.setRawMode = ((mode: boolean) => {
     input.isRaw = mode;
@@ -18,16 +20,26 @@ function makeTty() {
   const output = new PassThrough() as unknown as NodeJS.WriteStream;
   const write = output.write.bind(output);
   output.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
-    frames.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+    frames.push(
+      typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"),
+    );
     return write(chunk as string, ...(rest as []));
   }) as NodeJS.WriteStream["write"];
 
   return { input, output, frames };
 }
 
-async function ask(keys: string[], defaultYes = false): Promise<{ answer: boolean; frames: string[]; raw: boolean }> {
+async function ask(
+  keys: string[],
+  defaultYes = false,
+): Promise<{ answer: boolean; frames: string[]; raw: boolean }> {
   const { input, output, frames } = makeTty();
-  const pending = interactiveConfirm({ question: "Star it?", defaultYes, input, output });
+  const pending = interactiveConfirm({
+    question: "Star it?",
+    defaultYes,
+    input,
+    output,
+  });
   for (const key of keys) input.write(key);
   const answer = await pending;
   return { answer, frames, raw: input.isRaw };
@@ -72,11 +84,21 @@ describe("interactiveConfirm", () => {
   test("without raw mode it falls back to a typed answer honoring the same default", async () => {
     const input = new PassThrough() as unknown as NodeJS.ReadStream;
     const output = new PassThrough() as unknown as NodeJS.WriteStream;
-    const declined = interactiveConfirm({ question: "Star it?", defaultYes: false, input, output });
+    const declined = interactiveConfirm({
+      question: "Star it?",
+      defaultYes: false,
+      input,
+      output,
+    });
     input.write("\n");
     expect(await declined).toBe(false);
 
-    const accepted = interactiveConfirm({ question: "Star it?", defaultYes: true, input, output });
+    const accepted = interactiveConfirm({
+      question: "Star it?",
+      defaultYes: true,
+      input,
+      output,
+    });
     input.write("\n");
     expect(await accepted).toBe(true);
   });

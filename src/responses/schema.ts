@@ -1,37 +1,76 @@
 import * as z from "zod/v4";
 
-const inputTextSchema = z.object({ type: z.literal("input_text"), text: z.string() });
-const plainTextSchema = z.object({ type: z.literal("text"), text: z.string() });
-const inputImageBlockSchema = z.object({
-  type: z.literal("input_image"),
-  // codex-rs ImageDetail: auto|low|high|original (view_image --detail original).
-  detail: z.enum(["auto", "low", "high", "original"]).optional(),
-  image_url: z.string().optional(),
-  file_id: z.string().optional(),
-}).refine(v => typeof v.image_url === "string" || typeof v.file_id === "string", {
-  message: "input_image requires at least one of image_url or file_id",
+const inputTextSchema = z.object({
+  type: z.literal("input_text"),
+  text: z.string(),
 });
+const plainTextSchema = z.object({ type: z.literal("text"), text: z.string() });
+const inputImageBlockSchema = z
+  .object({
+    type: z.literal("input_image"),
+    // codex-rs ImageDetail: auto|low|high|original (view_image --detail original).
+    detail: z.enum(["auto", "low", "high", "original"]).optional(),
+    image_url: z.string().optional(),
+    file_id: z.string().optional(),
+  })
+  .refine(
+    (v) => typeof v.image_url === "string" || typeof v.file_id === "string",
+    {
+      message: "input_image requires at least one of image_url or file_id",
+    },
+  );
 const inputFileBlockSchema = z.object({
   type: z.literal("input_file"),
   file_id: z.string().optional(),
   filename: z.string().optional(),
   file_data: z.string().optional(),
 });
-const outputTextSchema = z.object({ type: z.literal("output_text"), text: z.string() });
-const outputRefusalSchema = z.object({ type: z.literal("refusal"), refusal: z.string() });
-const summaryTextSchema = z.object({ type: z.literal("summary_text"), text: z.string() });
-const reasoningTextSchema = z.object({ type: z.literal("reasoning_text"), text: z.string() });
+const outputTextSchema = z.object({
+  type: z.literal("output_text"),
+  text: z.string(),
+});
+const outputRefusalSchema = z.object({
+  type: z.literal("refusal"),
+  refusal: z.string(),
+});
+const summaryTextSchema = z.object({
+  type: z.literal("summary_text"),
+  text: z.string(),
+});
+const reasoningTextSchema = z.object({
+  type: z.literal("reasoning_text"),
+  text: z.string(),
+});
 // codex-rs FunctionCallOutputContentItem (protocol/src/models.rs): input_text | input_image | encrypted_content.
-const encryptedContentBlockSchema = z.object({ type: z.literal("encrypted_content"), encrypted_content: z.string() });
+const encryptedContentBlockSchema = z.object({
+  type: z.literal("encrypted_content"),
+  encrypted_content: z.string(),
+});
 
-const inputContentBlockSchema = z.union([inputTextSchema, plainTextSchema, inputImageBlockSchema, inputFileBlockSchema]);
-const outputContentBlockSchema = z.union([outputTextSchema, plainTextSchema, outputRefusalSchema]);
+const inputContentBlockSchema = z.union([
+  inputTextSchema,
+  plainTextSchema,
+  inputImageBlockSchema,
+  inputFileBlockSchema,
+]);
+const outputContentBlockSchema = z.union([
+  outputTextSchema,
+  plainTextSchema,
+  outputRefusalSchema,
+]);
 // Tool outputs on the wire mix codex-rs FunctionCallOutputContentItem with legacy output blocks.
 const toolOutputContentBlockSchema = z.union([
-  outputTextSchema, plainTextSchema, outputRefusalSchema,
-  inputTextSchema, inputImageBlockSchema, encryptedContentBlockSchema,
+  outputTextSchema,
+  plainTextSchema,
+  outputRefusalSchema,
+  inputTextSchema,
+  inputImageBlockSchema,
+  encryptedContentBlockSchema,
 ]);
-const toolOutputSchema = z.union([z.string(), z.array(toolOutputContentBlockSchema)]);
+const toolOutputSchema = z.union([
+  z.string(),
+  z.array(toolOutputContentBlockSchema),
+]);
 
 const userMessageItemSchema = z.object({
   type: z.literal("message").optional(),
@@ -107,11 +146,18 @@ export const toolSchema = z.object({
 const builtinToolSchema = z.object({ type: z.string() }).loose();
 
 const hostedToolType = z.enum([
-  "web_search_preview", "file_search", "computer_use_preview",
-  "code_interpreter", "image_generation", "mcp",
+  "web_search_preview",
+  "file_search",
+  "computer_use_preview",
+  "code_interpreter",
+  "image_generation",
+  "mcp",
 ]);
 
-const allowedToolEntrySchema = z.object({ type: z.string(), name: z.string().optional() });
+const allowedToolEntrySchema = z.object({
+  type: z.string(),
+  name: z.string().optional(),
+});
 
 export const toolChoiceSchema = z.union([
   z.literal("auto"),
@@ -120,7 +166,11 @@ export const toolChoiceSchema = z.union([
   z.object({ type: z.literal("function"), name: z.string().min(1) }),
   z.object({ type: z.literal("custom"), name: z.string().min(1) }),
   z.object({ type: hostedToolType }),
-  z.object({ type: z.literal("allowed_tools"), mode: z.enum(["auto", "required"]), tools: z.array(allowedToolEntrySchema) }),
+  z.object({
+    type: z.literal("allowed_tools"),
+    mode: z.enum(["auto", "required"]),
+    tools: z.array(allowedToolEntrySchema),
+  }),
 ]);
 
 export const reasoningConfigSchema = z.object({

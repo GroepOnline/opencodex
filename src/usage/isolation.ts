@@ -1,12 +1,5 @@
 import { lstatSync, readlinkSync } from "node:fs";
-import {
-  dirname,
-  isAbsolute,
-  join,
-  parse,
-  resolve,
-  sep,
-} from "node:path";
+import { dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 
 const MAX_SYMLINK_DEPTH = 40;

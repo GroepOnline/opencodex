@@ -2,11 +2,18 @@ import { fetchMainAccountInfo, listCodexAuthAccounts } from "../codex/auth-api";
 import { MAIN_CODEX_ACCOUNT_ID } from "../codex/main-account";
 import { hasOwnProvider, resolveEnvValue } from "../config";
 import { getValidAccessToken, getValidAccessTokenForAccount } from "../oauth";
-import { getAccountCredential, getAccountSet, getCredential } from "../oauth/store";
+import {
+  getAccountCredential,
+  getAccountSet,
+  getCredential,
+} from "../oauth/store";
 import { antigravityUserAgent } from "../adapters/client-fingerprint";
 import { getProviderRegistryEntry, providerCodexAccountMode } from "./registry";
 import type { OcxConfig, OcxProviderConfig } from "../types";
-import { isCanonicalOpenAiForwardProvider, OPENAI_CODEX_PROVIDER_ID } from "./openai-tiers";
+import {
+  isCanonicalOpenAiForwardProvider,
+  OPENAI_CODEX_PROVIDER_ID,
+} from "./openai-tiers";
 
 /** Match oauth/index REFRESH_SKEW_MS — use stored access without refresh when still fresh. */
 const ACCOUNT_TOKEN_SKEW_MS = 60_000;
@@ -49,8 +56,12 @@ export interface ProviderQuotaResponse {
   reports: ProviderQuotaReport[];
 }
 
-let cache: { key: string; ts: number; response: ProviderQuotaResponse } | null = null;
-const inflight = new Map<string, { epoch: number; promise: Promise<ProviderQuotaResponse> }>();
+let cache: { key: string; ts: number; response: ProviderQuotaResponse } | null =
+  null;
+const inflight = new Map<
+  string,
+  { epoch: number; promise: Promise<ProviderQuotaResponse> }
+>();
 /** Bumped on cache clear and on force-refresh start; stale-epoch probes lose commit authority. */
 let invalidationEpoch = 0;
 
@@ -62,18 +73,25 @@ export function clearProviderQuotaCache(): void {
 
 function cacheKey(config: OcxConfig): string {
   const providers = Object.entries(config.providers)
-    .map(([name, provider]) => `${name}:${provider.adapter}:${provider.authMode ?? "key"}:${providerCodexAccountMode(name, provider) ?? "none"}:${provider.disabled === true ? "off" : "on"}:${provider.baseUrl}`)
+    .map(
+      ([name, provider]) =>
+        `${name}:${provider.adapter}:${provider.authMode ?? "key"}:${providerCodexAccountMode(name, provider) ?? "none"}:${provider.disabled === true ? "off" : "on"}:${provider.baseUrl}`,
+    )
     .sort()
     .join("|");
   return `${config.defaultProvider}|${config.activeCodexAccountId ?? ""}|${providers}`;
 }
 
-function hasQuotaRows(quota: ProviderQuota | null | undefined): quota is ProviderQuota {
+function hasQuotaRows(
+  quota: ProviderQuota | null | undefined,
+): quota is ProviderQuota {
   if (!quota) return false;
-  return typeof quota.fiveHourPercent === "number"
-    || typeof quota.weeklyPercent === "number"
-    || typeof quota.monthlyPercent === "number"
-    || !!quota.customWindows?.some(window => typeof window.percent === "number");
+  return (
+    typeof quota.fiveHourPercent === "number" ||
+    typeof quota.weeklyPercent === "number" ||
+    typeof quota.monthlyPercent === "number" ||
+    !!quota.customWindows?.some((window) => typeof window.percent === "number")
+  );
 }
 
 function providerLabel(providerId: string): string {
@@ -81,14 +99,16 @@ function providerLabel(providerId: string): string {
 }
 
 function normalizeResetAt(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isFinite(value)) return value > 10_000_000_000 ? value : value * 1000;
+  if (typeof value === "number" && Number.isFinite(value))
+    return value > 10_000_000_000 ? value : value * 1000;
   if (typeof value === "string" && value.trim()) {
     const trimmed = value.trim();
     // Cursor Connect RPC returns billingCycleEnd as a unix-ms decimal string ("1771077734000").
     // Date.parse treats that as invalid; numeric epoch strings must be handled explicitly.
     if (/^\d+(\.\d+)?$/.test(trimmed)) {
       const numeric = Number(trimmed);
-      if (Number.isFinite(numeric)) return numeric > 10_000_000_000 ? numeric : numeric * 1000;
+      if (Number.isFinite(numeric))
+        return numeric > 10_000_000_000 ? numeric : numeric * 1000;
     }
     const parsed = Date.parse(trimmed);
     return Number.isFinite(parsed) ? parsed : undefined;
@@ -107,18 +127,32 @@ function toFiniteNumber(value: unknown): number | undefined {
 
 function normalizePercent(value: unknown): number | undefined {
   const numeric = toFiniteNumber(value);
-  return numeric === undefined ? undefined : Math.max(0, Math.min(100, numeric));
+  return numeric === undefined
+    ? undefined
+    : Math.max(0, Math.min(100, numeric));
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
 }
 
-function isBuiltInChatGptForwardProvider(name: string, provider: OcxProviderConfig): boolean {
-  return name === OPENAI_CODEX_PROVIDER_ID && isCanonicalOpenAiForwardProvider(provider);
+function isBuiltInChatGptForwardProvider(
+  name: string,
+  provider: OcxProviderConfig,
+): boolean {
+  return (
+    name === OPENAI_CODEX_PROVIDER_ID &&
+    isCanonicalOpenAiForwardProvider(provider)
+  );
 }
 
-function report(provider: string, source: string, quota: ProviderQuota): ProviderQuotaReport | null {
+function report(
+  provider: string,
+  source: string,
+  quota: ProviderQuota,
+): ProviderQuotaReport | null {
   if (!hasQuotaRows(quota)) return null;
   return {
     provider,
@@ -137,15 +171,23 @@ async function fetchChatGptForwardQuota(
 ): Promise<ProviderQuotaReport | null> {
   if (providerCodexAccountMode(provider, providerConfig) === "direct") {
     const main = await fetchMainAccountInfo(forceRefresh);
-    const quota = main.quota ? { ...main.quota, updatedAt: Date.now() } as ProviderQuota : null;
+    const quota = main.quota
+      ? ({ ...main.quota, updatedAt: Date.now() } as ProviderQuota)
+      : null;
     return quota ? report(provider, "chatgpt:wham", quota) : null;
   }
   const accounts = await listCodexAuthAccounts(config, forceRefresh);
   const activeId = config.activeCodexAccountId || MAIN_CODEX_ACCOUNT_ID;
-  const active = accounts.find(account => account.id === activeId)
-    ?? accounts.find(account => account.id === MAIN_CODEX_ACCOUNT_ID)
-    ?? accounts[0];
-  const quota = active?.quota ? { ...active.quota, updatedAt: active.quota.updatedAt ?? Date.now() } as ProviderQuota : null;
+  const active =
+    accounts.find((account) => account.id === activeId) ??
+    accounts.find((account) => account.id === MAIN_CODEX_ACCOUNT_ID) ??
+    accounts[0];
+  const quota = active?.quota
+    ? ({
+        ...active.quota,
+        updatedAt: active.quota.updatedAt ?? Date.now(),
+      } as ProviderQuota)
+    : null;
   return quota ? report(provider, "chatgpt:wham", quota) : null;
 }
 
@@ -154,7 +196,9 @@ function centsValue(value: unknown): number | undefined {
   return rec ? toFiniteNumber(rec.val) : undefined;
 }
 
-async function fetchXaiQuota(provider: string): Promise<ProviderQuotaReport | null> {
+async function fetchXaiQuota(
+  provider: string,
+): Promise<ProviderQuotaReport | null> {
   let accessToken: string;
   try {
     accessToken = await getValidAccessToken("xai");
@@ -162,7 +206,10 @@ async function fetchXaiQuota(provider: string): Promise<ProviderQuotaReport | nu
     return null;
   }
   const response = await fetch("https://cli-chat-proxy.grok.com/v1/billing", {
-    headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` },
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) return null;
@@ -171,7 +218,8 @@ async function fetchXaiQuota(provider: string): Promise<ProviderQuotaReport | nu
   if (!config) return null;
   const limitCents = centsValue(config.monthlyLimit);
   const usedCents = centsValue(config.used);
-  if (limitCents === undefined || usedCents === undefined || limitCents <= 0) return null;
+  if (limitCents === undefined || usedCents === undefined || limitCents <= 0)
+    return null;
   const percent = normalizePercent((usedCents / limitCents) * 100);
   if (percent === undefined) return null;
   const quota: ProviderQuota = {
@@ -182,7 +230,9 @@ async function fetchXaiQuota(provider: string): Promise<ProviderQuotaReport | nu
   return report(provider, "xai:grok-billing", quota);
 }
 
-function parseClaudeBucket(value: unknown): { percent?: number; resetAt?: number } | null {
+function parseClaudeBucket(
+  value: unknown,
+): { percent?: number; resetAt?: number } | null {
   const rec = asRecord(value);
   if (!rec) return null;
   const percent = normalizePercent(rec.utilization);
@@ -194,7 +244,9 @@ function parseClaudeBucket(value: unknown): { percent?: number; resetAt?: number
 /** Claude's OAuth usage endpoint, probed with ONE account's own bearer token. */
 const anthropicUsageInflight = new Map<string, Promise<ProviderQuota | null>>();
 
-async function fetchAnthropicUsageQuota(accessToken: string): Promise<ProviderQuota | null> {
+async function fetchAnthropicUsageQuota(
+  accessToken: string,
+): Promise<ProviderQuota | null> {
   const joinable = anthropicUsageInflight.get(accessToken);
   if (joinable) return joinable;
 
@@ -204,7 +256,8 @@ async function fetchAnthropicUsageQuota(accessToken: string): Promise<ProviderQu
         Accept: "application/json, text/plain, */*",
         "Content-Type": "application/json",
         "User-Agent": "claude-cli/2.1.63 (external, cli)",
-        "anthropic-beta": "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05",
+        "anthropic-beta":
+          "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05",
         Authorization: `Bearer ${accessToken}`,
       },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -217,29 +270,50 @@ async function fetchAnthropicUsageQuota(accessToken: string): Promise<ProviderQu
     const opus = parseClaudeBucket(body.seven_day_opus);
     const sonnet = parseClaudeBucket(body.seven_day_sonnet);
     const customWindows: ProviderQuotaWindow[] = [];
-    if (opus?.percent !== undefined) customWindows.push({ label: "Opus", percent: opus.percent, ...(opus.resetAt !== undefined ? { resetAt: opus.resetAt } : {}) });
-    if (sonnet?.percent !== undefined) customWindows.push({ label: "Sonnet", percent: sonnet.percent, ...(sonnet.resetAt !== undefined ? { resetAt: sonnet.resetAt } : {}) });
+    if (opus?.percent !== undefined)
+      customWindows.push({
+        label: "Opus",
+        percent: opus.percent,
+        ...(opus.resetAt !== undefined ? { resetAt: opus.resetAt } : {}),
+      });
+    if (sonnet?.percent !== undefined)
+      customWindows.push({
+        label: "Sonnet",
+        percent: sonnet.percent,
+        ...(sonnet.resetAt !== undefined ? { resetAt: sonnet.resetAt } : {}),
+      });
     const quota: ProviderQuota = {
       // Claude's 5-hour window is a first-class rate limit, same as the Codex login 5h/weekly
       // rows: report it in the canonical fields so the dashboard renders it with the standard
       // "5-hour limit" label and ordering instead of as a generic extra window.
-      ...(fiveHour?.percent !== undefined ? { fiveHourPercent: fiveHour.percent } : {}),
-      ...(fiveHour?.resetAt !== undefined ? { fiveHourResetAt: fiveHour.resetAt } : {}),
-      ...(sevenDay?.percent !== undefined ? { weeklyPercent: sevenDay.percent } : {}),
-      ...(sevenDay?.resetAt !== undefined ? { weeklyResetAt: sevenDay.resetAt } : {}),
+      ...(fiveHour?.percent !== undefined
+        ? { fiveHourPercent: fiveHour.percent }
+        : {}),
+      ...(fiveHour?.resetAt !== undefined
+        ? { fiveHourResetAt: fiveHour.resetAt }
+        : {}),
+      ...(sevenDay?.percent !== undefined
+        ? { weeklyPercent: sevenDay.percent }
+        : {}),
+      ...(sevenDay?.resetAt !== undefined
+        ? { weeklyResetAt: sevenDay.resetAt }
+        : {}),
       ...(customWindows.length > 0 ? { customWindows } : {}),
       updatedAt: Date.now(),
     };
     // Empty / schema-changed payloads must not cache as "success with no bars".
     return hasQuotaRows(quota) ? quota : null;
   })().finally(() => {
-    if (anthropicUsageInflight.get(accessToken) === probe) anthropicUsageInflight.delete(accessToken);
+    if (anthropicUsageInflight.get(accessToken) === probe)
+      anthropicUsageInflight.delete(accessToken);
   });
   anthropicUsageInflight.set(accessToken, probe);
   return probe;
 }
 
-async function fetchAnthropicQuota(provider: string): Promise<ProviderQuotaReport | null> {
+async function fetchAnthropicQuota(
+  provider: string,
+): Promise<ProviderQuotaReport | null> {
   // Capture the account we intend to probe before awaiting — a mid-flight active
   // switch must not seed the wrong account's cache with this response.
   const probedAccountId = getAccountSet("anthropic")?.activeAccountId;
@@ -254,9 +328,14 @@ async function fetchAnthropicQuota(provider: string): Promise<ProviderQuotaRepor
   // Share the active-account probe with the per-account cache so Providers-page
   // loads do not double-hit Anthropic's rate-limited usage endpoint.
   if (probedAccountId) {
-    const stillOwnsToken = getAccountCredential("anthropic", probedAccountId)?.access === accessToken;
+    const stillOwnsToken =
+      getAccountCredential("anthropic", probedAccountId)?.access ===
+      accessToken;
     if (stillOwnsToken) {
-      accountQuotaCache.set(accountCacheKey("anthropic", probedAccountId), { ts: Date.now(), quota });
+      accountQuotaCache.set(accountCacheKey("anthropic", probedAccountId), {
+        ts: Date.now(),
+        quota,
+      });
     }
   }
   return report(provider, "anthropic:oauth-usage", quota);
@@ -296,7 +375,11 @@ export interface ProviderAccountQuota {
 
 /** Providers whose per-account quota can be probed. Extend as other OAuth APIs are covered. */
 export function supportsPerAccountQuota(provider: string): boolean {
-  return provider === "anthropic" || provider === "google-antigravity" || provider === "cursor";
+  return (
+    provider === "anthropic" ||
+    provider === "google-antigravity" ||
+    provider === "cursor"
+  );
 }
 
 function accountCacheKey(provider: string, accountId: string): string {
@@ -307,7 +390,10 @@ function accountCacheKey(provider: string, accountId: string): string {
  * Synchronous last-good per-account quota read for routing. Never probes the network.
  * Returns null when nothing is cached (or the cached row has no bars).
  */
-export function getCachedProviderAccountQuota(provider: string, accountId: string): ProviderQuota | null {
+export function getCachedProviderAccountQuota(
+  provider: string,
+  accountId: string,
+): ProviderQuota | null {
   const entry = accountQuotaCache.get(accountCacheKey(provider, accountId));
   return entry?.quota ?? null;
 }
@@ -354,13 +440,18 @@ export function clearAccountQuotaCache(provider?: string): void {
  * - Background ordinary OAuth (`source !== "local-cli"`) → safe to refresh;
  *   Anthropic's lock only adopts disk credentials for `local-cli` rows.
  */
-async function getTokenForAccountQuotaProbe(provider: string, accountId: string): Promise<string> {
+async function getTokenForAccountQuotaProbe(
+  provider: string,
+  accountId: string,
+): Promise<string> {
   const stored = getAccountCredential(provider, accountId);
   if (!stored) throw new Error("account credential missing");
   if (stored.expires > Date.now() + ACCOUNT_TOKEN_SKEW_MS) return stored.access;
   const activeId = getAccountSet(provider)?.activeAccountId;
   if (activeId !== accountId && stored.source === "local-cli") {
-    throw new Error("background local-cli token expired; skip CLI-adopting refresh for quota probe");
+    throw new Error(
+      "background local-cli token expired; skip CLI-adopting refresh for quota probe",
+    );
   }
   return getValidAccessTokenForAccount(provider, accountId);
 }
@@ -376,7 +467,8 @@ async function fetchAccountQuota(
   // Non-forced reads reuse the TTL window. Forced refresh still joins inflight
   // probes (below) and writes through the same cache so GUI re-renders never
   // stampede upstream after a refresh.
-  if (!forceRefresh && cached && Date.now() - cached.ts < ACCOUNT_QUOTA_TTL_MS) return cached;
+  if (!forceRefresh && cached && Date.now() - cached.ts < ACCOUNT_QUOTA_TTL_MS)
+    return cached;
   const joinable = accountQuotaInflight.get(key);
   if (joinable) return joinable;
 
@@ -387,7 +479,10 @@ async function fetchAccountQuota(
       if (provider === "anthropic") {
         quota = await fetchAnthropicUsageQuota(token);
       } else if (provider === "google-antigravity") {
-        const projectId = getAccountCredential(provider, accountId)?.projectId?.trim();
+        const projectId = getAccountCredential(
+          provider,
+          accountId,
+        )?.projectId?.trim();
         if (!projectId) {
           const entry: AccountQuotaCacheEntry = {
             ts: Date.now(),
@@ -426,7 +521,8 @@ async function fetchAccountQuota(
       return entry;
     }
   })().finally(() => {
-    if (accountQuotaInflight.get(key) === probe) accountQuotaInflight.delete(key);
+    if (accountQuotaInflight.get(key) === probe)
+      accountQuotaInflight.delete(key);
   });
   accountQuotaInflight.set(key, probe);
   return probe;
@@ -444,14 +540,21 @@ export async function fetchProviderAccountQuotas(
   if (!supportsPerAccountQuota(provider)) return [];
   const set = getAccountSet(provider);
   if (!set) return [];
-  return await Promise.all(set.accounts.map(async account => {
-    const entry = await fetchAccountQuota(provider, account.id, forceRefresh, options?.baseUrl);
-    return {
-      accountId: account.id,
-      quota: entry.quota,
-      ...(entry.unavailable ? { unavailable: true as const } : {}),
-    };
-  }));
+  return await Promise.all(
+    set.accounts.map(async (account) => {
+      const entry = await fetchAccountQuota(
+        provider,
+        account.id,
+        forceRefresh,
+        options?.baseUrl,
+      );
+      return {
+        accountId: account.id,
+        quota: entry.quota,
+        ...(entry.unavailable ? { unavailable: true as const } : {}),
+      };
+    }),
+  );
 }
 
 function normalizedBaseUrl(value: string): string | null {
@@ -465,7 +568,9 @@ function normalizedBaseUrl(value: string): string | null {
 }
 
 function quotaResetAt(row: Record<string, unknown>): number | undefined {
-  return normalizeResetAt(row.resetTime ?? row.resetAt ?? row.reset_time ?? row.reset_at);
+  return normalizeResetAt(
+    row.resetTime ?? row.resetAt ?? row.reset_time ?? row.reset_at,
+  );
 }
 
 function isCanonicalKimiCodeBaseUrl(baseUrl: string): boolean {
@@ -473,30 +578,43 @@ function isCanonicalKimiCodeBaseUrl(baseUrl: string): boolean {
 }
 
 /** Prefer the nested `data` shell when the outer object is only an envelope. */
-function unwrapKimiQuotaPayload(value: unknown): Record<string, unknown> | null {
+function unwrapKimiQuotaPayload(
+  value: unknown,
+): Record<string, unknown> | null {
   const body = asRecord(value);
   if (!body) return null;
   const nested = asRecord(body.data);
   if (!nested) return body;
   // A null/non-usable outer field is a placeholder, not data — an envelope like
   // { usage: null, data: { usage: {...} } } must still unwrap to the nested payload.
-  const usable = (field: unknown): boolean => field !== undefined && field !== null;
-  const outerHasUsage = usable(body.usage) || usable(body.limits) || usable(body.totalQuota);
-  const nestedHasUsage = usable(nested.usage) || usable(nested.limits) || usable(nested.totalQuota);
+  const usable = (field: unknown): boolean =>
+    field !== undefined && field !== null;
+  const outerHasUsage =
+    usable(body.usage) || usable(body.limits) || usable(body.totalQuota);
+  const nestedHasUsage =
+    usable(nested.usage) || usable(nested.limits) || usable(nested.totalQuota);
   return !outerHasUsage && nestedHasUsage ? nested : body;
 }
 
-function kimiLimitLabel(item: Record<string, unknown>, detail: Record<string, unknown>): string {
+function kimiLimitLabel(
+  item: Record<string, unknown>,
+  detail: Record<string, unknown>,
+): string {
   return [item.name, item.title, item.scope, detail.name, detail.title]
     .filter((value): value is string => typeof value === "string")
     .join(" ")
     .toLowerCase();
 }
 
-function parseKimiQuotaRow(value: unknown, resetFallback?: Record<string, unknown>): { percent: number; resetAt?: number } | null {
+function parseKimiQuotaRow(
+  value: unknown,
+  resetFallback?: Record<string, unknown>,
+): { percent: number; resetAt?: number } | null {
   const row = asRecord(value);
   if (!row) return null;
-  const resetAt = quotaResetAt(row) ?? (resetFallback ? quotaResetAt(resetFallback) : undefined);
+  const resetAt =
+    quotaResetAt(row) ??
+    (resetFallback ? quotaResetAt(resetFallback) : undefined);
   const limit = toFiniteNumber(row.limit);
   if (limit !== undefined && limit > 0) {
     let used = toFiniteNumber(row.used);
@@ -506,25 +624,54 @@ function parseKimiQuotaRow(value: unknown, resetFallback?: Record<string, unknow
     }
     if (used !== undefined) {
       const percent = normalizePercent((used / limit) * 100);
-      if (percent !== undefined) return { percent, ...(resetAt !== undefined ? { resetAt } : {}) };
+      if (percent !== undefined)
+        return { percent, ...(resetAt !== undefined ? { resetAt } : {}) };
     }
   }
   // Some payloads expose utilisation directly when limit/used arithmetic is absent.
-  const direct = normalizePercent(row.utilization ?? row.percent ?? row.usedPercent ?? row.used_percent);
-  return direct === undefined ? null : { percent: direct, ...(resetAt !== undefined ? { resetAt } : {}) };
+  const direct = normalizePercent(
+    row.utilization ?? row.percent ?? row.usedPercent ?? row.used_percent,
+  );
+  return direct === undefined
+    ? null
+    : { percent: direct, ...(resetAt !== undefined ? { resetAt } : {}) };
 }
 
-function isKimiFiveHourLimit(item: Record<string, unknown>, detail: Record<string, unknown>, window: Record<string, unknown>): boolean {
-  const duration = toFiniteNumber(window.duration ?? item.duration ?? detail.duration);
-  const unit = String(window.timeUnit ?? item.timeUnit ?? detail.timeUnit ?? "").toUpperCase();
-  if ((unit.includes("MINUTE") && duration === 300) || (unit.includes("HOUR") && duration === 5)) return true;
+function isKimiFiveHourLimit(
+  item: Record<string, unknown>,
+  detail: Record<string, unknown>,
+  window: Record<string, unknown>,
+): boolean {
+  const duration = toFiniteNumber(
+    window.duration ?? item.duration ?? detail.duration,
+  );
+  const unit = String(
+    window.timeUnit ?? item.timeUnit ?? detail.timeUnit ?? "",
+  ).toUpperCase();
+  if (
+    (unit.includes("MINUTE") && duration === 300) ||
+    (unit.includes("HOUR") && duration === 5)
+  )
+    return true;
   return /(^|\b)5\s*(?:h|hour)/.test(kimiLimitLabel(item, detail));
 }
 
-function isKimiWeeklyLimit(item: Record<string, unknown>, detail: Record<string, unknown>, window: Record<string, unknown>): boolean {
-  const duration = toFiniteNumber(window.duration ?? item.duration ?? detail.duration);
-  const unit = String(window.timeUnit ?? item.timeUnit ?? detail.timeUnit ?? "").toUpperCase();
-  if ((unit.includes("DAY") && duration === 7) || (unit.includes("HOUR") && duration === 168)) return true;
+function isKimiWeeklyLimit(
+  item: Record<string, unknown>,
+  detail: Record<string, unknown>,
+  window: Record<string, unknown>,
+): boolean {
+  const duration = toFiniteNumber(
+    window.duration ?? item.duration ?? detail.duration,
+  );
+  const unit = String(
+    window.timeUnit ?? item.timeUnit ?? detail.timeUnit ?? "",
+  ).toUpperCase();
+  if (
+    (unit.includes("DAY") && duration === 7) ||
+    (unit.includes("HOUR") && duration === 168)
+  )
+    return true;
   return /weekly|7\s*(?:d|day)/.test(kimiLimitLabel(item, detail));
 }
 
@@ -550,21 +697,43 @@ function parseKimiQuotaPayload(value: unknown): ProviderQuota | null {
     }
   }
   const quota: ProviderQuota = {
-    ...(fiveHour ? {
-      fiveHourPercent: fiveHour.percent,
-      ...(fiveHour.resetAt !== undefined ? { fiveHourResetAt: fiveHour.resetAt } : {}),
-    } : {}),
-    ...(weekly ? {
-      weeklyPercent: weekly.percent,
-      ...(weekly.resetAt !== undefined ? { weeklyResetAt: weekly.resetAt } : {}),
-    } : {}),
-    ...(total ? { customWindows: [{ label: "Total subscription credits", percent: total.percent, ...(total.resetAt !== undefined ? { resetAt: total.resetAt } : {}) }] } : {}),
+    ...(fiveHour
+      ? {
+          fiveHourPercent: fiveHour.percent,
+          ...(fiveHour.resetAt !== undefined
+            ? { fiveHourResetAt: fiveHour.resetAt }
+            : {}),
+        }
+      : {}),
+    ...(weekly
+      ? {
+          weeklyPercent: weekly.percent,
+          ...(weekly.resetAt !== undefined
+            ? { weeklyResetAt: weekly.resetAt }
+            : {}),
+        }
+      : {}),
+    ...(total
+      ? {
+          customWindows: [
+            {
+              label: "Total subscription credits",
+              percent: total.percent,
+              ...(total.resetAt !== undefined
+                ? { resetAt: total.resetAt }
+                : {}),
+            },
+          ],
+        }
+      : {}),
     updatedAt: Date.now(),
   };
   return hasQuotaRows(quota) ? quota : null;
 }
 
-async function resolveKimiQuotaBearer(config: OcxProviderConfig): Promise<string | null> {
+async function resolveKimiQuotaBearer(
+  config: OcxProviderConfig,
+): Promise<string | null> {
   if (config.authMode === "oauth") {
     try {
       return await getValidAccessToken("kimi");
@@ -579,13 +748,19 @@ async function resolveKimiQuotaBearer(config: OcxProviderConfig): Promise<string
   return primary || null;
 }
 
-async function fetchKimiQuota(provider: string, config: OcxProviderConfig): Promise<ProviderQuotaReport | null> {
+async function fetchKimiQuota(
+  provider: string,
+  config: OcxProviderConfig,
+): Promise<ProviderQuotaReport | null> {
   // Never release credentials to a user-edited or lookalike provider host.
   if (!isCanonicalKimiCodeBaseUrl(config.baseUrl)) return null;
   const accessToken = await resolveKimiQuotaBearer(config);
   if (!accessToken) return null;
   const response = await fetch(KIMI_CODE_USAGE_URL, {
-    headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` },
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) return null;
@@ -594,7 +769,10 @@ async function fetchKimiQuota(provider: string, config: OcxProviderConfig): Prom
 }
 
 /** Cursor included usage via api2.cursor.sh (Bearer from OAuth) — unofficial, may change. */
-async function fetchCursorQuota(provider: string, accessTokenOverride?: string): Promise<ProviderQuotaReport | null> {
+async function fetchCursorQuota(
+  provider: string,
+  accessTokenOverride?: string,
+): Promise<ProviderQuotaReport | null> {
   let accessToken: string;
   if (accessTokenOverride) {
     accessToken = accessTokenOverride;
@@ -615,34 +793,49 @@ async function fetchCursorQuota(provider: string, accessTokenOverride?: string):
   // Prefer dashboard period usage (Pro/Team/Ultra spend allowance in USD cents).
   // Field names follow Cursor's Connect RPC shape (limit/remaining/includedSpend), not usedCents.
   try {
-    const periodRes = await fetch("https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage", {
-      method: "POST",
-      headers: {
-        ...authHeaders,
-        "Content-Type": "application/json",
-        "Connect-Protocol-Version": "1",
+    const periodRes = await fetch(
+      "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage",
+      {
+        method: "POST",
+        headers: {
+          ...authHeaders,
+          "Content-Type": "application/json",
+          "Connect-Protocol-Version": "1",
+        },
+        body: "{}",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       },
-      body: "{}",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    );
     if (periodRes.ok) {
       const body = asRecord(await periodRes.json().catch(() => null));
       const planUsage = asRecord(body?.planUsage);
       if (planUsage) {
-        const resetAt = normalizeResetAt(body?.billingCycleEnd ?? planUsage.billingCycleEnd ?? body?.periodEnd);
+        const resetAt = normalizeResetAt(
+          body?.billingCycleEnd ?? planUsage.billingCycleEnd ?? body?.periodEnd,
+        );
 
         // Primary meter: overall included allowance (Cursor Settings → Usage total %).
         // autoPercentUsed / apiPercentUsed are secondary pools and must not replace the total.
-        const limit = toFiniteNumber(planUsage.limit ?? planUsage.limitCents ?? planUsage.totalLimitCents);
-        const remaining = toFiniteNumber(planUsage.remaining ?? planUsage.remainingCents);
-        const includedSpend = toFiniteNumber(planUsage.includedSpend ?? planUsage.usedCents ?? planUsage.used);
+        const limit = toFiniteNumber(
+          planUsage.limit ?? planUsage.limitCents ?? planUsage.totalLimitCents,
+        );
+        const remaining = toFiniteNumber(
+          planUsage.remaining ?? planUsage.remainingCents,
+        );
+        const includedSpend = toFiniteNumber(
+          planUsage.includedSpend ?? planUsage.usedCents ?? planUsage.used,
+        );
         const totalSpend = toFiniteNumber(planUsage.totalSpend);
         let used: number | undefined;
         if (includedSpend !== undefined) used = includedSpend;
-        else if (limit !== undefined && remaining !== undefined) used = Math.max(0, limit - remaining);
+        else if (limit !== undefined && remaining !== undefined)
+          used = Math.max(0, limit - remaining);
         else if (totalSpend !== undefined) used = totalSpend;
-        const totalPercent = normalizePercent(planUsage.totalPercentUsed ?? planUsage.percentUsed)
-          ?? (limit !== undefined && limit > 0 && used !== undefined
+        const totalPercent =
+          normalizePercent(
+            planUsage.totalPercentUsed ?? planUsage.percentUsed,
+          ) ??
+          (limit !== undefined && limit > 0 && used !== undefined
             ? normalizePercent((used / limit) * 100)
             : undefined);
 
@@ -666,10 +859,12 @@ async function fetchCursorQuota(provider: string, accessTokenOverride?: string):
 
         if (totalPercent !== undefined || customWindows.length > 0) {
           const built = report(provider, "cursor:period-usage", {
-            ...(totalPercent !== undefined ? {
-              monthlyPercent: totalPercent,
-              ...(resetAt !== undefined ? { monthlyResetAt: resetAt } : {}),
-            } : {}),
+            ...(totalPercent !== undefined
+              ? {
+                  monthlyPercent: totalPercent,
+                  ...(resetAt !== undefined ? { monthlyResetAt: resetAt } : {}),
+                }
+              : {}),
             ...(customWindows.length > 0 ? { customWindows } : {}),
             updatedAt: Date.now(),
           });
@@ -694,8 +889,9 @@ async function fetchCursorQuota(provider: string, accessTokenOverride?: string):
       if (plan) {
         const used = toFiniteNumber(plan.used);
         const limit = toFiniteNumber(plan.limit);
-        const percent = normalizePercent(plan.totalPercentUsed)
-          ?? (used !== undefined && limit !== undefined && limit > 0
+        const percent =
+          normalizePercent(plan.totalPercentUsed) ??
+          (used !== undefined && limit !== undefined && limit > 0
             ? normalizePercent((used / limit) * 100)
             : undefined);
         if (percent !== undefined) {
@@ -726,7 +922,9 @@ async function fetchCursorQuota(provider: string, accessTokenOverride?: string):
   const gpt4 = asRecord(body["gpt-4"]);
   if (gpt4) {
     used = toFiniteNumber(gpt4.numRequests ?? gpt4.used);
-    limit = toFiniteNumber(gpt4.maxRequestUsage ?? gpt4.limit ?? gpt4.maxRequests);
+    limit = toFiniteNumber(
+      gpt4.maxRequestUsage ?? gpt4.limit ?? gpt4.maxRequests,
+    );
   }
   if (used === undefined || limit === undefined || limit <= 0) {
     for (const [key, value] of Object.entries(body)) {
@@ -734,8 +932,14 @@ async function fetchCursorQuota(provider: string, accessTokenOverride?: string):
       const bucket = asRecord(value);
       if (!bucket) continue;
       const bucketUsed = toFiniteNumber(bucket.numRequests ?? bucket.used);
-      const bucketLimit = toFiniteNumber(bucket.maxRequestUsage ?? bucket.limit ?? bucket.maxRequests);
-      if (bucketUsed !== undefined && bucketLimit !== undefined && bucketLimit > 0) {
+      const bucketLimit = toFiniteNumber(
+        bucket.maxRequestUsage ?? bucket.limit ?? bucket.maxRequests,
+      );
+      if (
+        bucketUsed !== undefined &&
+        bucketLimit !== undefined &&
+        bucketLimit > 0
+      ) {
         used = bucketUsed;
         limit = bucketLimit;
         break;
@@ -745,14 +949,21 @@ async function fetchCursorQuota(provider: string, accessTokenOverride?: string):
   if (used === undefined || limit === undefined || limit <= 0) return null;
   const percent = normalizePercent((used / limit) * 100);
   if (percent === undefined) return null;
-  const startOfMonth = normalizeResetAt(body.startOfMonth ?? body.billingCycleStart);
+  const startOfMonth = normalizeResetAt(
+    body.startOfMonth ?? body.billingCycleStart,
+  );
   // Next reset = same day next month, computed in UTC to avoid timezone-shifted rollover.
-  const monthlyResetAt = startOfMonth !== undefined
-    ? (() => {
-        const start = new Date(startOfMonth);
-        return Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, start.getUTCDate());
-      })()
-    : undefined;
+  const monthlyResetAt =
+    startOfMonth !== undefined
+      ? (() => {
+          const start = new Date(startOfMonth);
+          return Date.UTC(
+            start.getUTCFullYear(),
+            start.getUTCMonth() + 1,
+            start.getUTCDate(),
+          );
+        })()
+      : undefined;
   const built = report(provider, "cursor:auth-usage", {
     monthlyPercent: percent,
     ...(monthlyResetAt !== undefined ? { monthlyResetAt } : {}),
@@ -761,7 +972,9 @@ async function fetchCursorQuota(provider: string, accessTokenOverride?: string):
   return built ? { ...built, reverseEngineered: true } : null;
 }
 
-function quotaInfoEntries(modelInfo: Record<string, unknown>): Record<string, unknown>[] {
+function quotaInfoEntries(
+  modelInfo: Record<string, unknown>,
+): Record<string, unknown>[] {
   const entries: Record<string, unknown>[] = [];
   const add = (value: unknown, tier?: string) => {
     const rec = asRecord(value);
@@ -790,26 +1003,44 @@ function quotaInfoEntries(modelInfo: Record<string, unknown>): Record<string, un
   return entries;
 }
 
-function classifyAntigravityFamily(modelId: string, modelInfo: Record<string, unknown>, quotaInfo: Record<string, unknown>): "Gem" | "Cla" | null {
-  const displayName = typeof modelInfo.displayName === "string" ? modelInfo.displayName : "";
+function classifyAntigravityFamily(
+  modelId: string,
+  modelInfo: Record<string, unknown>,
+  quotaInfo: Record<string, unknown>,
+): "Gem" | "Cla" | null {
+  const displayName =
+    typeof modelInfo.displayName === "string" ? modelInfo.displayName : "";
   const tier = typeof quotaInfo.tier === "string" ? quotaInfo.tier : "";
   const haystack = `${modelId} ${displayName} ${tier}`.toLowerCase();
   if (haystack.includes("gemini")) return "Gem";
-  if (haystack.includes("claude") || haystack.includes("opus") || haystack.includes("sonnet") || haystack.includes("gpt-oss") || haystack.includes("gpt_oss")) return "Cla";
+  if (
+    haystack.includes("claude") ||
+    haystack.includes("opus") ||
+    haystack.includes("sonnet") ||
+    haystack.includes("gpt-oss") ||
+    haystack.includes("gpt_oss")
+  )
+    return "Cla";
   return null;
 }
 
-function antigravityUsedPercent(quotaInfo: Record<string, unknown>): number | undefined {
-  const remaining = normalizePercent(toFiniteNumber(quotaInfo.remainingFraction) !== undefined
-    ? toFiniteNumber(quotaInfo.remainingFraction)! * 100
-    : toFiniteNumber(quotaInfo.remainingPercentage) !== undefined
-      ? toFiniteNumber(quotaInfo.remainingPercentage)! * 100
-      : undefined);
+function antigravityUsedPercent(
+  quotaInfo: Record<string, unknown>,
+): number | undefined {
+  const remaining = normalizePercent(
+    toFiniteNumber(quotaInfo.remainingFraction) !== undefined
+      ? toFiniteNumber(quotaInfo.remainingFraction)! * 100
+      : toFiniteNumber(quotaInfo.remainingPercentage) !== undefined
+        ? toFiniteNumber(quotaInfo.remainingPercentage)! * 100
+        : undefined,
+  );
   if (remaining === undefined) return undefined;
   return normalizePercent(100 - remaining);
 }
 
-function parseAntigravityModelsQuota(models: Record<string, unknown>): ProviderQuota | null {
+function parseAntigravityModelsQuota(
+  models: Record<string, unknown>,
+): ProviderQuota | null {
   const windows = new Map<string, ProviderQuotaWindow>();
   for (const [modelId, rawModelInfo] of Object.entries(models)) {
     const modelInfo = asRecord(rawModelInfo);
@@ -822,12 +1053,14 @@ function parseAntigravityModelsQuota(models: Record<string, unknown>): ProviderQ
       windows.set(label, {
         label,
         percent,
-        ...(normalizeResetAt(quotaInfo.resetTime) !== undefined ? { resetAt: normalizeResetAt(quotaInfo.resetTime) } : {}),
+        ...(normalizeResetAt(quotaInfo.resetTime) !== undefined
+          ? { resetAt: normalizeResetAt(quotaInfo.resetTime) }
+          : {}),
       });
     }
   }
 
-  const customWindows = ["Gem", "Cla"].flatMap(label => {
+  const customWindows = ["Gem", "Cla"].flatMap((label) => {
     const window = windows.get(label);
     return window ? [window] : [];
   });
@@ -838,10 +1071,14 @@ function parseAntigravityModelsQuota(models: Record<string, unknown>): ProviderQ
   };
 }
 
-const DEFAULT_ANTIGRAVITY_BASE_URL = "https://daily-cloudcode-pa.googleapis.com";
+const DEFAULT_ANTIGRAVITY_BASE_URL =
+  "https://daily-cloudcode-pa.googleapis.com";
 
 /** Antigravity fetchAvailableModels probe for ONE account's token + project. */
-const antigravityUsageInflight = new Map<string, Promise<ProviderQuota | null>>();
+const antigravityUsageInflight = new Map<
+  string,
+  Promise<ProviderQuota | null>
+>();
 
 async function fetchAntigravityUsageQuota(
   accessToken: string,
@@ -871,19 +1108,24 @@ async function fetchAntigravityUsageQuota(
     if (!models) return null;
     return parseAntigravityModelsQuota(models);
   })().finally(() => {
-    if (antigravityUsageInflight.get(joinKey) === probe) antigravityUsageInflight.delete(joinKey);
+    if (antigravityUsageInflight.get(joinKey) === probe)
+      antigravityUsageInflight.delete(joinKey);
   });
   antigravityUsageInflight.set(joinKey, probe);
   return probe;
 }
 
-async function fetchAntigravityQuota(provider: string, config: OcxProviderConfig): Promise<ProviderQuotaReport | null> {
+async function fetchAntigravityQuota(
+  provider: string,
+  config: OcxProviderConfig,
+): Promise<ProviderQuotaReport | null> {
   // Capture the account we intend to probe before awaiting — a mid-flight active
   // switch must not seed the wrong account's cache with this response.
   const probedAccountId = getAccountSet("google-antigravity")?.activeAccountId;
-  const credential = (probedAccountId
-    ? getAccountCredential("google-antigravity", probedAccountId)
-    : null) ?? getCredential("google-antigravity");
+  const credential =
+    (probedAccountId
+      ? getAccountCredential("google-antigravity", probedAccountId)
+      : null) ?? getCredential("google-antigravity");
   if (!credential?.projectId) return null;
   let accessToken: string;
   try {
@@ -891,14 +1133,23 @@ async function fetchAntigravityQuota(provider: string, config: OcxProviderConfig
   } catch {
     return null;
   }
-  const quota = await fetchAntigravityUsageQuota(accessToken, credential.projectId, config.baseUrl);
+  const quota = await fetchAntigravityUsageQuota(
+    accessToken,
+    credential.projectId,
+    config.baseUrl,
+  );
   if (!quota) return null;
   // Share the active-account probe with the per-account cache so Providers-page
   // loads do not double-hit Antigravity's models endpoint.
   if (probedAccountId) {
-    const stillOwnsToken = getAccountCredential("google-antigravity", probedAccountId)?.access === accessToken;
+    const stillOwnsToken =
+      getAccountCredential("google-antigravity", probedAccountId)?.access ===
+      accessToken;
     if (stillOwnsToken) {
-      accountQuotaCache.set(accountCacheKey("google-antigravity", probedAccountId), { ts: Date.now(), quota });
+      accountQuotaCache.set(
+        accountCacheKey("google-antigravity", probedAccountId),
+        { ts: Date.now(), quota },
+      );
     }
   }
   return report(provider, "google-antigravity:fetchAvailableModels", quota);
@@ -926,15 +1177,26 @@ async function probeProviderQuota(
 ): Promise<ProviderQuotaProbe> {
   if (provider.disabled === true) return { report: null, unsupported: true };
   try {
-    if (isBuiltInChatGptForwardProvider(name, provider)) return probeOk(await fetchChatGptForwardQuota(config, name, provider, forceRefresh));
-    if (provider.authMode === "oauth" && name === "xai") return probeOk(await fetchXaiQuota(name));
-    if (provider.authMode === "oauth" && name === "anthropic") return probeOk(await fetchAnthropicQuota(name));
-    if (provider.authMode === "oauth" && name === "cursor") return probeOk(await fetchCursorQuota(name));
-    if (provider.authMode === "oauth" && name === "google-antigravity") return probeOk(await fetchAntigravityQuota(name, provider));
+    if (isBuiltInChatGptForwardProvider(name, provider))
+      return probeOk(
+        await fetchChatGptForwardQuota(config, name, provider, forceRefresh),
+      );
+    if (provider.authMode === "oauth" && name === "xai")
+      return probeOk(await fetchXaiQuota(name));
+    if (provider.authMode === "oauth" && name === "anthropic")
+      return probeOk(await fetchAnthropicQuota(name));
+    if (provider.authMode === "oauth" && name === "cursor")
+      return probeOk(await fetchCursorQuota(name));
+    if (provider.authMode === "oauth" && name === "google-antigravity")
+      return probeOk(await fetchAntigravityQuota(name, provider));
     // Kimi Code `/usages` accepts OAuth or coding-plan API keys, but only on the canonical
     // host and only for real key auth — forward/local modes carry no credential of ours.
-    if (provider.authMode === "oauth" && name === "kimi") return probeOk(await fetchKimiQuota(name, provider));
-    if (provider.authMode === "key" && isCanonicalKimiCodeBaseUrl(provider.baseUrl)) {
+    if (provider.authMode === "oauth" && name === "kimi")
+      return probeOk(await fetchKimiQuota(name, provider));
+    if (
+      provider.authMode === "key" &&
+      isCanonicalKimiCodeBaseUrl(provider.baseUrl)
+    ) {
       return probeOk(await fetchKimiQuota(name, provider));
     }
     return { report: null, unsupported: true };
@@ -950,7 +1212,8 @@ async function maybeFetchProviderQuota(
   forceRefresh: boolean,
 ): Promise<ProviderQuotaReport | null> {
   // Aggregate behavior is unchanged: absent reasons still collapse to null.
-  return (await probeProviderQuota(name, provider, config, forceRefresh)).report;
+  return (await probeProviderQuota(name, provider, config, forceRefresh))
+    .report;
 }
 
 /**
@@ -963,38 +1226,59 @@ export async function fetchSingleProviderQuotaReport(
   config: OcxConfig,
   name: string,
 ): Promise<{ generatedAt: number; report: ProviderQuotaReport | null }> {
-  const provider = Object.hasOwn(config.providers, name) ? config.providers[name] : undefined;
+  const provider = Object.hasOwn(config.providers, name)
+    ? config.providers[name]
+    : undefined;
   if (!provider) return { generatedAt: Date.now(), report: null };
   const key = cacheKey(config);
   const epoch = invalidationEpoch;
   const report = await maybeFetchProviderQuota(name, provider, config, true);
   if (report && epoch === invalidationEpoch && cache && cache.key === key) {
-    const reports = cache.response.reports.filter(item => item.provider !== name);
+    const reports = cache.response.reports.filter(
+      (item) => item.provider !== name,
+    );
     reports.push(report);
-    cache = { key, ts: cache.ts, response: { generatedAt: Date.now(), reports } };
+    cache = {
+      key,
+      ts: cache.ts,
+      response: { generatedAt: Date.now(), reports },
+    };
   }
   return { generatedAt: Date.now(), report };
 }
 
-export async function fetchProviderQuotaReports(config: OcxConfig, forceRefresh = false): Promise<ProviderQuotaResponse> {
+export async function fetchProviderQuotaReports(
+  config: OcxConfig,
+  forceRefresh = false,
+): Promise<ProviderQuotaResponse> {
   const key = cacheKey(config);
   const now = Date.now();
   // The cache fast path must not extend a preserved last-good row past its 30-minute bound:
   // a row preserved at age 29:59 plus a full 5-minute TTL would otherwise serve until ~35min.
-  const cacheFresh = cache && cache.key === key && now - cache.ts < CACHE_TTL_MS
-    && cache.response.reports.every(item => now - item.updatedAt < LAST_GOOD_MAX_AGE_MS);
+  const cacheFresh =
+    cache &&
+    cache.key === key &&
+    now - cache.ts < CACHE_TTL_MS &&
+    cache.response.reports.every(
+      (item) => now - item.updatedAt < LAST_GOOD_MAX_AGE_MS,
+    );
   if (!forceRefresh && cacheFresh) return cache!.response;
   const joinable = inflight.get(key);
-  if (!forceRefresh && joinable && joinable.epoch === invalidationEpoch) return joinable.promise;
+  if (!forceRefresh && joinable && joinable.epoch === invalidationEpoch)
+    return joinable.promise;
   // A forced probe takes commit authority: older in-flight probes must not overwrite its result.
   if (forceRefresh) invalidationEpoch += 1;
   const epoch = invalidationEpoch;
 
   const promise = (async (): Promise<ProviderQuotaResponse> => {
     const previous = cache && cache.key === key ? cache.response.reports : [];
-    const fresh = (await Promise.all(
-      Object.entries(config.providers).map(([name, provider]) => maybeFetchProviderQuota(name, provider, config, forceRefresh)),
-    )).filter((item): item is ProviderQuotaReport => item !== null);
+    const fresh = (
+      await Promise.all(
+        Object.entries(config.providers).map(([name, provider]) =>
+          maybeFetchProviderQuota(name, provider, config, forceRefresh),
+        ),
+      )
+    ).filter((item): item is ProviderQuotaReport => item !== null);
 
     // Keep bounded last-good rows when a probe fails (e.g. transient upstream flake); never
     // re-stamp their timestamps, and drop rows older than LAST_GOOD_MAX_AGE_MS.
@@ -1008,7 +1292,10 @@ export async function fetchProviderQuotaReports(config: OcxConfig, forceRefresh 
     }
     for (const item of fresh) byProvider.set(item.provider, item);
 
-    const response = { generatedAt: Date.now(), reports: [...byProvider.values()] };
+    const response = {
+      generatedAt: Date.now(),
+      reports: [...byProvider.values()],
+    };
     // Commit only when this probe still holds authority (no clear/force superseded it).
     if (epoch === invalidationEpoch) cache = { key, ts: Date.now(), response };
     return response;
@@ -1040,7 +1327,8 @@ export async function fetchProviderQuotaReport(
   name: string,
   forceRefresh = false,
 ): Promise<ProviderQuotaSliceResponse> {
-  if (!hasOwnProvider(config.providers, name)) throw new Error(`unknown provider: ${name}`);
+  if (!hasOwnProvider(config.providers, name))
+    throw new Error(`unknown provider: ${name}`);
   const provider = config.providers[name]!;
   const probe = await probeProviderQuota(name, provider, config, forceRefresh);
   return {

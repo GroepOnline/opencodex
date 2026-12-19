@@ -6,7 +6,10 @@ import { saveConfig } from "../src/config";
 import { startServer } from "../src/server";
 import { getRequestLogEntries } from "../src/server/request-log";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 let testDir = "";
 let previousHome: string | undefined;
@@ -32,7 +35,12 @@ function nativeConfig(baseUrl: string): OcxConfig {
     port: 0,
     defaultProvider: "native",
     providers: {
-      native: { adapter: "openai-responses", baseUrl, authMode: "forward", allowPrivateNetwork: true },
+      native: {
+        adapter: "openai-responses",
+        baseUrl,
+        authMode: "forward",
+        allowPrivateNetwork: true,
+      },
     },
   } as OcxConfig;
 }
@@ -52,7 +60,12 @@ test("transient upstream 502 -> client 529 overloaded_error; retry fired; log ke
     fetch() {
       calls++;
       return Response.json(
-        { error: { message: "An error occurred while processing your request. request ID test-42" } },
+        {
+          error: {
+            message:
+              "An error occurred while processing your request. request ID test-42",
+          },
+        },
         // Retry-After: 0 keeps the pre-stream retry backoff instant AND must win over the "2" fallback.
         { status: 502, headers: { "Retry-After": "0" } },
       );
@@ -71,11 +84,16 @@ test("transient upstream 502 -> client 529 overloaded_error; retry fired; log ke
     // … then the Claude envelope reclassifies the transient 5xx as retryable overload (020).
     expect(response.status).toBe(529);
     expect(response.headers.get("retry-after")).toBe("0");
-    const json = await response.json() as { type?: string; error?: { type?: string; message?: string } };
+    const json = (await response.json()) as {
+      type?: string;
+      error?: { type?: string; message?: string };
+    };
     expect(json.error?.type).toBe("overloaded_error");
     expect(json.error?.message).toContain("request ID test-42");
     // Diagnostics stay honest: the request log keeps the upstream status, not the client 529.
-    const entry = getRequestLogEntries().findLast(e => e.surface === "claude");
+    const entry = getRequestLogEntries().findLast(
+      (e) => e.surface === "claude",
+    );
     expect(entry?.status).toBe(502);
   } finally {
     server.stop(true);
@@ -112,7 +130,10 @@ test("non-transient upstream 400 stays 400 invalid_request_error; no retry", asy
     port: 0,
     fetch() {
       calls++;
-      return Response.json({ error: { message: "bad request shape" } }, { status: 400 });
+      return Response.json(
+        { error: { message: "bad request shape" } },
+        { status: 400 },
+      );
     },
   });
   saveConfig(nativeConfig(`${upstream.url.toString().replace(/\/$/, "")}/v1`));
@@ -125,7 +146,7 @@ test("non-transient upstream 400 stays 400 invalid_request_error; no retry", asy
     });
     expect(calls).toBe(1);
     expect(response.status).toBe(400);
-    const json = await response.json() as { error?: { type?: string } };
+    const json = (await response.json()) as { error?: { type?: string } };
     expect(json.error?.type).toBe("invalid_request_error");
   } finally {
     server.stop(true);
@@ -140,7 +161,10 @@ test("native HTTP 529 is not same-account retried; client still sees 529", async
     fetch() {
       calls++;
       return Response.json(
-        { type: "error", error: { type: "overloaded_error", message: "Overloaded" } },
+        {
+          type: "error",
+          error: { type: "overloaded_error", message: "Overloaded" },
+        },
         { status: 529, headers: { "Retry-After": "2" } },
       );
     },
@@ -156,7 +180,7 @@ test("native HTTP 529 is not same-account retried; client still sees 529", async
     expect(calls).toBe(1);
     expect(response.status).toBe(529);
     expect(response.headers.get("retry-after")).toBe("2");
-    const json = await response.json() as { error?: { type?: string } };
+    const json = (await response.json()) as { error?: { type?: string } };
     expect(json.error?.type).toBe("overloaded_error");
   } finally {
     server.stop(true);

@@ -19,7 +19,9 @@ describe("usage duration sanitizer", () => {
   test("preserves streams at and beyond one hour while the process has been running", () => {
     const uptimeMs = 7_200_000;
     for (const durationMs of [3_600_000, 3_600_001, uptimeMs]) {
-      expect(sanitizeUsageDurationMs(durationMs, { uptimeMs })).toBe(durationMs);
+      expect(sanitizeUsageDurationMs(durationMs, { uptimeMs })).toBe(
+        durationMs,
+      );
     }
   });
 

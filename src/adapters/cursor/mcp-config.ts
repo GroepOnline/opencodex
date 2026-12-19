@@ -32,11 +32,13 @@ export interface ResolvedMcpServer extends CursorMcpServerConfig {
  * Resolve the enabled, connectable MCP servers from a provider config. A server is
  * connectable only if it declares either a `command` (stdio) or a `url` (http).
  */
-export function resolveMcpServers(provider: OcxProviderConfig): ResolvedMcpServer[] {
+export function resolveMcpServers(
+  provider: OcxProviderConfig,
+): ResolvedMcpServer[] {
   const raw = provider.mcpServers;
   if (!raw) return [];
   return Object.entries(raw)
     .map(([serverName, cfg]) => ({ serverName, ...cfg }))
-    .filter(server => server.enabled !== false)
-    .filter(server => Boolean(server.command || server.url));
+    .filter((server) => server.enabled !== false)
+    .filter((server) => Boolean(server.command || server.url));
 }

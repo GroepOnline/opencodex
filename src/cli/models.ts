@@ -4,13 +4,20 @@
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { syncModelsToCodex } from "../codex/sync";
-import { hasOwnProvider, isValidProviderName, loadConfig, saveConfig } from "../config";
+import {
+  hasOwnProvider,
+  isValidProviderName,
+  loadConfig,
+  saveConfig,
+} from "../config";
 import { routedSlug } from "../providers/slug-codec";
 import { findLiveProxy } from "../server/proxy-liveness";
 import type { OcxConfig, OcxCustomModel } from "../types";
 
-const ADD_USAGE = "Usage: ocx models add <provider> <modelId> [--display-name <name>] [--context-window <tokens>] [--modalities text,image,audio] [--reasoning-efforts low,medium,high,xhigh,max,ultra]";
-const REMOVE_USAGE = "Usage: ocx models remove <customId|provider/modelId> [--yes]";
+const ADD_USAGE =
+  "Usage: ocx models add <provider> <modelId> [--display-name <name>] [--context-window <tokens>] [--modalities text,image,audio] [--reasoning-efforts low,medium,high,xhigh,max,ultra]";
+const REMOVE_USAGE =
+  "Usage: ocx models remove <customId|provider/modelId> [--yes]";
 const LIST_CUSTOM_USAGE = "Usage: ocx models list-custom [--json]";
 const ALLOWED_MODALITIES = new Set(["text", "image", "audio"]);
 
@@ -23,7 +30,10 @@ interface ModelEntry {
   reasoningEfforts: string[] | null;
 }
 
-function collectModels(config: OcxConfig, providerFilter?: string): ModelEntry[] {
+function collectModels(
+  config: OcxConfig,
+  providerFilter?: string,
+): ModelEntry[] {
   const entries: ModelEntry[] = [];
   const providers = providerFilter
     ? { [providerFilter]: config.providers[providerFilter] }
@@ -90,7 +100,7 @@ function fail(message: string, usage?: string): never {
 
 function rejectUnexpectedArgs(args: string[], usage: string): void {
   if (args.length === 0) return;
-  const unknown = args.filter(arg => arg.startsWith("-"));
+  const unknown = args.filter((arg) => arg.startsWith("-"));
   fail(
     unknown.length > 0
       ? `Unknown flag(s): ${unknown.join(", ")}`
@@ -102,8 +112,10 @@ function rejectUnexpectedArgs(args: string[], usage: string): void {
 async function syncCustomModelsIfLive(): Promise<void> {
   const live = await findLiveProxy();
   if (!live) return;
-  await syncModelsToCodex(live.port).catch(error => {
-    console.error(`Warning: custom model saved, but catalog sync failed: ${error instanceof Error ? error.message : String(error)}`);
+  await syncModelsToCodex(live.port).catch((error) => {
+    console.error(
+      `Warning: custom model saved, but catalog sync failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
   });
 }
 
@@ -117,8 +129,10 @@ async function handleCustomAdd(args: string[]): Promise<void> {
   const reasoningEffortsValue = consumeFlagValue(rest, "--reasoning-efforts");
   rejectUnexpectedArgs(rest, ADD_USAGE);
 
-  if (!provider || !modelId) fail("provider and modelId are required", ADD_USAGE);
-  if (!isValidProviderName(provider)) fail(`invalid provider name "${provider}"`);
+  if (!provider || !modelId)
+    fail("provider and modelId are required", ADD_USAGE);
+  if (!isValidProviderName(provider))
+    fail(`invalid provider name "${provider}"`);
   if (modelId.includes("/")) fail("modelId must not contain /");
 
   const config = loadConfig();
@@ -139,8 +153,10 @@ async function handleCustomAdd(args: string[]): Promise<void> {
 
   let inputModalities: string[] | undefined;
   if (modalitiesValue !== undefined) {
-    inputModalities = modalitiesValue.split(",").map(value => value.trim());
-    const invalid = inputModalities.filter(value => !ALLOWED_MODALITIES.has(value));
+    inputModalities = modalitiesValue.split(",").map((value) => value.trim());
+    const invalid = inputModalities.filter(
+      (value) => !ALLOWED_MODALITIES.has(value),
+    );
     if (inputModalities.length === 0 || invalid.length > 0) {
       fail("modalities must be comma-separated values from text|image|audio");
     }
@@ -149,18 +165,33 @@ async function handleCustomAdd(args: string[]): Promise<void> {
 
   let reasoningEfforts: string[] | undefined;
   if (reasoningEffortsValue !== undefined) {
-    reasoningEfforts = reasoningEffortsValue.split(",").map(value => value.trim());
-    const validEfforts = new Set(["low", "medium", "high", "xhigh", "max", "ultra"]);
-    const invalid = reasoningEfforts.filter(value => !validEfforts.has(value));
+    reasoningEfforts = reasoningEffortsValue
+      .split(",")
+      .map((value) => value.trim());
+    const validEfforts = new Set([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+      "ultra",
+    ]);
+    const invalid = reasoningEfforts.filter(
+      (value) => !validEfforts.has(value),
+    );
     if (invalid.length > 0) {
-      fail(`invalid reasoning efforts: ${invalid.join(", ")}. Valid: low,medium,high,xhigh,max,ultra`);
+      fail(
+        `invalid reasoning efforts: ${invalid.join(", ")}. Valid: low,medium,high,xhigh,max,ultra`,
+      );
     }
     reasoningEfforts = [...new Set(reasoningEfforts)];
   }
 
   const existing = config.customModels ?? [];
   const slug = routedSlug(provider, modelId);
-  if (existing.some(model => routedSlug(model.provider, model.modelId) === slug)) {
+  if (
+    existing.some((model) => routedSlug(model.provider, model.modelId) === slug)
+  ) {
     fail(`custom model "${slug}" already exists`);
   }
 
@@ -186,7 +217,13 @@ async function confirmCustomRemoval(model: OcxCustomModel): Promise<boolean> {
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const answer = (await rl.question(`Remove custom model ${routedSlug(model.provider, model.modelId)}? [y/N] `)).trim().toLowerCase();
+    const answer = (
+      await rl.question(
+        `Remove custom model ${routedSlug(model.provider, model.modelId)}? [y/N] `,
+      )
+    )
+      .trim()
+      .toLowerCase();
     return answer === "y" || answer === "yes";
   } finally {
     rl.close();
@@ -198,13 +235,16 @@ async function handleCustomRemove(args: string[]): Promise<void> {
   const confirmed = consumeFlag(rest, "--yes");
   const target = rest.shift()?.trim() ?? "";
   rejectUnexpectedArgs(rest, REMOVE_USAGE);
-  if (!target) fail("custom model id or provider/modelId is required", REMOVE_USAGE);
+  if (!target)
+    fail("custom model id or provider/modelId is required", REMOVE_USAGE);
 
   const config = loadConfig();
   const existing = config.customModels ?? [];
   const index = target.includes("/")
-    ? existing.findIndex(model => routedSlug(model.provider, model.modelId) === target)
-    : existing.findIndex(model => model.id === target);
+    ? existing.findIndex(
+        (model) => routedSlug(model.provider, model.modelId) === target,
+      )
+    : existing.findIndex((model) => model.id === target);
   if (index === -1) fail(`custom model "${target}" not found`);
 
   const model = existing[index];
@@ -217,7 +257,9 @@ async function handleCustomRemove(args: string[]): Promise<void> {
   config.customModels = next.length > 0 ? next : undefined;
   saveConfig(config);
   await syncCustomModelsIfLive();
-  console.log(`Removed custom model ${routedSlug(model.provider, model.modelId)}.`);
+  console.log(
+    `Removed custom model ${routedSlug(model.provider, model.modelId)}.`,
+  );
 }
 
 function customModelCells(model: OcxCustomModel): string[] {
@@ -230,11 +272,17 @@ function customModelCells(model: OcxCustomModel): string[] {
   ];
 }
 
-function printCustomModelGroup(provider: string, models: OcxCustomModel[]): void {
+function printCustomModelGroup(
+  provider: string,
+  models: OcxCustomModel[],
+): void {
   const rows = models.map(customModelCells);
   const headers = ["ID", "MODEL", "DISPLAY NAME", "CONTEXT", "MODALITIES"];
-  const widths = headers.map((header, column) => Math.max(header.length, ...rows.map(row => row[column].length)));
-  const line = (cells: string[]) => cells.map((cell, column) => cell.padEnd(widths[column])).join("  ");
+  const widths = headers.map((header, column) =>
+    Math.max(header.length, ...rows.map((row) => row[column].length)),
+  );
+  const line = (cells: string[]) =>
+    cells.map((cell, column) => cell.padEnd(widths[column])).join("  ");
   console.log(`${provider}:`);
   console.log(`  ${line(headers)}`);
   for (const row of rows) console.log(`  ${line(row)}`);
@@ -260,7 +308,8 @@ function handleCustomList(args: string[]): void {
     group.push(model);
     byProvider.set(model.provider, group);
   }
-  for (const [provider, providerModels] of byProvider) printCustomModelGroup(provider, providerModels);
+  for (const [provider, providerModels] of byProvider)
+    printCustomModelGroup(provider, providerModels);
 }
 
 function handleConfiguredModels(args: string[]): void {
@@ -269,7 +318,7 @@ function handleConfiguredModels(args: string[]): void {
   const providerFilter = consumeFlagValue(restArgs, "--provider");
 
   if (restArgs.length > 0) {
-    const unknown = restArgs.filter(a => a.startsWith("-"));
+    const unknown = restArgs.filter((a) => a.startsWith("-"));
     if (unknown.length > 0) {
       console.error(`Unknown flag(s): ${unknown.join(", ")}`);
     } else {
@@ -282,23 +331,34 @@ function handleConfiguredModels(args: string[]): void {
   const config = loadConfig();
 
   if (providerFilter && !hasOwnProvider(config.providers, providerFilter)) {
-    console.error(`Provider "${providerFilter}" is not configured. See: ocx provider list`);
+    console.error(
+      `Provider "${providerFilter}" is not configured. See: ocx provider list`,
+    );
     process.exit(1);
   }
 
   const models = collectModels(config, providerFilter ?? undefined);
 
   if (wantsJson) {
-    console.log(JSON.stringify({
-      models,
-      note: "Static config models only. Providers with liveModels=true may have additional models at runtime.",
-    }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          models,
+          note: "Static config models only. Providers with liveModels=true may have additional models at runtime.",
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
   if (models.length === 0) {
     console.log("No models found in configured providers.");
-    if (!providerFilter) console.log("Providers may discover models dynamically at runtime (liveModels).");
+    if (!providerFilter)
+      console.log(
+        "Providers may discover models dynamically at runtime (liveModels).",
+      );
     return;
   }
 
@@ -311,18 +371,23 @@ function handleConfiguredModels(args: string[]): void {
   }
 
   for (const [provName, provModels] of byProvider) {
-    const isDefaultProv = provName === config.defaultProvider ? " (default provider)" : "";
+    const isDefaultProv =
+      provName === config.defaultProvider ? " (default provider)" : "";
     console.log(`${provName}${isDefaultProv}:`);
     for (const m of provModels) {
       const marker = m.isDefault ? " *" : "";
-      const ctx = m.contextWindow ? ` (${Math.round(m.contextWindow / 1000)}k)` : "";
+      const ctx = m.contextWindow
+        ? ` (${Math.round(m.contextWindow / 1000)}k)`
+        : "";
       console.log(`  ${m.model}${marker}${ctx}`);
     }
     console.log();
   }
 
   console.log("* = default model for provider");
-  console.log("Note: providers with liveModels may have additional models at runtime.");
+  console.log(
+    "Note: providers with liveModels may have additional models at runtime.",
+  );
 }
 
 export async function handleModels(args: string[]): Promise<void> {
@@ -339,7 +404,18 @@ export async function handleModels(args: string[]): Promise<void> {
     handleCustomList(rest);
     return;
   }
-  if (["live", "edit", "enable", "disable", "provider", "selected", "context", "shadow"].includes(subcommand ?? "")) {
+  if (
+    [
+      "live",
+      "edit",
+      "enable",
+      "disable",
+      "provider",
+      "selected",
+      "context",
+      "shadow",
+    ].includes(subcommand ?? "")
+  ) {
     const { handleModelsRuntimeCommand } = await import("./models-runtime");
     const code = await handleModelsRuntimeCommand(subcommand!, rest);
     if (code !== null) process.exitCode = code;

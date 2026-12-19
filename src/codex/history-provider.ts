@@ -1,5 +1,15 @@
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, unlinkSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  unlinkSync,
+  writeSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 import { Database } from "bun:sqlite";
@@ -15,7 +25,10 @@ export const MAX_ROLLOUT_ZST_DECOMPRESSED_BYTES = 64 * 1024 * 1024;
 
 const STATE_DB_PATH = join(CODEX_HOME, "state_5.sqlite");
 function historyBackupPathFor(stateDbPath: string): string {
-  const normalized = process.platform === "win32" ? resolve(stateDbPath).toLowerCase() : resolve(stateDbPath);
+  const normalized =
+    process.platform === "win32"
+      ? resolve(stateDbPath).toLowerCase()
+      : resolve(stateDbPath);
   const id = createHash("sha256").update(normalized).digest("hex").slice(0, 16);
   return join(getConfigDir(), `codex-history-backup-${id}.json`);
 }
@@ -72,7 +85,11 @@ function appendRolloutLine(path: string, line: string): void {
     while (offset < buf.length) {
       offset += writeSync(fd, buf, offset, buf.length - offset, null);
     }
-    try { fsyncSync(fd); } catch { /* best-effort durability */ }
+    try {
+      fsyncSync(fd);
+    } catch {
+      /* best-effort durability */
+    }
   } finally {
     closeSync(fd);
   }
@@ -99,7 +116,11 @@ function appendRolloutLine(path: string, line: string): void {
  * Returns true when line 1 was patched, false when it could not be done safely (missing file,
  * non-`session_meta` first line, id mismatch, value already correct, or a length-growing change).
  */
-function patchFirstLineProviderInPlace(path: string, expectedId: string, provider: string): boolean {
+function patchFirstLineProviderInPlace(
+  path: string,
+  expectedId: string,
+  provider: string,
+): boolean {
   if (!existsSync(path)) return false;
   const fd = openSync(path, "r+");
   try {
@@ -134,23 +155,40 @@ function patchFirstLineProviderInPlace(path: string, expectedId: string, provide
     if (!match || match.index === undefined) return false;
     const oldToken = match[0];
     const newCore = `"model_provider":"${provider}"`;
-    if (Buffer.byteLength(newCore, "utf8") > Buffer.byteLength(oldToken, "utf8")) return false; // grow: not length-preserving
-    const pad = " ".repeat(Buffer.byteLength(oldToken, "utf8") - Buffer.byteLength(newCore, "utf8"));
+    if (
+      Buffer.byteLength(newCore, "utf8") > Buffer.byteLength(oldToken, "utf8")
+    )
+      return false; // grow: not length-preserving
+    const pad = " ".repeat(
+      Buffer.byteLength(oldToken, "utf8") - Buffer.byteLength(newCore, "utf8"),
+    );
     const newToken = `${newCore}${pad}`;
 
-    const patchedLine = firstLine.slice(0, match.index) + newToken + firstLine.slice(match.index + oldToken.length);
+    const patchedLine =
+      firstLine.slice(0, match.index) +
+      newToken +
+      firstLine.slice(match.index + oldToken.length);
     // Length must be identical so the trailing bytes (newline + rest of file) are untouched.
-    if (Buffer.byteLength(patchedLine, "utf8") !== Buffer.byteLength(firstLine, "utf8")) return false;
+    if (
+      Buffer.byteLength(patchedLine, "utf8") !==
+      Buffer.byteLength(firstLine, "utf8")
+    )
+      return false;
     // Sanity: the patched line must still parse and carry the new provider.
     const reparsed = parseSessionMetaLine(patchedLine);
-    if (!reparsed || reparsed.record.payload.model_provider !== provider) return false;
+    if (!reparsed || reparsed.record.payload.model_provider !== provider)
+      return false;
 
     const out = Buffer.from(patchedLine, "utf8");
     let offset = 0;
     while (offset < out.length) {
       offset += writeSync(fd, out, offset, out.length - offset, offset);
     }
-    try { fsyncSync(fd); } catch { /* best-effort durability */ }
+    try {
+      fsyncSync(fd);
+    } catch {
+      /* best-effort durability */
+    }
     return true;
   } finally {
     closeSync(fd);
@@ -198,32 +236,59 @@ interface NativeRestoreTarget {
 function samePath(a: string, b: string): boolean {
   const left = resolve(a);
   const right = resolve(b);
-  return process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
+  return process.platform === "win32"
+    ? left.toLowerCase() === right.toLowerCase()
+    : left === right;
 }
 
 function readBackup(path: string, stateDbPath?: string): BackupManifest {
   if (!existsSync(path)) return { version: 1, stateDbPath, entries: {} };
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<BackupManifest>;
-    if (parsed.version !== 1 || !parsed.entries || typeof parsed.entries !== "object") {
+    const parsed = JSON.parse(
+      readFileSync(path, "utf8"),
+    ) as Partial<BackupManifest>;
+    if (
+      parsed.version !== 1 ||
+      !parsed.entries ||
+      typeof parsed.entries !== "object"
+    ) {
       return { version: 1, stateDbPath, entries: {} };
     }
-    if (stateDbPath && typeof parsed.stateDbPath === "string" && !samePath(parsed.stateDbPath, stateDbPath)) {
+    if (
+      stateDbPath &&
+      typeof parsed.stateDbPath === "string" &&
+      !samePath(parsed.stateDbPath, stateDbPath)
+    ) {
       return { version: 1, stateDbPath, entries: {} };
     }
-    return { version: 1, stateDbPath: parsed.stateDbPath ?? stateDbPath, entries: parsed.entries };
+    return {
+      version: 1,
+      stateDbPath: parsed.stateDbPath ?? stateDbPath,
+      entries: parsed.entries,
+    };
   } catch {
     return { version: 1, stateDbPath, entries: {} };
   }
 }
 
-function writeBackup(path: string, manifest: BackupManifest, stateDbPath?: string): void {
+function writeBackup(
+  path: string,
+  manifest: BackupManifest,
+  stateDbPath?: string,
+): void {
   if (Object.keys(manifest.entries).length === 0) {
     if (existsSync(path)) unlinkSync(path);
     return;
   }
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  atomicWriteFile(path, JSON.stringify({ ...manifest, stateDbPath: manifest.stateDbPath ?? stateDbPath }, null, 2) + "\n");
+  atomicWriteFile(
+    path,
+    JSON.stringify(
+      { ...manifest, stateDbPath: manifest.stateDbPath ?? stateDbPath },
+      null,
+      2,
+    ) + "\n",
+  );
 }
 
 function rememberOriginal(manifest: BackupManifest, row: ThreadRow): void {
@@ -238,7 +303,14 @@ function rememberOriginal(manifest: BackupManifest, row: ThreadRow): void {
 }
 
 interface ParsedSessionMeta {
-  record: { type?: unknown; timestamp?: unknown; payload: { model_provider?: unknown; source?: unknown } & Record<string, unknown> };
+  record: {
+    type?: unknown;
+    timestamp?: unknown;
+    payload: { model_provider?: unknown; source?: unknown } & Record<
+      string,
+      unknown
+    >;
+  };
 }
 
 /** Parse one JSONL line into a `session_meta` record, or null if it isn't one. */
@@ -251,7 +323,12 @@ function parseSessionMetaLine(line: string): ParsedSessionMeta | null {
   }
   if (!parsed || typeof parsed !== "object") return null;
   const record = parsed as ParsedSessionMeta["record"];
-  if (record.type !== "session_meta" || !record.payload || typeof record.payload !== "object") return null;
+  if (
+    record.type !== "session_meta" ||
+    !record.payload ||
+    typeof record.payload !== "object"
+  )
+    return null;
   return { record };
 }
 
@@ -266,7 +343,7 @@ export function readLatestSessionMeta(path: string): ParsedSessionMeta | null {
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     if (!line) continue;
-    if (!line.includes("\"session_meta\"")) continue;
+    if (!line.includes('"session_meta"')) continue;
     const meta = parseSessionMetaLine(line);
     if (meta) return meta;
   }
@@ -299,7 +376,8 @@ function textFromContentParts(content: unknown): string | null {
     if (!part || typeof part !== "object") continue;
     const p = part as Record<string, unknown>;
     if (typeof p.text === "string" && p.text.trim()) parts.push(p.text.trim());
-    else if (typeof p.input_text === "string" && p.input_text.trim()) parts.push(p.input_text.trim());
+    else if (typeof p.input_text === "string" && p.input_text.trim())
+      parts.push(p.input_text.trim());
   }
   const joined = parts.join("\n").trim();
   return joined || null;
@@ -322,7 +400,8 @@ function extractUserMessagePreview(line: string): string | null {
   if (record.type === "event_msg") {
     // codex-rs EventMsg::UserMessage — payload.type is "user_message" (or omitted in fixtures).
     if (p.type === "user_message" || typeof p.message === "string") {
-      if (typeof p.message === "string" && p.message.trim()) return p.message.trim();
+      if (typeof p.message === "string" && p.message.trim())
+        return p.message.trim();
       const fromContent = textFromContentParts(p.content);
       if (fromContent) return fromContent;
     }
@@ -345,7 +424,9 @@ function extractUserMessagePreview(line: string): string | null {
  * rollouts are decompressed in memory with {@link MAX_ROLLOUT_ZST_DECOMPRESSED_BYTES};
  * no decompressed copy is written to disk.
  */
-export function readThreadFieldsFromRollout(path: string): RolloutThreadFields | null {
+export function readThreadFieldsFromRollout(
+  path: string,
+): RolloutThreadFields | null {
   if (!path || !existsSync(path)) return null;
   let raw: string;
   try {
@@ -372,13 +453,15 @@ function decompressRolloutZstUtf8(
   return new TextDecoder().decode(decoded);
 }
 
-function parseThreadFieldsFromRolloutText(raw: string): RolloutThreadFields | null {
+function parseThreadFieldsFromRolloutText(
+  raw: string,
+): RolloutThreadFields | null {
   const lines = raw.split("\n");
   let latest: ParsedSessionMeta | null = null;
   let firstUserMessage = "";
   for (const line of lines) {
     if (!line) continue;
-    if (line.includes("\"session_meta\"")) {
+    if (line.includes('"session_meta"')) {
       const meta = parseSessionMetaLine(line);
       if (meta) latest = meta;
     }
@@ -391,12 +474,14 @@ function parseThreadFieldsFromRolloutText(raw: string): RolloutThreadFields | nu
   const payload = latest.record.payload;
   const id = typeof payload.id === "string" ? payload.id : "";
   if (!id) return null;
-  const modelProvider = typeof payload.model_provider === "string" && payload.model_provider
-    ? payload.model_provider
-    : "openai";
-  const source = typeof payload.source === "string" && payload.source
-    ? payload.source
-    : "cli";
+  const modelProvider =
+    typeof payload.model_provider === "string" && payload.model_provider
+      ? payload.model_provider
+      : "openai";
+  const source =
+    typeof payload.source === "string" && payload.source
+      ? payload.source
+      : "cli";
   return {
     id,
     modelProvider,
@@ -404,8 +489,12 @@ function parseThreadFieldsFromRolloutText(raw: string): RolloutThreadFields | nu
     firstUserMessage,
     hasUserEvent: firstUserMessage.trim() ? 1 : 0,
     ...(typeof payload.cwd === "string" ? { cwd: payload.cwd } : {}),
-    ...(typeof payload.history_mode === "string" ? { historyMode: payload.history_mode } : {}),
-    ...(typeof payload.cli_version === "string" ? { cliVersion: payload.cli_version } : {}),
+    ...(typeof payload.history_mode === "string"
+      ? { historyMode: payload.history_mode }
+      : {}),
+    ...(typeof payload.cli_version === "string"
+      ? { cliVersion: payload.cli_version }
+      : {}),
   };
 }
 
@@ -416,7 +505,11 @@ function parseThreadFieldsFromRolloutText(raw: string): RolloutThreadFields | nu
  * rollout is missing, has no parseable `session_meta`, its latest `session_meta` belongs to a
  * different thread id, or it already matches the desired values.
  */
-function updateSessionMeta(path: string, expectedId: string, patch: { provider?: string; source?: string }): boolean {
+function updateSessionMeta(
+  path: string,
+  expectedId: string,
+  patch: { provider?: string; source?: string },
+): boolean {
   if (!path || !existsSync(path)) return false;
 
   const latest = readLatestSessionMeta(path);
@@ -431,7 +524,10 @@ function updateSessionMeta(path: string, expectedId: string, patch: { provider?:
   if (typeof payloadId !== "string" || payloadId !== expectedId) return false;
 
   let changed = false;
-  if (patch.provider !== undefined && record.payload.model_provider !== patch.provider) {
+  if (
+    patch.provider !== undefined &&
+    record.payload.model_provider !== patch.provider
+  ) {
     record.payload.model_provider = patch.provider;
     changed = true;
   }
@@ -448,7 +544,11 @@ function updateSessionMeta(path: string, expectedId: string, patch: { provider?:
   // safely (e.g. a length-growing change), the trailing append below is still correct for the
   // SQLite replay path.
   if (patch.provider !== undefined) {
-    try { patchFirstLineProviderInPlace(path, expectedId, patch.provider); } catch { /* best-effort line-1 patch */ }
+    try {
+      patchFirstLineProviderInPlace(path, expectedId, patch.provider);
+    } catch {
+      /* best-effort line-1 patch */
+    }
   }
 
   // Refresh the line timestamp so the appended record reads as the newest metadata.
@@ -472,23 +572,31 @@ function toNativeRestoreTarget(entry: BackupEntry): NativeRestoreTarget {
   };
 }
 
-function ejectRemainingOpencodexHistory(db: Database): { rows: number; files: number } {
+function ejectRemainingOpencodexHistory(db: Database): {
+  rows: number;
+  files: number;
+} {
   const rows = db
-    .query<ThreadRow, []>(`
+    .query<ThreadRow, []>(
+      `
       SELECT id, rollout_path, model_provider, source, has_user_event
       FROM threads
       WHERE model_provider = 'opencodex'
         AND trim(coalesce(first_user_message, '')) != ''
-    `)
+    `,
+    )
     .all();
 
   let files = 0;
   for (const row of rows) {
     try {
-      if (updateSessionMeta(row.rollout_path, row.id, {
-        provider: "openai",
-        source: row.source === "exec" ? "cli" : undefined,
-      })) files++;
+      if (
+        updateSessionMeta(row.rollout_path, row.id, {
+          provider: "openai",
+          source: row.source === "exec" ? "cli" : undefined,
+        })
+      )
+        files++;
     } catch {
       /* native restore should continue even if an old rollout is missing */
     }
@@ -509,18 +617,26 @@ function ejectRemainingOpencodexHistory(db: Database): { rows: number; files: nu
 }
 
 export function isRecoverableHistoryError(error: unknown): boolean {
-  const code = typeof error === "object" && error && "code" in error ? String((error as { code?: unknown }).code) : "";
-  const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-  return code === "SQLITE_BUSY"
-    || code === "SQLITE_LOCKED"
-    || code === "EBUSY"
-    || code === "EPERM"
-    || code === "EACCES"
-    || message.includes("database is locked")
-    || message.includes("database is busy")
-    || message.includes("resource busy")
-    || message.includes("operation not permitted")
-    || message.includes("permission denied");
+  const code =
+    typeof error === "object" && error && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : "";
+  const message =
+    error instanceof Error
+      ? error.message.toLowerCase()
+      : String(error).toLowerCase();
+  return (
+    code === "SQLITE_BUSY" ||
+    code === "SQLITE_LOCKED" ||
+    code === "EBUSY" ||
+    code === "EPERM" ||
+    code === "EACCES" ||
+    message.includes("database is locked") ||
+    message.includes("database is busy") ||
+    message.includes("resource busy") ||
+    message.includes("operation not permitted") ||
+    message.includes("permission denied")
+  );
 }
 
 const HISTORY_RETRY_DELAY_MS = 500;
@@ -533,7 +649,14 @@ const HISTORY_RETRY_ATTEMPTS = 2;
  * error — callers surface that as `failed: true` instead of a silent no-op. Hard errors
  * (corruption, programming bugs) still throw.
  */
-export function withHistoryRetry<T>(fn: () => T, io: { sleepFn?: (ms: number) => void; attempts?: number; delayMs?: number } = {}): T | null {
+export function withHistoryRetry<T>(
+  fn: () => T,
+  io: {
+    sleepFn?: (ms: number) => void;
+    attempts?: number;
+    delayMs?: number;
+  } = {},
+): T | null {
   const sleepFn = io.sleepFn ?? Bun.sleepSync;
   const attempts = Math.max(1, io.attempts ?? HISTORY_RETRY_ATTEMPTS);
   const delayMs = io.delayMs ?? HISTORY_RETRY_DELAY_MS;
@@ -543,7 +666,11 @@ export function withHistoryRetry<T>(fn: () => T, io: { sleepFn?: (ms: number) =>
     } catch (error) {
       if (!isRecoverableHistoryError(error)) throw error;
       if (attempt >= attempts - 1) return null;
-      try { sleepFn(delayMs); } catch { /* sleep is best-effort */ }
+      try {
+        sleepFn(delayMs);
+      } catch {
+        /* sleep is best-effort */
+      }
     }
   }
 }
@@ -559,7 +686,9 @@ export function withHistoryRetry<T>(fn: () => T, io: { sleepFn?: (ms: number) =>
  */
 function openaiRestoreIsNoop(stateDbPath: string, backupPath: string): boolean {
   const pending = countPendingOpencodexHistory(stateDbPath, backupPath);
-  return !pending.failed && pending.pendingRows === 0 && pending.backupEntries === 0;
+  return (
+    !pending.failed && pending.pendingRows === 0 && pending.backupEntries === 0
+  );
 }
 
 export function syncCodexHistoryProvider(
@@ -570,54 +699,75 @@ export function syncCodexHistoryProvider(
 ): CodexHistorySyncResult {
   // Opt-in steady-state gate (Design B loopback callers only): default semantics of
   // this exported API are unchanged — legacy stop/restore paths never pass the flag.
-  if (opts.skipWhenProvablyNoop && provider === "openai" && existsSync(stateDbPath)
-    && openaiRestoreIsNoop(stateDbPath, backupPath)) {
+  if (
+    opts.skipWhenProvablyNoop &&
+    provider === "openai" &&
+    existsSync(stateDbPath) &&
+    openaiRestoreIsNoop(stateDbPath, backupPath)
+  ) {
     return { rows: 0, files: 0 };
   }
-  return withHistoryRetry(() => syncCodexHistoryProviderUnsafe(provider, stateDbPath, backupPath))
-    ?? { rows: 0, files: 0, failed: true };
+  return (
+    withHistoryRetry(() =>
+      syncCodexHistoryProviderUnsafe(provider, stateDbPath, backupPath),
+    ) ?? { rows: 0, files: 0, failed: true }
+  );
 }
 
-function syncCodexHistoryProviderUnsafe(provider: CodexHistoryProvider, stateDbPath: string, backupPath: string): CodexHistorySyncResult {
+function syncCodexHistoryProviderUnsafe(
+  provider: CodexHistoryProvider,
+  stateDbPath: string,
+  backupPath: string,
+): CodexHistorySyncResult {
   if (!existsSync(stateDbPath)) return { rows: 0, files: 0 };
-  if (provider === "openai") return restoreCodexHistoryProvider(stateDbPath, backupPath);
+  if (provider === "openai")
+    return restoreCodexHistoryProvider(stateDbPath, backupPath);
 
   const db = openStateDb(stateDbPath);
   try {
     const placeholders = RESUMABLE_SOURCES.map(() => "?").join(",");
     const openaiRows = db
-      .query<ThreadRow, string[]>(`
+      .query<ThreadRow, string[]>(
+        `
         SELECT id, rollout_path, model_provider, source, has_user_event
         FROM threads
         WHERE model_provider = 'openai'
           AND source IN (${placeholders})
-      `)
+      `,
+      )
       .all(...RESUMABLE_SOURCES);
     const execRows = db
-      .query<ThreadRow, []>(`
+      .query<ThreadRow, []>(
+        `
         SELECT id, rollout_path, model_provider, source, has_user_event
         FROM threads
         WHERE model_provider = 'opencodex'
           AND source = 'exec'
           AND trim(coalesce(first_user_message, '')) != ''
-      `)
+      `,
+      )
       .all();
 
     const manifest = readBackup(backupPath, stateDbPath);
-    for (const row of [...openaiRows, ...execRows]) rememberOriginal(manifest, row);
+    for (const row of [...openaiRows, ...execRows])
+      rememberOriginal(manifest, row);
     writeBackup(backupPath, manifest, stateDbPath);
 
     let files = 0;
     for (const row of openaiRows) {
       try {
-        if (updateSessionMeta(row.rollout_path, row.id, { provider: "opencodex" })) files++;
+        if (
+          updateSessionMeta(row.rollout_path, row.id, { provider: "opencodex" })
+        )
+          files++;
       } catch {
         /* best-effort; keep DB migration moving even if one old rollout is malformed */
       }
     }
     for (const row of execRows) {
       try {
-        if (updateSessionMeta(row.rollout_path, row.id, { source: "cli" })) files++;
+        if (updateSessionMeta(row.rollout_path, row.id, { source: "cli" }))
+          files++;
       } catch {
         /* best-effort; keep DB migration moving even if one old rollout is malformed */
       }
@@ -631,19 +781,23 @@ function syncCodexHistoryProviderUnsafe(provider: CodexHistoryProvider, stateDbP
           AND trim(coalesce(first_user_message, '')) != ''
       `);
       for (const row of [...openaiRows, ...execRows]) markUserEvent.run(row.id);
-      db.query(`
+      db.query(
+        `
         UPDATE threads
         SET model_provider = 'opencodex'
         WHERE model_provider = 'openai'
           AND source IN (${placeholders})
-      `).run(...RESUMABLE_SOURCES);
-      db.query(`
+      `,
+      ).run(...RESUMABLE_SOURCES);
+      db.query(
+        `
         UPDATE threads
         SET source = 'cli'
         WHERE model_provider = 'opencodex'
           AND source = 'exec'
           AND trim(coalesce(first_user_message, '')) != ''
-      `).run();
+      `,
+      ).run();
     });
     update();
 
@@ -653,7 +807,10 @@ function syncCodexHistoryProviderUnsafe(provider: CodexHistoryProvider, stateDbP
   }
 }
 
-function restoreCodexHistoryProvider(stateDbPath: string, backupPath: string): CodexHistorySyncResult {
+function restoreCodexHistoryProvider(
+  stateDbPath: string,
+  backupPath: string,
+): CodexHistorySyncResult {
   const manifest = readBackup(backupPath, stateDbPath);
   const entries = Object.values(manifest.entries);
 
@@ -661,14 +818,22 @@ function restoreCodexHistoryProvider(stateDbPath: string, backupPath: string): C
   try {
     if (entries.length === 0) {
       const ejected = ejectRemainingOpencodexHistory(db);
-      return ejected.rows > 0 ? { rows: 0, files: ejected.files, ejectedRows: ejected.rows } : { rows: 0, files: 0 };
+      return ejected.rows > 0
+        ? { rows: 0, files: ejected.files, ejectedRows: ejected.rows }
+        : { rows: 0, files: 0 };
     }
 
     let files = 0;
     for (const entry of entries) {
       const target = toNativeRestoreTarget(entry);
       try {
-        if (updateSessionMeta(entry.rolloutPath, entry.id, { provider: target.modelProvider, source: target.source })) files++;
+        if (
+          updateSessionMeta(entry.rolloutPath, entry.id, {
+            provider: target.modelProvider,
+            source: target.source,
+          })
+        )
+          files++;
       } catch {
         /* best-effort; keep DB restore moving even if one rollout disappeared */
       }
@@ -684,30 +849,49 @@ function restoreCodexHistoryProvider(stateDbPath: string, backupPath: string): C
       `);
       for (const entry of entries) {
         const target = toNativeRestoreTarget(entry);
-        update.run(target.modelProvider, target.source, target.hasUserEvent, entry.id);
+        update.run(
+          target.modelProvider,
+          target.source,
+          target.hasUserEvent,
+          entry.id,
+        );
       }
     });
     restore();
-    writeBackup(backupPath, { version: 1, stateDbPath, entries: {} }, stateDbPath);
+    writeBackup(
+      backupPath,
+      { version: 1, stateDbPath, entries: {} },
+      stateDbPath,
+    );
     const ejected = ejectRemainingOpencodexHistory(db);
     return ejected.rows > 0
-      ? { rows: entries.length, files: files + ejected.files, ejectedRows: ejected.rows }
+      ? {
+          rows: entries.length,
+          files: files + ejected.files,
+          ejectedRows: ejected.rows,
+        }
       : { rows: entries.length, files };
   } finally {
     db.close();
   }
 }
 
-export function restoreLegacyOpenaiHistory(stateDbPath = STATE_DB_PATH): { rows: number; files: number; failed?: true } {
+export function restoreLegacyOpenaiHistory(stateDbPath = STATE_DB_PATH): {
+  rows: number;
+  files: number;
+  failed?: true;
+} {
   if (!existsSync(stateDbPath)) return { rows: 0, files: 0 };
-  return withHistoryRetry(() => {
-    const db = openStateDb(stateDbPath);
-    try {
-      return ejectRemainingOpencodexHistory(db);
-    } finally {
-      db.close();
-    }
-  }) ?? { rows: 0, files: 0, failed: true };
+  return (
+    withHistoryRetry(() => {
+      const db = openStateDb(stateDbPath);
+      try {
+        return ejectRemainingOpencodexHistory(db);
+      } finally {
+        db.close();
+      }
+    }) ?? { rows: 0, files: 0, failed: true }
+  );
 }
 
 /**
@@ -719,16 +903,25 @@ export function restoreLegacyOpenaiHistory(stateDbPath = STATE_DB_PATH): { rows:
 export function migrateHistoryToOpenai(
   stateDbPath = STATE_DB_PATH,
   backupPath = HISTORY_BACKUP_PATH,
-  opts: { attempts?: number; delayMs?: number; sleepFn?: (ms: number) => void } = {},
+  opts: {
+    attempts?: number;
+    delayMs?: number;
+    sleepFn?: (ms: number) => void;
+  } = {},
 ): CodexHistorySyncResult {
   if (!existsSync(stateDbPath)) return { rows: 0, files: 0 };
   // Steady-state gate: this migration is Design-B-specific (inject + guardian callers),
   // and after the one-time migration every start would otherwise write-open the DB for
   // nothing. A missing DB with a leftover backup manifest does NOT satisfy the gate
   // (backupEntries > 0), so the guardian's fresh-reinstall re-count protection holds.
-  if (openaiRestoreIsNoop(stateDbPath, backupPath)) return { rows: 0, files: 0 };
-  return withHistoryRetry(() => syncCodexHistoryProviderUnsafe("openai", stateDbPath, backupPath), opts)
-    ?? { rows: 0, files: 0, failed: true };
+  if (openaiRestoreIsNoop(stateDbPath, backupPath))
+    return { rows: 0, files: 0 };
+  return (
+    withHistoryRetry(
+      () => syncCodexHistoryProviderUnsafe("openai", stateDbPath, backupPath),
+      opts,
+    ) ?? { rows: 0, files: 0, failed: true }
+  );
 }
 
 export interface PendingHistoryCount {
@@ -746,30 +939,40 @@ export interface PendingHistoryCount {
  * pending predicate mirrors ejectRemainingOpencodexHistory exactly — rows eject ignores
  * (empty first_user_message) are not counted, so 0 really means "migration done".
  */
-export function countPendingOpencodexHistory(stateDbPath = STATE_DB_PATH, backupPath = HISTORY_BACKUP_PATH): PendingHistoryCount {
+export function countPendingOpencodexHistory(
+  stateDbPath = STATE_DB_PATH,
+  backupPath = HISTORY_BACKUP_PATH,
+): PendingHistoryCount {
   let backupEntries = 0;
   try {
     const manifest = readBackup(backupPath, stateDbPath);
     backupEntries = Object.keys(manifest.entries).length;
-  } catch { /* unreadable manifest counts as 0 — restore treats it the same way */ }
+  } catch {
+    /* unreadable manifest counts as 0 — restore treats it the same way */
+  }
 
   if (!existsSync(stateDbPath)) return { pendingRows: 0, backupEntries };
   try {
     const db = new Database(stateDbPath, { readonly: true });
     try {
       db.exec("PRAGMA busy_timeout = 100");
-      const row = db.query<{ n: number }, []>(`
+      const row = db
+        .query<{ n: number }, []>(
+          `
         SELECT count(*) AS n
         FROM threads
         WHERE model_provider = 'opencodex'
           AND trim(coalesce(first_user_message, '')) != ''
-      `).get();
+      `,
+        )
+        .get();
       return { pendingRows: row?.n ?? 0, backupEntries };
     } finally {
       db.close();
     }
   } catch (error) {
-    if (isRecoverableHistoryError(error)) return { pendingRows: 0, backupEntries, failed: true };
+    if (isRecoverableHistoryError(error))
+      return { pendingRows: 0, backupEntries, failed: true };
     // Schema drift (e.g. a future codex renames the table) is a "cannot know" too, not a crash.
     return { pendingRows: 0, backupEntries, failed: true };
   }

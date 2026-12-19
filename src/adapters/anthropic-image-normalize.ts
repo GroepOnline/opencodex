@@ -65,10 +65,16 @@ export const MAX_INPUT_PIXELS = 100_000_000;
 
 const UNDECODABLE_TEXT = "[image omitted: undecodable or corrupt image data]";
 const BOMB_TEXT = "[image omitted: image too large to process safely]";
-const OVERFLOW_DROP_TEXT = "[image omitted: total image payload exceeded the provider request budget; older images were dropped]";
+const OVERFLOW_DROP_TEXT =
+  "[image omitted: total image payload exceeded the provider request budget; older images were dropped]";
 
 /** Formats Anthropic accepts as-is; anything else must be transcoded or dropped. */
-const PASSTHROUGH_MEDIA = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+const PASSTHROUGH_MEDIA = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+]);
 
 export interface NormalizeOptions {
   /** Shift every image's starting ladder position down (413 retry tightening; 030). */
@@ -101,11 +107,17 @@ type ProcessResult =
 const CACHE_BYTE_CAP = 64 * MiB;
 // "pass" = validated pass-through; "miss" = this position's ladder cannot meet its hard
 // cap for these bytes (skip straight to the next position — C-gate round 2, blocker 1).
-const cache = new Map<string, { data: string; mediaType: string } | "pass" | "miss">();
+const cache = new Map<
+  string,
+  { data: string; mediaType: string } | "pass" | "miss"
+>();
 let cacheBytes = 0;
 let encodeCalls = 0;
 
-function cachePut(key: string, value: { data: string; mediaType: string } | "pass" | "miss"): void {
+function cachePut(
+  key: string,
+  value: { data: string; mediaType: string } | "pass" | "miss",
+): void {
   const size = typeof value === "string" ? 0 : value.data.length;
   const existing = cache.get(key);
   if (existing !== undefined) {
@@ -115,7 +127,10 @@ function cachePut(key: string, value: { data: string; mediaType: string } | "pas
   while (cacheBytes + size > CACHE_BYTE_CAP && cache.size > 0) {
     const oldest = cache.keys().next().value as string;
     const evicted = cache.get(oldest);
-    cacheBytes -= typeof evicted === "string" || evicted === undefined ? 0 : evicted.data.length;
+    cacheBytes -=
+      typeof evicted === "string" || evicted === undefined
+        ? 0
+        : evicted.data.length;
     cache.delete(oldest);
   }
   cache.set(key, value);
@@ -123,7 +138,9 @@ function cachePut(key: string, value: { data: string; mediaType: string } | "pas
 }
 
 /** Read a cache entry, refreshing its recency (true LRU, C-gate round 1 blocker 5). */
-function cacheGet(key: string): { data: string; mediaType: string } | "pass" | "miss" | undefined {
+function cacheGet(
+  key: string,
+): { data: string; mediaType: string } | "pass" | "miss" | undefined {
   const value = cache.get(key);
   if (value !== undefined) {
     cache.delete(key);
@@ -133,7 +150,11 @@ function cacheGet(key: string): { data: string; mediaType: string } | "pass" | "
 }
 
 /** Test hooks: encoder-invocation counter + cache reset (no production caller). */
-export function getNormalizeStatsForTests(): { encodeCalls: number; cacheEntries: number; cacheBytes: number } {
+export function getNormalizeStatsForTests(): {
+  encodeCalls: number;
+  cacheEntries: number;
+  cacheBytes: number;
+} {
   return { encodeCalls, cacheEntries: cache.size, cacheBytes };
 }
 export function resetNormalizeStateForTests(): void {
@@ -151,7 +172,10 @@ const bunImageEncode: EncodeFn = async (input, spec, quality) => {
   let pipeline = new Bun.Image(input);
   if (w > spec.maxEdge || h > spec.maxEdge) {
     const scale = spec.maxEdge / Math.max(w, h);
-    pipeline = pipeline.resize(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
+    pipeline = pipeline.resize(
+      Math.max(1, Math.round(w * scale)),
+      Math.max(1, Math.round(h * scale)),
+    );
   }
   const out = await pipeline.jpeg({ quality }).toBuffer();
   return { data: Buffer.from(out).toString("base64"), mediaType: "image/jpeg" };
@@ -162,12 +186,13 @@ const bunImageEncode: EncodeFn = async (input, spec, quality) => {
  * header-only metadata read does not). A sniffable-but-truncated payload must throw here
  * instead of riding pass-through to an Anthropic 400 (C-gate round 1, blocker 1).
  */
-const bunImageValidate: ValidateFn = async input => {
+const bunImageValidate: ValidateFn = async (input) => {
   await new Bun.Image(input).resize(1, 1).jpeg({ quality: 1 }).toBuffer();
 };
 
 function mediaTypeOf(ref: ImageBlockRef): string {
-  const block = ref.container[ref.index] as { source?: { media_type?: unknown } } | undefined;
+  const block = ref.container[ref.index] as
+    { source?: { media_type?: unknown } } | undefined;
   const mt = block?.source?.media_type;
   return typeof mt === "string" ? mt.toLowerCase() : "";
 }
@@ -176,12 +201,24 @@ function textify(ref: ImageBlockRef, text: string): void {
   ref.container[ref.index] = { type: "text", text };
 }
 
-function replaceImage(ref: ImageBlockRef, data: string, mediaType: string): void {
-  ref.container[ref.index] = { type: "image", source: { type: "base64", media_type: mediaType, data } };
+function replaceImage(
+  ref: ImageBlockRef,
+  data: string,
+  mediaType: string,
+): void {
+  ref.container[ref.index] = {
+    type: "image",
+    source: { type: "base64", media_type: mediaType, data },
+  };
 }
 
 function initialPosition(newestFirstIndex: number, bias: number): number {
-  const base = newestFirstIndex < TIER0_COUNT ? 0 : newestFirstIndex < TIER0_COUNT + TIER1_COUNT ? 1 : 2;
+  const base =
+    newestFirstIndex < TIER0_COUNT
+      ? 0
+      : newestFirstIndex < TIER0_COUNT + TIER1_COUNT
+        ? 1
+        : 2;
   return Math.min(base + Math.max(0, bias), TERMINAL_POS);
 }
 
@@ -215,10 +252,23 @@ async function processAt(
     const cached = cacheGet(key);
     if (cached === "pass") return { kind: "pass", b64Length: b64.length, pos };
     if (cached === "miss") continue; // known cap miss: skip to the next position
-    if (cached) return { kind: "encoded", data: cached.data, mediaType: cached.mediaType, pos };
+    if (cached)
+      return {
+        kind: "encoded",
+        data: cached.data,
+        mediaType: cached.mediaType,
+        pos,
+      };
 
-    const fitsDims = dims !== null && dims.width <= spec.maxEdge && dims.height <= spec.maxEdge;
-    if (PASSTHROUGH_MEDIA.has(mediaType) && fitsDims && b64.length <= spec.hardCap) {
+    const fitsDims =
+      dims !== null &&
+      dims.width <= spec.maxEdge &&
+      dims.height <= spec.maxEdge;
+    if (
+      PASSTHROUGH_MEDIA.has(mediaType) &&
+      fitsDims &&
+      b64.length <= spec.hardCap
+    ) {
       try {
         await validate(input); // sniffable-but-truncated data must not ride pass-through
       } catch {
@@ -235,7 +285,12 @@ async function processAt(
         last = await encode(input, spec, quality);
         if (last.data.length <= spec.hardCap) {
           cachePut(key, last);
-          return { kind: "encoded", data: last.data, mediaType: last.mediaType, pos };
+          return {
+            kind: "encoded",
+            data: last.data,
+            mediaType: last.mediaType,
+            pos,
+          };
         }
       }
     } catch {
@@ -244,7 +299,12 @@ async function processAt(
     }
     if (pos === TERMINAL_POS && last) {
       cachePut(key, last);
-      return { kind: "encoded", data: last.data, mediaType: last.mediaType, pos };
+      return {
+        kind: "encoded",
+        data: last.data,
+        mediaType: last.mediaType,
+        pos,
+      };
     }
     // Hard cap missed at this position — remember the miss, continue down the ladder.
     cachePut(key, "miss");
@@ -283,7 +343,10 @@ export interface NormalizeTargetsOptions extends NormalizeOptions {
  * Core normalization over wire-neutral targets (mutates via target callbacks).
  * Null-base64 targets (URL/file sources) pass through untouched.
  */
-export async function normalizeImageTargets(targets: NormalizeTarget[], options: NormalizeTargetsOptions = {}): Promise<void> {
+export async function normalizeImageTargets(
+  targets: NormalizeTarget[],
+  options: NormalizeTargetsOptions = {},
+): Promise<void> {
   if (targets.length === 0) return;
   const encode = options.encode ?? bunImageEncode;
   const validate = options.validate ?? bunImageValidate;
@@ -296,7 +359,14 @@ export async function normalizeImageTargets(targets: NormalizeTarget[], options:
   // sourceB64/sourceMedia are the ORIGINAL input (encode source + cache identity);
   // size always reflects the bytes currently ON the wire for this target (the core is
   // the only mutator, so tracked size cannot drift from reality).
-  interface Entry { target: NormalizeTarget; sourceB64: string; sourceMedia: string; pos: number; size: number; done: boolean }
+  interface Entry {
+    target: NormalizeTarget;
+    sourceB64: string;
+    sourceMedia: string;
+    pos: number;
+    size: number;
+    done: boolean;
+  }
   const entries: (Entry | null)[] = new Array(n).fill(null);
 
   // Bounded parallel first pass: a shared index queue with a small fixed worker pool.
@@ -353,15 +423,26 @@ export async function normalizeImageTargets(targets: NormalizeTarget[], options:
         }
         size = result.data.length;
       }
-      entries[i] = { target, sourceB64: b64, sourceMedia, pos: result.pos, size, done: result.pos >= TERMINAL_POS };
+      entries[i] = {
+        target,
+        sourceB64: b64,
+        sourceMedia,
+        pos: result.pos,
+        size,
+        done: result.pos >= TERMINAL_POS,
+      };
     }
   };
-  await Promise.all(Array.from({ length: workerCount }, () => worker().catch(err => {
-    if (!failed) {
-      failed = true;
-      firstError = err;
-    }
-  })));
+  await Promise.all(
+    Array.from({ length: workerCount }, () =>
+      worker().catch((err) => {
+        if (!failed) {
+          failed = true;
+          firstError = err;
+        }
+      }),
+    ),
+  );
   if (failed) throw firstError;
 
   // Aggregate demotion loop (audit rounds 1+3): while the measured total exceeds the
@@ -371,7 +452,13 @@ export async function normalizeImageTargets(targets: NormalizeTarget[], options:
   while (sum > budget) {
     const entry = entries.find((e): e is Entry => e !== null && !e.done);
     if (!entry) break; // all terminal — overflowAction below decides
-    const result = await processAt(entry.sourceB64, entry.pos + 1, entry.sourceMedia, encode, validate);
+    const result = await processAt(
+      entry.sourceB64,
+      entry.pos + 1,
+      entry.sourceMedia,
+      encode,
+      validate,
+    );
     if (result.kind === "failed") {
       entry.target.drop(UNDECODABLE_TEXT);
       sum -= entry.size;
@@ -408,17 +495,25 @@ export async function normalizeImageTargets(targets: NormalizeTarget[], options:
  * Normalize every base64 image in already-built Anthropic wire messages (mutates in
  * place). URL-source images pass through untouched. See module header for the contract.
  */
-export async function normalizeAnthropicImages(messages: unknown[], options: NormalizeOptions = {}): Promise<void> {
+export async function normalizeAnthropicImages(
+  messages: unknown[],
+  options: NormalizeOptions = {},
+): Promise<void> {
   const refs = collectImageRefs(messages);
   if (refs.length === 0) return;
-  const targets: NormalizeTarget[] = refs.map(ref => ({
+  const targets: NormalizeTarget[] = refs.map((ref) => ({
     base64: ref.base64,
     mediaType: mediaTypeOf(ref),
-    replace: (data: string, mediaType: string) => replaceImage(ref, data, mediaType),
+    replace: (data: string, mediaType: string) =>
+      replaceImage(ref, data, mediaType),
     drop: (note: string) => textify(ref, note),
   }));
   // Anthropic hard-caps 100 images/request and its guard textifies the surplus, so
   // processing beyond the newest 100 is pure waste; terminal overflow stays with the
   // guard's Rule 4 backstop (overflowAction "none").
-  await normalizeImageTargets(targets, { ...options, processLimit: 100, overflowAction: "none" });
+  await normalizeImageTargets(targets, {
+    ...options,
+    processLimit: 100,
+    overflowAction: "none",
+  });
 }

@@ -14,13 +14,22 @@ let restoreGlobals: (() => void) | undefined;
 let previousLanguageDescriptor: PropertyDescriptor | undefined;
 
 beforeEach(() => {
-  previousLanguageDescriptor = Object.getOwnPropertyDescriptor(globalThis.navigator, "language");
-  Object.defineProperty(globalThis.navigator, "language", { configurable: true, value: "en-US" });
+  previousLanguageDescriptor = Object.getOwnPropertyDescriptor(
+    globalThis.navigator,
+    "language",
+  );
+  Object.defineProperty(globalThis.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   const previous = {
     document: Object.getOwnPropertyDescriptor(globalThis, "document"),
     window: Object.getOwnPropertyDescriptor(globalThis, "window"),
     localStorage: Object.getOwnPropertyDescriptor(globalThis, "localStorage"),
-    actEnv: Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT"),
+    actEnv: Object.getOwnPropertyDescriptor(
+      globalThis,
+      "IS_REACT_ACT_ENVIRONMENT",
+    ),
   };
   restoreGlobals = () => {
     for (const [key, descriptor] of [
@@ -33,7 +42,11 @@ beforeEach(() => {
       else delete (globalThis as Record<string, unknown>)[key];
     }
     if (previousLanguageDescriptor) {
-      Object.defineProperty(globalThis.navigator, "language", previousLanguageDescriptor);
+      Object.defineProperty(
+        globalThis.navigator,
+        "language",
+        previousLanguageDescriptor,
+      );
     } else {
       delete (globalThis.navigator as { language?: string }).language;
     }
@@ -112,8 +125,9 @@ test("successful key create keeps last-good keys visible when follow-up refresh 
     expect(container.textContent).toContain("http://127.0.0.1:10100/v1");
     expect(container.textContent).not.toContain("Could not load API keys.");
 
-    const generate = [...container.querySelectorAll<HTMLButtonElement>("button")]
-      .find((button) => button.textContent?.includes("Generate"));
+    const generate = [
+      ...container.querySelectorAll<HTMLButtonElement>("button"),
+    ].find((button) => button.textContent?.includes("Generate"));
     expect(generate).toBeTruthy();
 
     await act(async () => {
@@ -184,15 +198,20 @@ test("successful key delete keeps last-good keys visible when follow-up refresh 
 
     expect(container.textContent).toContain("existing-key");
 
-    const keyRow = [...container.querySelectorAll<HTMLButtonElement>(".apikeys-workspace-rail-row")]
-      .find((button) => button.textContent?.includes("existing-key"));
+    const keyRow = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        ".apikeys-workspace-rail-row",
+      ),
+    ].find((button) => button.textContent?.includes("existing-key"));
     expect(keyRow).toBeTruthy();
     await act(async () => {
       keyRow!.click();
       await new Promise<void>((resolve) => testWindow.setTimeout(resolve, 0));
     });
 
-    const deleteBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Delete API key"]');
+    const deleteBtn = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Delete API key"]',
+    );
     expect(deleteBtn).toBeTruthy();
     await act(async () => {
       deleteBtn!.click();
@@ -203,12 +222,15 @@ test("successful key delete keeps last-good keys visible when follow-up refresh 
     let confirmBtn: HTMLButtonElement | undefined;
     const armDeadline = Date.now() + 5_000;
     for (;;) {
-      confirmBtn = [...container.querySelectorAll<HTMLButtonElement>("button")]
-        .find((button) => button.textContent?.includes("Confirm"));
+      confirmBtn = [
+        ...container.querySelectorAll<HTMLButtonElement>("button"),
+      ].find((button) => button.textContent?.includes("Confirm"));
       if (confirmBtn && !confirmBtn.disabled) break;
       if (Date.now() > armDeadline) break;
       await act(async () => {
-        await new Promise<void>((resolve) => testWindow.setTimeout(resolve, 10));
+        await new Promise<void>((resolve) =>
+          testWindow.setTimeout(resolve, 10),
+        );
       });
     }
     expect(confirmBtn).toBeTruthy();

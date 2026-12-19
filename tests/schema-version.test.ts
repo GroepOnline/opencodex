@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -21,19 +27,26 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.OPENCODEX_HOME;
-  if (testDir && existsSync(testDir)) rmSync(testDir, { recursive: true, force: true });
+  if (testDir && existsSync(testDir))
+    rmSync(testDir, { recursive: true, force: true });
   testDir = "";
 });
 
-function writeLiveShapedConfig(overrides: Record<string, unknown> = {}): string {
-  const body = JSON.stringify({
-    port: 12345,
-    providers: {
-      custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1" },
+function writeLiveShapedConfig(
+  overrides: Record<string, unknown> = {},
+): string {
+  const body = JSON.stringify(
+    {
+      port: 12345,
+      providers: {
+        custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1" },
+      },
+      defaultProvider: "custom",
+      ...overrides,
     },
-    defaultProvider: "custom",
-    ...overrides,
-  }, null, 2);
+    null,
+    2,
+  );
   writeFileSync(getConfigPath(), `${body}\n`, "utf-8");
   return readFileSync(getConfigPath(), "utf-8");
 }
@@ -74,7 +87,9 @@ describe("schemaVersion", () => {
     expect(config.schemaVersion).toBeUndefined();
     saveConfig(config);
     expect(config.schemaVersion).toBe(1);
-    const written = JSON.parse(readFileSync(getConfigPath(), "utf-8")) as { schemaVersion?: number };
+    const written = JSON.parse(readFileSync(getConfigPath(), "utf-8")) as {
+      schemaVersion?: number;
+    };
     expect(written.schemaVersion).toBe(1);
   });
 

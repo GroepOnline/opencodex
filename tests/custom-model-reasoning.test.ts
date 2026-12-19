@@ -3,7 +3,11 @@ import { normalizeReasoningEfforts } from "../src/server/management/reasoning-ef
 
 describe("custom model reasoning ladder persistence", () => {
   test("accepts and deduplicates supported levels", () => {
-    expect(normalizeReasoningEfforts(["low", "max", "low", "ultra"])).toEqual(["low", "max", "ultra"]);
+    expect(normalizeReasoningEfforts(["low", "max", "low", "ultra"])).toEqual([
+      "low",
+      "max",
+      "ultra",
+    ]);
   });
 
   test("an empty array explicitly clears the saved ladder", () => {

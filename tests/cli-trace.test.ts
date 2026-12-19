@@ -1,19 +1,9 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  spyOn,
-  test,
-} from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleTraceCommand } from "../src/cli/trace";
-import {
-  closeTraceStore,
-  writeTrace,
-} from "../src/trace/store";
+import { closeTraceStore, writeTrace } from "../src/trace/store";
 import {
   resetTraceSettingsForTests,
   setTraceSettings,
@@ -39,14 +29,18 @@ afterEach(() => {
   if (testDir) rmSync(testDir, { recursive: true, force: true });
 });
 
-async function captureLogs(argv: string[]): Promise<{ code: number; output: string }> {
+async function captureLogs(
+  argv: string[],
+): Promise<{ code: number; output: string }> {
   const lines: string[] = [];
   const log = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
-    lines.push(args.map(value => String(value)).join(" "));
+    lines.push(args.map((value) => String(value)).join(" "));
   });
-  const error = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-    lines.push(args.map(value => String(value)).join(" "));
-  });
+  const error = spyOn(console, "error").mockImplementation(
+    (...args: unknown[]) => {
+      lines.push(args.map((value) => String(value)).join(" "));
+    },
+  );
   try {
     const code = await handleTraceCommand(argv);
     return { code, output: lines.join("\n") };

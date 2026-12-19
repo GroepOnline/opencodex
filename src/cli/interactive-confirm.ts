@@ -60,7 +60,9 @@ async function readlineConfirm(
   const suffix = options.defaultYes ? "[Y/n]" : "[y/N]";
   const rl = createInterface({ input, output });
   try {
-    const answer = (await rl.question(`${options.question} ${suffix} `)).trim().toLowerCase();
+    const answer = (await rl.question(`${options.question} ${suffix} `))
+      .trim()
+      .toLowerCase();
     if (answer === "") return options.defaultYes;
     return answer === "y" || answer === "yes";
   } finally {
@@ -73,7 +75,9 @@ async function readlineConfirm(
  * user's choice; never throws for input handling and always restores the
  * terminal mode it changed.
  */
-export async function interactiveConfirm(options: InteractiveConfirmOptions): Promise<boolean> {
+export async function interactiveConfirm(
+  options: InteractiveConfirmOptions,
+): Promise<boolean> {
   const input = options.input ?? process.stdin;
   const output = options.output ?? process.stdout;
   const hint = options.hint ?? "←/→ move · y/n · enter";
@@ -85,7 +89,7 @@ export async function interactiveConfirm(options: InteractiveConfirmOptions): Pr
     return await readlineConfirm(options, input, output);
   }
 
-  return await new Promise<boolean>(resolve => {
+  return await new Promise<boolean>((resolve) => {
     let yes = options.defaultYes;
     const wasRaw = input.isRaw === true;
     const hadOtherReaders = input.listenerCount("data") > 0;

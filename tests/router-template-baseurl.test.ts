@@ -9,7 +9,10 @@ const OVERRIDE_PROVIDERS = [
   { id: "litellm", registryBaseUrl: "http://localhost:4000/v1" },
 ] as const;
 
-function configFor(providerName: string, provider: OcxProviderConfig): OcxConfig {
+function configFor(
+  providerName: string,
+  provider: OcxProviderConfig,
+): OcxConfig {
   return {
     port: 10100,
     defaultProvider: providerName,
@@ -34,7 +37,9 @@ for (const { id, registryBaseUrl } of OVERRIDE_PROVIDERS) {
       baseUrl: registryBaseUrl,
     });
 
-    expect(routeModel(config, `${id}/model`).provider.baseUrl).toBe(registryBaseUrl);
+    expect(routeModel(config, `${id}/model`).provider.baseUrl).toBe(
+      registryBaseUrl,
+    );
   });
 
   for (const [label, invalidBaseUrl] of [
@@ -48,15 +53,24 @@ for (const { id, registryBaseUrl } of OVERRIDE_PROVIDERS) {
         baseUrl: invalidBaseUrl,
       });
 
-      expect(() => routeModel(config, `${id}/model`))
-        .toThrow(`Invalid baseUrl for provider "${id}": expected a nonblank URL without unresolved placeholders`);
+      expect(() => routeModel(config, `${id}/model`)).toThrow(
+        `Invalid baseUrl for provider "${id}": expected a nonblank URL without unresolved placeholders`,
+      );
     });
   }
 }
 
 for (const { id, registryBaseUrl, adapter } of [
-  { id: "ollama-cloud", registryBaseUrl: "https://ollama.com/v1", adapter: "openai-chat" },
-  { id: "anthropic", registryBaseUrl: "https://api.anthropic.com", adapter: "anthropic" },
+  {
+    id: "ollama-cloud",
+    registryBaseUrl: "https://ollama.com/v1",
+    adapter: "openai-chat",
+  },
+  {
+    id: "anthropic",
+    registryBaseUrl: "https://api.anthropic.com",
+    adapter: "anthropic",
+  },
 ] as const) {
   test(`${id} keeps its fixed remote registry endpoint authoritative`, () => {
     const config = configFor(id, {
@@ -64,7 +78,9 @@ for (const { id, registryBaseUrl, adapter } of [
       baseUrl: "https://user-supplied.example.test/v1",
     });
 
-    expect(routeModel(config, `${id}/model`).provider.baseUrl).toBe(registryBaseUrl);
+    expect(routeModel(config, `${id}/model`).provider.baseUrl).toBe(
+      registryBaseUrl,
+    );
   });
 }
 
@@ -78,8 +94,10 @@ for (const { id, adapter, registryTemplate, resolvedBaseUrl } of [
   {
     id: "cloudflare-ai-gateway",
     adapter: "anthropic",
-    registryTemplate: "https://gateway.ai.cloudflare.com/v1/{account-id}/{gateway}/anthropic",
-    resolvedBaseUrl: "https://gateway.ai.cloudflare.com/v1/my-account/my-gateway/anthropic",
+    registryTemplate:
+      "https://gateway.ai.cloudflare.com/v1/{account-id}/{gateway}/anthropic",
+    resolvedBaseUrl:
+      "https://gateway.ai.cloudflare.com/v1/my-account/my-gateway/anthropic",
   },
 ] as const) {
   test(`${id} keeps resolved template behavior unchanged`, () => {
@@ -88,7 +106,9 @@ for (const { id, adapter, registryTemplate, resolvedBaseUrl } of [
       baseUrl: `  ${resolvedBaseUrl}  `,
     });
 
-    expect(routeModel(config, `${id}/model`).provider.baseUrl).toBe(resolvedBaseUrl);
+    expect(routeModel(config, `${id}/model`).provider.baseUrl).toBe(
+      resolvedBaseUrl,
+    );
   });
 
   test(`${id} keeps unresolved template fallback behavior unchanged`, () => {
@@ -97,6 +117,8 @@ for (const { id, adapter, registryTemplate, resolvedBaseUrl } of [
       baseUrl: registryTemplate,
     });
 
-    expect(routeModel(config, `${id}/model`).provider.baseUrl).toBe(registryTemplate);
+    expect(routeModel(config, `${id}/model`).provider.baseUrl).toBe(
+      registryTemplate,
+    );
   });
 }

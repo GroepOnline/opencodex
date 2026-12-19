@@ -53,7 +53,9 @@ function decodeKimiJwtPayload(token: string): KimiJwtPayload | undefined {
   const payload = parts[1];
   if (parts.length !== 3 || !payload) return undefined;
   try {
-    return JSON.parse(Buffer.from(payload, "base64url").toString("utf-8")) as KimiJwtPayload;
+    return JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf-8"),
+    ) as KimiJwtPayload;
   } catch {
     return undefined;
   }
@@ -69,7 +71,10 @@ function nonEmptyString(value: unknown): string | undefined {
  * `sub` is the weaker fallback, so a refresh-token `user_id` must beat an access-token
  * `sub`. Email fills from either token and is lowercased.
  */
-export function identityFromKimiTokens(accessToken: string, refreshToken?: string): {
+export function identityFromKimiTokens(
+  accessToken: string,
+  refreshToken?: string,
+): {
   accountId?: string;
   email?: string;
 } {
@@ -80,7 +85,9 @@ export function identityFromKimiTokens(accessToken: string, refreshToken?: strin
     nonEmptyString(refresh?.user_id) ??
     nonEmptyString(access?.sub) ??
     nonEmptyString(refresh?.sub);
-  const email = (nonEmptyString(access?.email) ?? nonEmptyString(refresh?.email))?.toLowerCase();
+  const email = (
+    nonEmptyString(access?.email) ?? nonEmptyString(refresh?.email)
+  )?.toLowerCase();
   return {
     ...(accountId ? { accountId } : {}),
     ...(email ? { email } : {}),
@@ -88,20 +95,38 @@ export function identityFromKimiTokens(accessToken: string, refreshToken?: strin
 }
 
 function resolveOAuthHost(): string {
-  return process.env.KIMI_CODE_OAUTH_HOST || process.env.KIMI_OAUTH_HOST || DEFAULT_OAUTH_HOST;
+  return (
+    process.env.KIMI_CODE_OAUTH_HOST ||
+    process.env.KIMI_OAUTH_HOST ||
+    DEFAULT_OAUTH_HOST
+  );
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error("Login cancelled"));
     const t = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => { clearTimeout(t); reject(new Error("Login cancelled")); }, { once: true });
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(t);
+        reject(new Error("Login cancelled"));
+      },
+      { once: true },
+    );
   });
 }
 
 function getDeviceModel(): string {
   const platform = os.platform();
-  const label = platform === "darwin" ? "macOS" : platform === "win32" ? "Windows" : platform === "linux" ? "Linux" : platform;
+  const label =
+    platform === "darwin"
+      ? "macOS"
+      : platform === "win32"
+        ? "Windows"
+        : platform === "linux"
+          ? "Linux"
+          : platform;
   return [label, os.release(), os.arch()].filter(Boolean).join(" ").trim();
 }
 
@@ -111,13 +136,17 @@ function getDeviceId(): string {
   const p = join(getConfigDir(), DEVICE_ID_FILENAME);
   try {
     const existing = readFileSync(p, "utf-8").trim();
-    if (existing) { deviceIdCache = existing; return existing; }
+    if (existing) {
+      deviceIdCache = existing;
+      return existing;
+    }
   } catch (e) {
     if ((e as { code?: string })?.code !== "ENOENT") throw e;
   }
   const id = randomUUID().replace(/-/g, "");
   recordOwnedConfigPath(getConfigDir(), p);
-  if (!existsSync(getConfigDir())) mkdirSync(getConfigDir(), { recursive: true });
+  if (!existsSync(getConfigDir()))
+    mkdirSync(getConfigDir(), { recursive: true });
   writeFileSync(p, id + "\n", { mode: 0o600 });
   deviceIdCache = id;
   return id;
@@ -136,33 +165,62 @@ function getKimiCommonHeaders(): Record<string, string> {
 }
 
 async function requestDeviceAuthorization(): Promise<{
-  userCode: string; deviceCode: string; verificationUriComplete: string; expiresInMs: number; intervalMs: number;
+  userCode: string;
+  deviceCode: string;
+  verificationUriComplete: string;
+  expiresInMs: number;
+  intervalMs: number;
 }> {
-  const response = await fetch(`${resolveOAuthHost()}/api/oauth/device_authorization`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", ...getKimiCommonHeaders() },
-    body: new URLSearchParams({ client_id: CLIENT_ID }),
-    signal: requestSignal(),
-  });
+  const response = await fetch(
+    `${resolveOAuthHost()}/api/oauth/device_authorization`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        ...getKimiCommonHeaders(),
+      },
+      body: new URLSearchParams({ client_id: CLIENT_ID }),
+      signal: requestSignal(),
+    },
+  );
   if (!response.ok) {
     const detail = await readOAuthErrorDetail(response);
-    throw new Error(`Kimi device authorization failed: ${response.status}${detail ? ` ${detail}` : ""}`);
+    throw new Error(
+      `Kimi device authorization failed: ${response.status}${detail ? ` ${detail}` : ""}`,
+    );
   }
   const payload = (await response.json()) as DeviceAuthorizationResponse;
   if (!payload.user_code || !payload.device_code || !payload.verification_uri) {
-    throw new Error("Kimi device authorization response missing required fields");
+    throw new Error(
+      "Kimi device authorization response missing required fields",
+    );
   }
   return {
     userCode: payload.user_code,
     deviceCode: payload.device_code,
-    verificationUriComplete: payload.verification_uri_complete || payload.verification_uri,
-    expiresInMs: typeof payload.expires_in === "number" ? payload.expires_in * 1000 : DEFAULT_DEVICE_FLOW_TTL_MS,
-    intervalMs: typeof payload.interval === "number" && payload.interval > 0 ? payload.interval * 1000 : DEFAULT_POLL_INTERVAL_MS,
+    verificationUriComplete:
+      payload.verification_uri_complete || payload.verification_uri,
+    expiresInMs:
+      typeof payload.expires_in === "number"
+        ? payload.expires_in * 1000
+        : DEFAULT_DEVICE_FLOW_TTL_MS,
+    intervalMs:
+      typeof payload.interval === "number" && payload.interval > 0
+        ? payload.interval * 1000
+        : DEFAULT_POLL_INTERVAL_MS,
   };
 }
 
-function parseTokenPayload(payload: TokenResponse, refreshFallback?: string): OAuthCredentials {
-  if (!payload.access_token || typeof payload.expires_in !== "number" || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0) {
+function parseTokenPayload(
+  payload: TokenResponse,
+  refreshFallback?: string,
+): OAuthCredentials {
+  if (
+    !payload.access_token ||
+    typeof payload.expires_in !== "number" ||
+    !Number.isFinite(payload.expires_in) ||
+    payload.expires_in <= 0
+  ) {
     throw new Error("Kimi token response missing required fields");
   }
   const refresh = payload.refresh_token ?? refreshFallback;
@@ -171,61 +229,111 @@ function parseTokenPayload(payload: TokenResponse, refreshFallback?: string): OA
   return {
     access: payload.access_token,
     refresh,
-    expires: expiryWithSkew(Date.now(), payload.expires_in, OAUTH_EXPIRY_SKEW_MS),
+    expires: expiryWithSkew(
+      Date.now(),
+      payload.expires_in,
+      OAUTH_EXPIRY_SKEW_MS,
+    ),
     ...identity,
   };
 }
 
-async function pollForToken(deviceCode: string, intervalMs: number, expiresInMs: number, signal?: AbortSignal): Promise<OAuthCredentials> {
+async function pollForToken(
+  deviceCode: string,
+  intervalMs: number,
+  expiresInMs: number,
+  signal?: AbortSignal,
+): Promise<OAuthCredentials> {
   const deadline = Date.now() + expiresInMs;
   let waitMs = Math.max(1000, intervalMs);
   while (Date.now() < deadline) {
     if (signal?.aborted) throw new Error("Login cancelled");
     const response = await fetch(`${resolveOAuthHost()}/api/oauth/token`, {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", ...getKimiCommonHeaders() },
-      body: new URLSearchParams({ client_id: CLIENT_ID, device_code: deviceCode, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }),
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        ...getKimiCommonHeaders(),
+      },
+      body: new URLSearchParams({
+        client_id: CLIENT_ID,
+        device_code: deviceCode,
+        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+      }),
       signal: requestSignal(signal),
     });
     // A gateway error page (HTML/empty) must surface as a clear failure, not a SyntaxError.
     const payload = (await response.json().catch(() => ({}))) as TokenResponse;
     if (response.ok && payload.access_token) return parseTokenPayload(payload);
     const error = payload.error;
-    if (error === "authorization_pending") { await sleep(waitMs, signal); continue; }
+    if (error === "authorization_pending") {
+      await sleep(waitMs, signal);
+      continue;
+    }
     if (error === "slow_down") {
       waitMs += 5000;
-      const retryAfter = typeof payload.interval === "number" ? payload.interval * 1000 : undefined;
+      const retryAfter =
+        typeof payload.interval === "number"
+          ? payload.interval * 1000
+          : undefined;
       if (retryAfter && retryAfter > waitMs) waitMs = retryAfter;
       await sleep(waitMs, signal);
       continue;
     }
-    if (error === "expired_token") throw new Error("Kimi device authorization expired");
-    if (error === "access_denied") throw new Error("Kimi device authorization denied");
-    const detail = oauthErrorDetail(JSON.stringify({
-      error: typeof error === "string" ? error : undefined,
-      error_description: payload.error_description,
-    }));
+    if (error === "expired_token")
+      throw new Error("Kimi device authorization expired");
+    if (error === "access_denied")
+      throw new Error("Kimi device authorization denied");
+    const detail = oauthErrorDetail(
+      JSON.stringify({
+        error: typeof error === "string" ? error : undefined,
+        error_description: payload.error_description,
+      }),
+    );
     throw new Error(`Kimi device flow failed: ${detail || response.status}`);
   }
   throw new Error("Kimi device flow timed out");
 }
 
-export async function loginKimi(ctrl: OAuthController): Promise<OAuthCredentials> {
+export async function loginKimi(
+  ctrl: OAuthController,
+): Promise<OAuthCredentials> {
   const device = await requestDeviceAuthorization();
-  ctrl.onAuth?.({ url: device.verificationUriComplete, instructions: `Enter code: ${device.userCode}` });
-  return pollForToken(device.deviceCode, device.intervalMs, device.expiresInMs, ctrl.signal);
+  ctrl.onAuth?.({
+    url: device.verificationUriComplete,
+    instructions: `Enter code: ${device.userCode}`,
+  });
+  return pollForToken(
+    device.deviceCode,
+    device.intervalMs,
+    device.expiresInMs,
+    ctrl.signal,
+  );
 }
 
-export async function refreshKimiToken(refreshToken: string): Promise<OAuthCredentials> {
+export async function refreshKimiToken(
+  refreshToken: string,
+): Promise<OAuthCredentials> {
   const response = await fetch(`${resolveOAuthHost()}/api/oauth/token`, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", ...getKimiCommonHeaders() },
-    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: CLIENT_ID }),
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      ...getKimiCommonHeaders(),
+    },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: CLIENT_ID,
+    }),
     signal: requestSignal(),
   });
   if (!response.ok) {
     const detail = await readOAuthErrorDetail(response);
-    throw new Error(`Kimi token refresh failed: ${response.status}${detail ? `: ${detail}` : ""}`);
+    throw new Error(
+      `Kimi token refresh failed: ${response.status}${detail ? `: ${detail}` : ""}`,
+    );
   }
-  return parseTokenPayload((await response.json()) as TokenResponse, refreshToken);
+  return parseTokenPayload(
+    (await response.json()) as TokenResponse,
+    refreshToken,
+  );
 }

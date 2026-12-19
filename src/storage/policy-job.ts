@@ -25,7 +25,11 @@ export interface PolicyJobOutcome {
   ok: boolean;
   skipped?: PolicySkipReason;
   deferred?: "codex_busy";
-  error?: CleanupResult["error"] | "evaluation_failed" | "worker_failed" | "storage_mutation_busy";
+  error?:
+    | CleanupResult["error"]
+    | "evaluation_failed"
+    | "worker_failed"
+    | "storage_mutation_busy";
   mode?: CleanupMode;
   freedBytes?: number;
   removed?: number;
@@ -92,7 +96,10 @@ export function setStorageCleanupPolicyJobLiveApply(
 }
 
 export function getStorageCleanupPolicyJobState(): PolicyJobState {
-  return { ...state, ...(state.lastOutcome ? { lastOutcome: { ...state.lastOutcome } } : {}) };
+  return {
+    ...state,
+    ...(state.lastOutcome ? { lastOutcome: { ...state.lastOutcome } } : {}),
+  };
 }
 
 /** Test-only SSE/text stream served from the proxy while a worker is blocked. */
@@ -113,7 +120,9 @@ export function getStorageCleanupPolicyTestStreamResponse(): Response | null {
   );
 }
 
-export function setStorageCleanupPolicyJobTestHooks(hooks: PolicyJobTestHooks | null): void {
+export function setStorageCleanupPolicyJobTestHooks(
+  hooks: PolicyJobTestHooks | null,
+): void {
   testHooks = hooks;
 }
 
@@ -127,7 +136,11 @@ function disownActiveRun(): void {
 export function resetStorageCleanupPolicyJobForTests(): void {
   disownActiveRun();
   if (activeWorker) {
-    try { activeWorker.terminate(); } catch { /* */ }
+    try {
+      activeWorker.terminate();
+    } catch {
+      /* */
+    }
     activeWorker = null;
   }
   inflight = null;
@@ -140,7 +153,11 @@ export function resetStorageCleanupPolicyJobForTests(): void {
 export function abortStorageCleanupPolicyJob(): void {
   disownActiveRun();
   if (activeWorker) {
-    try { activeWorker.terminate(); } catch { /* */ }
+    try {
+      activeWorker.terminate();
+    } catch {
+      /* */
+    }
     activeWorker = null;
   }
   releaseHeldMutationSlot();
@@ -166,7 +183,9 @@ function outcomeFromResult(result: PolicyRunResult): PolicyJobOutcome {
     ...(result.deferred ? { deferred: result.deferred } : {}),
     ...(result.error ? { error: result.error } : {}),
     ...(result.mode ? { mode: result.mode } : {}),
-    ...(result.freedBytes !== undefined ? { freedBytes: result.freedBytes } : {}),
+    ...(result.freedBytes !== undefined
+      ? { freedBytes: result.freedBytes }
+      : {}),
     ...(result.removed !== undefined ? { removed: result.removed } : {}),
     ...(result.trashDir ? { trashDir: result.trashDir } : {}),
   };
@@ -213,18 +232,26 @@ function applyMutationBusy(): void {
   };
 }
 
-function runInWorker(opts: RequestPolicyRunOptions & { blockMs?: number }): Promise<PolicyRunResult> {
+function runInWorker(
+  opts: RequestPolicyRunOptions & { blockMs?: number },
+): Promise<PolicyRunResult> {
   return new Promise((resolve, reject) => {
     const requestId = crypto.randomUUID();
     let settled = false;
-    const worker = new Worker(new URL("./policy-worker.ts", import.meta.url).href);
+    const worker = new Worker(
+      new URL("./policy-worker.ts", import.meta.url).href,
+    );
     activeWorker = worker;
 
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
       cancelActiveRun = null;
-      try { worker.terminate(); } catch { /* */ }
+      try {
+        worker.terminate();
+      } catch {
+        /* */
+      }
       if (activeWorker === worker) activeWorker = null;
       reject(new Error("storage_cleanup_worker_timeout"));
     }, WORKER_TIMEOUT_MS);
@@ -235,7 +262,11 @@ function runInWorker(opts: RequestPolicyRunOptions & { blockMs?: number }): Prom
       cancelActiveRun = null;
       clearTimeout(timer);
       if (activeWorker === worker) activeWorker = null;
-      try { worker.terminate(); } catch { /* */ }
+      try {
+        worker.terminate();
+      } catch {
+        /* */
+      }
       // Bun 1.3.14 on Windows can panic (Internal assertion failure) when the
       // next Worker/HTTP server starts while a just-terminated worker's pipes
       // are still draining (oven-sh/bun#31224, #32071). Give teardown a beat.
@@ -260,13 +291,20 @@ function runInWorker(opts: RequestPolicyRunOptions & { blockMs?: number }): Prom
         return;
       }
       if (msg.type === "error") {
-        const message = typeof msg.message === "string" ? msg.message : "worker_failed";
+        const message =
+          typeof msg.message === "string" ? msg.message : "worker_failed";
         finish(() => reject(new Error(message)));
       }
     };
 
     worker.onerror = (err: ErrorEvent) => {
-      finish(() => reject(err.error instanceof Error ? err.error : new Error(err.message || "worker_failed")));
+      finish(() =>
+        reject(
+          err.error instanceof Error
+            ? err.error
+            : new Error(err.message || "worker_failed"),
+        ),
+      );
     };
 
     worker.postMessage({
@@ -275,11 +313,17 @@ function runInWorker(opts: RequestPolicyRunOptions & { blockMs?: number }): Prom
       reason: opts.reason,
       force: opts.force === true,
       ...(opts.codexHome ? { codexHome: opts.codexHome } : {}),
-      ...(opts.busyTimeoutMs !== undefined ? { busyTimeoutMs: opts.busyTimeoutMs } : {}),
+      ...(opts.busyTimeoutMs !== undefined
+        ? { busyTimeoutMs: opts.busyTimeoutMs }
+        : {}),
       ...(opts.blockMs !== undefined ? { blockMs: opts.blockMs } : {}),
       env: {
-        ...(process.env.CODEX_HOME ? { CODEX_HOME: process.env.CODEX_HOME } : {}),
-        ...(process.env.OPENCODEX_HOME ? { OPENCODEX_HOME: process.env.OPENCODEX_HOME } : {}),
+        ...(process.env.CODEX_HOME
+          ? { CODEX_HOME: process.env.CODEX_HOME }
+          : {}),
+        ...(process.env.OPENCODEX_HOME
+          ? { OPENCODEX_HOME: process.env.OPENCODEX_HOME }
+          : {}),
       },
     });
   });
@@ -307,8 +351,12 @@ async function executeJob(opts: RequestPolicyRunOptions): Promise<void> {
         reason: opts.reason,
         force: opts.force === true,
         codexHome,
-        ...(opts.busyTimeoutMs !== undefined ? { busyTimeoutMs: opts.busyTimeoutMs } : {}),
-        ...(typeof blockMs === "number" && blockMs > 0 ? { holdAfterLoadMs: blockMs } : {}),
+        ...(opts.busyTimeoutMs !== undefined
+          ? { busyTimeoutMs: opts.busyTimeoutMs }
+          : {}),
+        ...(typeof blockMs === "number" && blockMs > 0
+          ? { holdAfterLoadMs: blockMs }
+          : {}),
       });
     } else {
       result = await runInWorker({
@@ -333,9 +381,15 @@ async function executeJob(opts: RequestPolicyRunOptions): Promise<void> {
  */
 export function requestStorageCleanupPolicyRun(
   opts: RequestPolicyRunOptions,
-): { accepted: true; state: PolicyJobState } | { accepted: false; error: "already_running"; state: PolicyJobState } {
+):
+  | { accepted: true; state: PolicyJobState }
+  | { accepted: false; error: "already_running"; state: PolicyJobState } {
   if (inflight || state.status === "running") {
-    return { accepted: false, error: "already_running", state: getStorageCleanupPolicyJobState() };
+    return {
+      accepted: false,
+      error: "already_running",
+      state: getStorageCleanupPolicyJobState(),
+    };
   }
 
   state = {

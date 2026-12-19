@@ -103,7 +103,8 @@ export function createServerSentEventParser(
   let dataLength = 0;
 
   const ensureWithinLimit = (length: number) => {
-    if (length > maxFrameLength) throw new SseFrameTooLargeError(maxFrameLength);
+    if (length > maxFrameLength)
+      throw new SseFrameTooLargeError(maxFrameLength);
   };
 
   const dispatch = (): Out | undefined => {
@@ -137,7 +138,12 @@ export function createServerSentEventParser(
     else if (field === "data") {
       dataLines.push(value);
       dataLength += value.length + 1;
-      if (dispatchCompleteJsonData && isCompleteJsonData(dataLines.length === 1 ? value : dataLines.join("\n"))) {
+      if (
+        dispatchCompleteJsonData &&
+        isCompleteJsonData(
+          dataLines.length === 1 ? value : dataLines.join("\n"),
+        )
+      ) {
         return dispatch();
       }
     } else if (field !== "id" && field !== "retry") onUnknownLine?.(line);
@@ -185,7 +191,11 @@ export function createServerSentEventParser(
     push(chunk) {
       const text = decoder.decode(chunk, { stream: true });
       const records: Out[] = [];
-      if (!skipLeadingLineFeed && text.indexOf("\n") < 0 && text.indexOf("\r") < 0) {
+      if (
+        !skipLeadingLineFeed &&
+        text.indexOf("\n") < 0 &&
+        text.indexOf("\r") < 0
+      ) {
         if (text) pending.push(text);
         pendingLength += text.length;
         ensureWithinLimit(dataLength + pendingLength);
@@ -248,15 +258,20 @@ export async function* decodeServerSentEvents(
   source: ReadableStream<Uint8Array>,
   options?: SseStreamOptions,
 ): AsyncGenerator<ServerSentEvent | SseRecord> {
-  const parser = options?.includeComments === true
-    ? createServerSentEventParser({ ...options, includeComments: true })
-    : createServerSentEventParser({ ...options, includeComments: false });
+  const parser =
+    options?.includeComments === true
+      ? createServerSentEventParser({ ...options, includeComments: true })
+      : createServerSentEventParser({ ...options, includeComments: false });
   const reader = source.getReader();
   // Prompt cancellation channel: an abort cancels the underlying reader directly, which
   // settles any in-flight read() so a consumer's iterator.return() cannot hang behind an
   // idle upstream (a plain generator return waits for the pending await first).
   const signal = options?.signal;
-  const onAbort = () => { reader.cancel(signal?.reason).catch(() => { /* already closed */ }); };
+  const onAbort = () => {
+    reader.cancel(signal?.reason).catch(() => {
+      /* already closed */
+    });
+  };
   if (signal?.aborted) onAbort();
   else signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -271,7 +286,15 @@ export async function* decodeServerSentEvents(
     }
   } finally {
     signal?.removeEventListener("abort", onAbort);
-    try { await reader.cancel(); } catch { /* already closed/errored */ }
-    try { reader.releaseLock(); } catch { /* already released */ }
+    try {
+      await reader.cancel();
+    } catch {
+      /* already closed/errored */
+    }
+    try {
+      reader.releaseLock();
+    } catch {
+      /* already released */
+    }
   }
 }

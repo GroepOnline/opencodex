@@ -8,7 +8,10 @@ import { startServer } from "../src/server";
 import { resetNormalizeStateForTests } from "../src/adapters/anthropic-image-normalize";
 import { sniffImageDimensions } from "../src/adapters/anthropic-image-guard";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 let testDir = "";
 let previousHome: string | undefined;
@@ -39,38 +42,80 @@ const ONE_PX_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 async function realPngDataUrl(width: number, height: number): Promise<string> {
-  const buf = await new Bun.Image(Buffer.from(ONE_PX_PNG, "base64")).resize(width, height).png().toBuffer();
+  const buf = await new Bun.Image(Buffer.from(ONE_PX_PNG, "base64"))
+    .resize(width, height)
+    .png()
+    .toBuffer();
   return `data:image/png;base64,${Buffer.from(buf).toString("base64")}`;
 }
 
-interface SeenRequest { body: AnthropicBody; apiKey: string | null }
-interface AnthropicBody { messages: Array<{ content: unknown }> }
+interface SeenRequest {
+  body: AnthropicBody;
+  apiKey: string | null;
+}
+interface AnthropicBody {
+  messages: Array<{ content: unknown }>;
+}
 
-function firstImageSource(body: AnthropicBody): { media_type?: string; data?: string } | null {
+function firstImageSource(
+  body: AnthropicBody,
+): { media_type?: string; data?: string } | null {
   for (const message of body.messages) {
     if (!Array.isArray(message.content)) continue;
     for (const block of message.content) {
-      const b = block as { type?: string; source?: { media_type?: string; data?: string } };
+      const b = block as {
+        type?: string;
+        source?: { media_type?: string; data?: string };
+      };
       if (b?.type === "image" && b.source) return b.source;
     }
   }
   return null;
 }
 
-const ANTHROPIC_413 = JSON.stringify({ type: "error", error: { type: "request_too_large", message: "Request exceeds the maximum allowed number of bytes" } });
-const ANTHROPIC_OK = { content: [{ type: "text", text: "ok" }], usage: { input_tokens: 10, output_tokens: 2 } };
+const ANTHROPIC_413 = JSON.stringify({
+  type: "error",
+  error: {
+    type: "request_too_large",
+    message: "Request exceeds the maximum allowed number of bytes",
+  },
+});
+const ANTHROPIC_OK = {
+  content: [{ type: "text", text: "ok" }],
+  usage: { input_tokens: 10, output_tokens: 2 },
+};
 
 /** Scripted anthropic upstream: returns statuses[i] for call i, recording every request. */
-function scriptedUpstream(statuses: number[], seen: SeenRequest[]): ReturnType<typeof Bun.serve> {
+function scriptedUpstream(
+  statuses: number[],
+  seen: SeenRequest[],
+): ReturnType<typeof Bun.serve> {
   return Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
-      const body = await req.json() as AnthropicBody;
+      const body = (await req.json()) as AnthropicBody;
       seen.push({ body, apiKey: req.headers.get("x-api-key") });
       const status = statuses[Math.min(seen.length - 1, statuses.length - 1)];
-      if (status === 413) return new Response(ANTHROPIC_413, { status: 413, headers: { "content-type": "application/json" } });
-      if (status === 429) return new Response(JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: "rate limited" } }), { status: 429, headers: { "retry-after": "30", "content-type": "application/json" } });
+      if (status === 413)
+        return new Response(ANTHROPIC_413, {
+          status: 413,
+          headers: { "content-type": "application/json" },
+        });
+      if (status === 429)
+        return new Response(
+          JSON.stringify({
+            type: "error",
+            error: { type: "rate_limit_error", message: "rate limited" },
+          }),
+          {
+            status: 429,
+            headers: {
+              "retry-after": "30",
+              "content-type": "application/json",
+            },
+          },
+        );
       return Response.json(ANTHROPIC_OK);
     },
   });
@@ -88,19 +133,24 @@ function anthropicConfig(baseUrl: string, pool = false): OcxConfig {
         allowPrivateNetwork: true,
         authMode: "key",
         apiKey: "key-alpha-000111222333",
-        ...(pool ? {
-          apiKeyPool: [
-            { id: "k1", key: "key-alpha-000111222333", addedAt: 1 },
-            { id: "k2", key: "key-beta-444555666777", addedAt: 2 },
-          ],
-        } : {}),
+        ...(pool
+          ? {
+              apiKeyPool: [
+                { id: "k1", key: "key-alpha-000111222333", addedAt: 1 },
+                { id: "k2", key: "key-beta-444555666777", addedAt: 2 },
+              ],
+            }
+          : {}),
         defaultModel: "claude-fable-5",
       },
     },
   } as OcxConfig;
 }
 
-async function postImageRequest(serverUrl: string, dataUrl: string): Promise<Response> {
+async function postImageRequest(
+  serverUrl: string,
+  dataUrl: string,
+): Promise<Response> {
   return fetch(new URL("/v1/responses", serverUrl), {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -109,7 +159,8 @@ async function postImageRequest(serverUrl: string, dataUrl: string): Promise<Res
       stream: false,
       input: [
         {
-          type: "message", role: "user",
+          type: "message",
+          role: "user",
           content: [
             { type: "input_text", text: "look" },
             { type: "input_image", image_url: dataUrl },
@@ -127,7 +178,10 @@ describe("anthropic 413 tightened-retry (end-to-end)", () => {
     saveConfig(anthropicConfig(upstream.url.toString().replace(/\/$/, "")));
     const server = startServer(0);
     try {
-      const res = await postImageRequest(String(server.url), await realPngDataUrl(1500, 1000));
+      const res = await postImageRequest(
+        String(server.url),
+        await realPngDataUrl(1500, 1000),
+      );
       expect(res.status).toBe(200);
       expect(seen).toHaveLength(2);
       // First attempt: 1500px PNG rides tier-0 pass-through.
@@ -149,7 +203,10 @@ describe("anthropic 413 tightened-retry (end-to-end)", () => {
     saveConfig(anthropicConfig(upstream.url.toString().replace(/\/$/, "")));
     const server = startServer(0);
     try {
-      const res = await postImageRequest(String(server.url), await realPngDataUrl(1500, 1000));
+      const res = await postImageRequest(
+        String(server.url),
+        await realPngDataUrl(1500, 1000),
+      );
       expect(res.status).toBe(413);
       expect(seen).toHaveLength(2);
       const errorText = await res.text();
@@ -162,10 +219,15 @@ describe("anthropic 413 tightened-retry (end-to-end)", () => {
   test("R4: 413 → biased retry → 429 → key rotation keeps the tightened tiers", async () => {
     const seen: SeenRequest[] = [];
     upstream = scriptedUpstream([413, 429, 200], seen);
-    saveConfig(anthropicConfig(upstream.url.toString().replace(/\/$/, ""), true));
+    saveConfig(
+      anthropicConfig(upstream.url.toString().replace(/\/$/, ""), true),
+    );
     const server = startServer(0);
     try {
-      const res = await postImageRequest(String(server.url), await realPngDataUrl(1500, 1000));
+      const res = await postImageRequest(
+        String(server.url),
+        await realPngDataUrl(1500, 1000),
+      );
       expect(res.status).toBe(200);
       expect(seen).toHaveLength(3);
       // Rotation happened after the biased 413 retry hit 429.

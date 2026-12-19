@@ -17,22 +17,29 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
   if (previousHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousHome;
-  if (previousDataToken === undefined) delete process.env.OPENCODEX_API_AUTH_TOKEN;
+  if (previousDataToken === undefined)
+    delete process.env.OPENCODEX_API_AUTH_TOKEN;
   else process.env.OPENCODEX_API_AUTH_TOKEN = previousDataToken;
-  if (previousAdminToken === undefined) delete process.env.OPENCODEX_ADMIN_AUTH_TOKEN;
+  if (previousAdminToken === undefined)
+    delete process.env.OPENCODEX_ADMIN_AUTH_TOKEN;
   else process.env.OPENCODEX_ADMIN_AUTH_TOKEN = previousAdminToken;
-  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+  for (const home of homes.splice(0))
+    rmSync(home, { recursive: true, force: true });
 });
 
 async function capturedManagementToken(): Promise<string | null> {
   let token: string | null = null;
-  await runtimeRequest("/api/config", {}, {
-    baseUrl: "http://127.0.0.1:10100",
-    fetchImpl: async (_input, init) => {
-      token = new Headers(init?.headers).get("x-opencodex-api-key");
-      return Response.json({ ok: true });
+  await runtimeRequest(
+    "/api/config",
+    {},
+    {
+      baseUrl: "http://127.0.0.1:10100",
+      fetchImpl: async (_input, init) => {
+        token = new Headers(init?.headers).get("x-opencodex-api-key");
+        return Response.json({ ok: true });
+      },
     },
-  });
+  );
   return token;
 }
 
@@ -49,7 +56,11 @@ describe("CLI management authentication", () => {
     process.env.OPENCODEX_HOME = home;
     process.env.OPENCODEX_API_AUTH_TOKEN = "data-secret";
     delete process.env.OPENCODEX_ADMIN_AUTH_TOKEN;
-    writeFileSync(join(home, "admin-api-token"), `ocx_admin_${"a".repeat(43)}\n`, { mode: 0o600 });
+    writeFileSync(
+      join(home, "admin-api-token"),
+      `ocx_admin_${"a".repeat(43)}\n`,
+      { mode: 0o600 },
+    );
     expect(await capturedManagementToken()).toBe(`ocx_admin_${"a".repeat(43)}`);
   });
 
@@ -83,15 +94,19 @@ describe("CLI management authentication", () => {
       port: 10100,
       defaultProvider: "test",
       providers: {},
-      apiKeys: [{
-        id: "configured",
-        name: "Configured data key",
-        key: "ocx_data_configured-secret",
-        createdAt: "2026-07-28T00:00:00.000Z",
-      }],
+      apiKeys: [
+        {
+          id: "configured",
+          name: "Configured data key",
+          key: "ocx_data_configured-secret",
+          createdAt: "2026-07-28T00:00:00.000Z",
+        },
+      ],
     } as OcxConfig;
 
-    expect(await fetchClaudeContextWindows(config, 10100)).toEqual({ "gpt-test": 200_000 });
+    expect(await fetchClaudeContextWindows(config, 10100)).toEqual({
+      "gpt-test": 200_000,
+    });
     expect(token).toBe("admin-secret");
   });
 });

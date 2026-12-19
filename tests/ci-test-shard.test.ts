@@ -14,14 +14,21 @@ describe("ci-test-shard batch completion", () => {
   test("names the earlier failed batch after a later green batch", async () => {
     const errors = spyOn(console, "error").mockImplementation(() => {});
     try {
-      const paths = Array.from({ length: 81 }, (_, i) => `tests/fixture-${i}.test.ts`);
+      const paths = Array.from(
+        { length: 81 },
+        (_, i) => `tests/fixture-${i}.test.ts`,
+      );
       let batch = 0;
-      expect(await runAllBatches(paths, async () => batch++ === 0 ? 1 : 0)).toBe(1);
-      expect(errors.mock.calls.map(call => call[0])).toEqual([
+      expect(
+        await runAllBatches(paths, async () => (batch++ === 0 ? 1 : 0)),
+      ).toBe(1);
+      expect(errors.mock.calls.map((call) => call[0])).toEqual([
         "[ci-test-shard] batch 1 failed (exit 1); later green batches do not clear this failure",
         "[ci-test-shard] shard failed (exit 1); inspect the failed batch above",
       ]);
-    } finally { errors.mockRestore(); }
+    } finally {
+      errors.mockRestore();
+    }
   });
 
   test.each([

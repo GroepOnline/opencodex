@@ -12,7 +12,10 @@ import {
 /** Serialize write→prune→retain across concurrent fulfillments sharing artifacts/. */
 let retentionTail: Promise<void> = Promise.resolve();
 
-async function retainAfterBatch(paths: string[], keepCount?: number): Promise<string[]> {
+async function retainAfterBatch(
+  paths: string[],
+  keepCount?: number,
+): Promise<string[]> {
   const run = retentionTail.then(() => {
     pruneArtifacts(keepCount);
     return paths.filter((p) => existsSync(p));
@@ -39,24 +42,55 @@ export async function fulfillImageCall(
   try {
     args = JSON.parse(call.arguments || "{}");
   } catch {
-    return { ok: false, model: plan.model, prompt: "", files: [], count: 0, error: "invalid arguments JSON" };
+    return {
+      ok: false,
+      model: plan.model,
+      prompt: "",
+      files: [],
+      count: 0,
+      error: "invalid arguments JSON",
+    };
   }
   if (typeof args !== "object" || args === null) {
-    return { ok: false, model: plan.model, prompt: "", files: [], count: 0, error: "invalid arguments JSON" };
+    return {
+      ok: false,
+      model: plan.model,
+      prompt: "",
+      files: [],
+      count: 0,
+      error: "invalid arguments JSON",
+    };
   }
   const obj = args as Record<string, unknown>;
 
   const prompt =
-    typeof obj.prompt === "string" ? obj.prompt : typeof obj.input === "string" ? obj.input : "";
+    typeof obj.prompt === "string"
+      ? obj.prompt
+      : typeof obj.input === "string"
+        ? obj.input
+        : "";
   if (!prompt) {
-    return { ok: false, model: plan.model, prompt: "", files: [], count: 0, error: "missing prompt" };
+    return {
+      ok: false,
+      model: plan.model,
+      prompt: "",
+      files: [],
+      count: 0,
+      error: "missing prompt",
+    };
   }
 
-  const n = typeof obj.n === "number" ? Math.max(1, Math.min(4, Math.floor(obj.n))) : 1;
+  const n =
+    typeof obj.n === "number" ? Math.max(1, Math.min(4, Math.floor(obj.n))) : 1;
   const imageUrl =
-    typeof obj.image_url === "string" ? obj.image_url : typeof obj.image === "string" ? obj.image : undefined;
+    typeof obj.image_url === "string"
+      ? obj.image_url
+      : typeof obj.image === "string"
+        ? obj.image
+        : undefined;
   const size = typeof obj.size === "string" ? obj.size : plan.defaultSize;
-  const quality = typeof obj.quality === "string" ? obj.quality : plan.defaultQuality;
+  const quality =
+    typeof obj.quality === "string" ? obj.quality : plan.defaultQuality;
 
   let result;
   try {
@@ -93,7 +127,14 @@ export async function fulfillImageCall(
   const retained = await retainAfterBatch(files, plan.artifactsKeepCount);
 
   if (retained.length === 0) {
-    return { ok: false, model: plan.model, prompt, files: [], count: 0, error: "image generation returned no usable images" };
+    return {
+      ok: false,
+      model: plan.model,
+      prompt,
+      files: [],
+      count: 0,
+      error: "image generation returned no usable images",
+    };
   }
 
   const primary = retained[0]!;

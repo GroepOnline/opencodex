@@ -10,8 +10,16 @@ import { handleCursorNativeExec } from "../src/adapters/cursor/native-exec";
 import { desktopDepsFromConfig } from "../src/adapters/cursor/native-exec-desktop";
 import { shellInvocation } from "../src/lib/win-exec";
 
-function execMessage(message: Parameters<typeof create<typeof ExecServerMessageSchema>>[1]["message"]) {
-  return create(ExecServerMessageSchema, { id: 3, execId: "exec-test", message });
+function execMessage(
+  message: Parameters<
+    typeof create<typeof ExecServerMessageSchema>
+  >[1]["message"],
+) {
+  return create(ExecServerMessageSchema, {
+    id: 3,
+    execId: "exec-test",
+    message,
+  });
 }
 
 function decode(bytes: Uint8Array) {
@@ -21,7 +29,10 @@ function decode(bytes: Uint8Array) {
 }
 
 // A tiny platform-shell command that drains stdin and prints a fixed JSON payload.
-function echoJson(json: string, platform: NodeJS.Platform = process.platform): string {
+function echoJson(
+  json: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
   if (platform === "win32") return `more >nul & echo ${json}`;
   return `cat >/dev/null; printf '%s' '${json}'`;
 }
@@ -33,11 +44,23 @@ describe("Cursor desktop executor hooks", () => {
   });
 
   test("computer-use success through external executor", async () => {
-    const deps = desktopDepsFromConfig({ computerUseCommand: echoJson('{"durationMs":42}') });
-    const reply = decode((await handleCursorNativeExec(execMessage({
-      case: "computerUseArgs",
-      value: create(ComputerUseArgsSchema, { actions: [], toolCallId: "cu1" }),
-    }), deps))[0]);
+    const deps = desktopDepsFromConfig({
+      computerUseCommand: echoJson('{"durationMs":42}'),
+    });
+    const reply = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "computerUseArgs",
+            value: create(ComputerUseArgsSchema, {
+              actions: [],
+              toolCallId: "cu1",
+            }),
+          }),
+          deps,
+        )
+      )[0],
+    );
     expect(reply.message.case).toBe("computerUseResult");
     expect(reply.message.value.result.case).toBe("success");
     if (reply.message.value.result.case === "success") {
@@ -47,11 +70,23 @@ describe("Cursor desktop executor hooks", () => {
   });
 
   test("computer-use executor error payload maps to ComputerUseError", async () => {
-    const deps = desktopDepsFromConfig({ computerUseCommand: echoJson('{"error":"no display"}') });
-    const reply = decode((await handleCursorNativeExec(execMessage({
-      case: "computerUseArgs",
-      value: create(ComputerUseArgsSchema, { actions: [], toolCallId: "cu2" }),
-    }), deps))[0]);
+    const deps = desktopDepsFromConfig({
+      computerUseCommand: echoJson('{"error":"no display"}'),
+    });
+    const reply = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "computerUseArgs",
+            value: create(ComputerUseArgsSchema, {
+              actions: [],
+              toolCallId: "cu2",
+            }),
+          }),
+          deps,
+        )
+      )[0],
+    );
     expect(reply.message.value.result.case).toBe("error");
     if (reply.message.value.result.case === "error") {
       expect(reply.message.value.result.value.error).toBe("no display");
@@ -60,42 +95,92 @@ describe("Cursor desktop executor hooks", () => {
 
   test("computer-use non-zero exit / bad JSON maps to error without throwing", async () => {
     const deps = desktopDepsFromConfig({ computerUseCommand: "exit 3" });
-    const reply = decode((await handleCursorNativeExec(execMessage({
-      case: "computerUseArgs",
-      value: create(ComputerUseArgsSchema, { actions: [], toolCallId: "cu3" }),
-    }), deps))[0]);
+    const reply = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "computerUseArgs",
+            value: create(ComputerUseArgsSchema, {
+              actions: [],
+              toolCallId: "cu3",
+            }),
+          }),
+          deps,
+        )
+      )[0],
+    );
     expect(reply.message.value.result.case).toBe("error");
   });
 
   test("record-screen startSuccess through external executor", async () => {
-    const deps = desktopDepsFromConfig({ recordScreenCommand: echoJson('{"startSuccess":{"wasPriorRecordingCancelled":true}}') });
-    const reply = decode((await handleCursorNativeExec(execMessage({
-      case: "recordScreenArgs",
-      value: create(RecordScreenArgsSchema, { mode: 1, toolCallId: "rs1" }),
-    }), deps))[0]);
+    const deps = desktopDepsFromConfig({
+      recordScreenCommand: echoJson(
+        '{"startSuccess":{"wasPriorRecordingCancelled":true}}',
+      ),
+    });
+    const reply = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "recordScreenArgs",
+            value: create(RecordScreenArgsSchema, {
+              mode: 1,
+              toolCallId: "rs1",
+            }),
+          }),
+          deps,
+        )
+      )[0],
+    );
     expect(reply.message.case).toBe("recordScreenResult");
     expect(reply.message.value.result.case).toBe("startSuccess");
     if (reply.message.value.result.case === "startSuccess") {
-      expect(reply.message.value.result.value.wasPriorRecordingCancelled).toBe(true);
+      expect(reply.message.value.result.value.wasPriorRecordingCancelled).toBe(
+        true,
+      );
     }
   });
 
   test("record-screen bad output maps to failure without throwing", async () => {
-    const deps = desktopDepsFromConfig({ recordScreenCommand: "echo not-json" });
-    const reply = decode((await handleCursorNativeExec(execMessage({
-      case: "recordScreenArgs",
-      value: create(RecordScreenArgsSchema, { mode: 1, toolCallId: "rs2" }),
-    }), deps))[0]);
+    const deps = desktopDepsFromConfig({
+      recordScreenCommand: "echo not-json",
+    });
+    const reply = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "recordScreenArgs",
+            value: create(RecordScreenArgsSchema, {
+              mode: 1,
+              toolCallId: "rs2",
+            }),
+          }),
+          deps,
+        )
+      )[0],
+    );
     expect(reply.message.value.result.case).toBe("failure");
   });
 
   test("a throwing recordScreen dep is contained as RecordScreenFailure (dispatcher boundary)", async () => {
-    const reply = decode((await handleCursorNativeExec(execMessage({
-      case: "recordScreenArgs",
-      value: create(RecordScreenArgsSchema, { mode: 1, toolCallId: "rs-throw" }),
-    }), {
-      recordScreen: () => { throw new Error("executor exploded"); },
-    }))[0]);
+    const reply = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "recordScreenArgs",
+            value: create(RecordScreenArgsSchema, {
+              mode: 1,
+              toolCallId: "rs-throw",
+            }),
+          }),
+          {
+            recordScreen: () => {
+              throw new Error("executor exploded");
+            },
+          },
+        )
+      )[0],
+    );
     expect(reply.message.case).toBe("recordScreenResult");
     expect(reply.message.value.result.case).toBe("failure");
     if (reply.message.value.result.case === "failure") {
@@ -104,41 +189,77 @@ describe("Cursor desktop executor hooks", () => {
   });
 
   test("honest not-supported defaults when no executor configured", async () => {
-    const computer = decode((await handleCursorNativeExec(execMessage({
-      case: "computerUseArgs",
-      value: create(ComputerUseArgsSchema, { actions: [], toolCallId: "cu0" }),
-    }), {}))[0]);
+    const computer = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "computerUseArgs",
+            value: create(ComputerUseArgsSchema, {
+              actions: [],
+              toolCallId: "cu0",
+            }),
+          }),
+          {},
+        )
+      )[0],
+    );
     expect(computer.message.value.result.case).toBe("error");
     if (computer.message.value.result.case === "error") {
-      expect(computer.message.value.result.value.error).toContain("headless opencodex proxy");
+      expect(computer.message.value.result.value.error).toContain(
+        "headless opencodex proxy",
+      );
     }
 
-    const record = decode((await handleCursorNativeExec(execMessage({
-      case: "recordScreenArgs",
-      value: create(RecordScreenArgsSchema, { mode: 1, toolCallId: "rs0" }),
-    }), {}))[0]);
+    const record = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "recordScreenArgs",
+            value: create(RecordScreenArgsSchema, {
+              mode: 1,
+              toolCallId: "rs0",
+            }),
+          }),
+          {},
+        )
+      )[0],
+    );
     expect(record.message.value.result.case).toBe("failure");
     if (record.message.value.result.case === "failure") {
-      expect(record.message.value.result.value.error).toContain("headless opencodex proxy");
+      expect(record.message.value.result.value.error).toContain(
+        "headless opencodex proxy",
+      );
     }
   });
 });
 
 describe("desktop executor platform shell (devlog 260715_cross_platform_audit/020)", () => {
   test("behavior fixture uses CMD built-ins on win32", () => {
-    expect(echoJson('{"durationMs":42}', "win32")).toBe('more >nul & echo {"durationMs":42}');
+    expect(echoJson('{"durationMs":42}', "win32")).toBe(
+      'more >nul & echo {"durationMs":42}',
+    );
   });
 
   test("POSIX invocation stays byte-identical to sh -c for both configured commands", () => {
     const computerUse = "cat >/dev/null; printf '%s' '{\"durationMs\":42}'";
     const recordScreen = "cat >/dev/null; printf '%s' '{\"startSuccess\":{}}'";
-    expect(shellInvocation(computerUse, "linux")).toEqual({ file: "sh", args: ["-c", computerUse], options: {} });
-    expect(shellInvocation(recordScreen, "darwin")).toEqual({ file: "sh", args: ["-c", recordScreen], options: {} });
+    expect(shellInvocation(computerUse, "linux")).toEqual({
+      file: "sh",
+      args: ["-c", computerUse],
+      options: {},
+    });
+    expect(shellInvocation(recordScreen, "darwin")).toEqual({
+      file: "sh",
+      args: ["-c", recordScreen],
+      options: {},
+    });
   });
 
   test("win32 computer-use command with quoted exe path gets the /s outer-quote wrapper", () => {
     const cmd = '"C:\\Program Files\\executor.exe" --computer-use --json';
-    const inv = shellInvocation(cmd, "win32", { ComSpec: "C:\\WINDOWS\\system32\\cmd.exe" });
+    const inv = shellInvocation(cmd, "win32", {
+      ComSpec: "C:\\WINDOWS\\system32\\cmd.exe",
+    });
     expect(inv).toEqual({
       file: "C:\\WINDOWS\\system32\\cmd.exe",
       args: ["/d", "/s", "/c", `"${cmd}"`],

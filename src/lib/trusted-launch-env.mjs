@@ -1,36 +1,38 @@
 export const TRUSTED_LAUNCH_ENV_MARKER = "OCX_PRE_BUN_TRUSTED_ENV";
 
 const LEGACY_ANTHROPIC_MARKER = "OCX_PRE_BUN_ANTHROPIC_ENV";
-const PROTECTED_ENV_NAMES = new Set([
-  "APPDATA",
-  "CLAUDE_CONFIG_DIR",
-  "CLAUDE_USER_DATA_DIR",
-  "CODEX_CLI_PATH",
-  "CODEX_HOME",
-  "COMSPEC",
-  "HOME",
-  "HOMEDRIVE",
-  "HOMEPATH",
-  "LOCALAPPDATA",
-  "NODE_OPTIONS",
-  "NODE_PATH",
-  "OPENCODEX_ADMIN_AUTH_TOKEN",
-  "OPENCODEX_API_AUTH_TOKEN",
-  "OPENCODEX_BIND_HOST",
-  "OPENCODEX_BUN_PATH",
-  "OPENCODEX_CLAUDE_REAL_COMMAND",
-  "OPENCODEX_HOME",
-  "PATHEXT",
-  "PATH",
-  "SHELL",
-  "SYSTEMROOT",
-  "USERPROFILE",
-  "WINDIR",
-  "XDG_CONFIG_HOME",
-  "XDG_DATA_HOME",
-  "XDG_RUNTIME_DIR",
-  "OCX_API_TOKEN_FILE",
-].map((name) => name.toUpperCase()));
+const PROTECTED_ENV_NAMES = new Set(
+  [
+    "APPDATA",
+    "CLAUDE_CONFIG_DIR",
+    "CLAUDE_USER_DATA_DIR",
+    "CODEX_CLI_PATH",
+    "CODEX_HOME",
+    "COMSPEC",
+    "HOME",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "LOCALAPPDATA",
+    "NODE_OPTIONS",
+    "NODE_PATH",
+    "OPENCODEX_ADMIN_AUTH_TOKEN",
+    "OPENCODEX_API_AUTH_TOKEN",
+    "OPENCODEX_BIND_HOST",
+    "OPENCODEX_BUN_PATH",
+    "OPENCODEX_CLAUDE_REAL_COMMAND",
+    "OPENCODEX_HOME",
+    "PATHEXT",
+    "PATH",
+    "SHELL",
+    "SYSTEMROOT",
+    "USERPROFILE",
+    "WINDIR",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_RUNTIME_DIR",
+    "OCX_API_TOKEN_FILE",
+  ].map((name) => name.toUpperCase()),
+);
 
 function normalizeName(name) {
   return String(name).trim().toUpperCase();
@@ -54,7 +56,10 @@ export function captureTrustedLaunchEnvMarker(env = process.env) {
   }
 
   return Object.keys(env)
-    .filter((name) => name !== TRUSTED_LAUNCH_ENV_MARKER && name !== LEGACY_ANTHROPIC_MARKER)
+    .filter(
+      (name) =>
+        name !== TRUSTED_LAUNCH_ENV_MARKER && name !== LEGACY_ANTHROPIC_MARKER,
+    )
     .filter((name) => typeof env[name] === "string" && env[name] !== "")
     .map(normalizeName)
     .filter((name) => /^[A-Z_][A-Z0-9_]*$/.test(name))
@@ -73,9 +78,11 @@ export function appendTrustedLaunchEnvMarker(env, name) {
 
 export function isProtectedLaunchEnvName(name) {
   const normalized = normalizeName(name);
-  return PROTECTED_ENV_NAMES.has(normalized)
-    || normalized.startsWith("NPM_CONFIG_")
-    || normalized.startsWith("BUN_CONFIG_");
+  return (
+    PROTECTED_ENV_NAMES.has(normalized) ||
+    normalized.startsWith("NPM_CONFIG_") ||
+    normalized.startsWith("BUN_CONFIG_")
+  );
 }
 
 export function initializeTrustedLaunchEnv(env = process.env) {

@@ -38,15 +38,24 @@ describe("full uninstall command", () => {
 
   test("full uninstall kills the tracked proxy before deleting service assets", async () => {
     const cli = await readText("src/cli/index.ts");
-    const uninstallBody = cli.slice(cli.indexOf("async function handleUninstall()"), cli.indexOf("type HealthCheck"));
+    const uninstallBody = cli.slice(
+      cli.indexOf("async function handleUninstall()"),
+      cli.indexOf("type HealthCheck"),
+    );
 
     expect(uninstallBody).toContain('runStep("service stopped"');
     expect(uninstallBody).toContain('runStep("proxy stopped"');
     expect(uninstallBody).toContain('runStep("service removed"');
     expect(uninstallBody).toContain("await stopProxy(pid);");
     expect(uninstallBody).toContain("uninstallServiceIfInstalled()");
-    expect(uninstallBody.indexOf('runStep("service stopped"')).toBeLessThan(uninstallBody.indexOf('runStep("proxy stopped"'));
-    expect(uninstallBody.indexOf('runStep("proxy stopped"')).toBeLessThan(uninstallBody.indexOf('runStep("service removed"'));
-    expect(uninstallBody.indexOf("await stopProxy(pid);")).toBeLessThan(uninstallBody.indexOf("uninstallServiceIfInstalled()"));
+    expect(uninstallBody.indexOf('runStep("service stopped"')).toBeLessThan(
+      uninstallBody.indexOf('runStep("proxy stopped"'),
+    );
+    expect(uninstallBody.indexOf('runStep("proxy stopped"')).toBeLessThan(
+      uninstallBody.indexOf('runStep("service removed"'),
+    );
+    expect(uninstallBody.indexOf("await stopProxy(pid);")).toBeLessThan(
+      uninstallBody.indexOf("uninstallServiceIfInstalled()"),
+    );
   });
 });

@@ -8,7 +8,10 @@ import {
 } from "../combo-workspace-data";
 import { AddComboModal } from "./combo-workspace-add-modal";
 import { DetailPanel } from "./combo-workspace-detail-panel";
-import { RemoveComboDialog, UnsavedLeaveDialog } from "./combo-workspace-dialogs";
+import {
+  RemoveComboDialog,
+  UnsavedLeaveDialog,
+} from "./combo-workspace-dialogs";
 import { OverviewPanel } from "./combo-workspace-overview-panel";
 import {
   ComboWorkspaceMain,
@@ -17,7 +20,11 @@ import {
 } from "./combo-workspace-rail";
 import type { ComboWorkspaceProps } from "./combo-workspace-types";
 
-export type { ModelOption, ProviderOption, ComboWorkspaceProps } from "./combo-workspace-types";
+export type {
+  ModelOption,
+  ProviderOption,
+  ComboWorkspaceProps,
+} from "./combo-workspace-types";
 
 export default function ComboWorkspace({
   combos,
@@ -34,12 +41,20 @@ export default function ComboWorkspace({
   onCreated,
 }: ComboWorkspaceProps) {
   const providerMap = useMemo(
-    () => Object.fromEntries(providers.map((provider) => [provider.name, { disabled: provider.disabled }])),
+    () =>
+      Object.fromEntries(
+        providers.map((provider) => [
+          provider.name,
+          { disabled: provider.disabled },
+        ]),
+      ),
     [providers],
   );
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [pendingSelect, setPendingSelect] = useState<string | null | undefined>(undefined);
+  const [pendingSelect, setPendingSelect] = useState<string | null | undefined>(
+    undefined,
+  );
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [localBaseline, setLocalBaseline] = useState<ComboItem | null>(null);
   const firstComboDraft = useMemo(() => emptyDraft(), []);
@@ -47,12 +62,14 @@ export default function ComboWorkspace({
   const filtered = useMemo(() => filterCombos(combos, query), [combos, query]);
   const sections = useMemo(() => groupCombos(filtered), [filtered]);
   const existingComboAliases = useMemo(
-    () => combos.flatMap((combo) => combo.alias ? [combo.alias] : []),
+    () => combos.flatMap((combo) => (combo.alias ? [combo.alias] : [])),
     [combos],
   );
-  const activeId = selectedId && combos.some((c) => c.id === selectedId) ? selectedId : null;
+  const activeId =
+    selectedId && combos.some((c) => c.id === selectedId) ? selectedId : null;
   const selected = combos.find((c) => c.id === activeId) ?? null;
-  const baseline = selected && localBaseline?.id === selected.id ? localBaseline : selected;
+  const baseline =
+    selected && localBaseline?.id === selected.id ? localBaseline : selected;
 
   const [detailDirty, setDetailDirty] = useState(false);
 
@@ -68,15 +85,18 @@ export default function ComboWorkspace({
     }
   }
 
-  const trySelect = useCallback((id: string | null) => {
-    if (id === activeId) return;
-    if (!detailDirty) {
-      setSelectedId(id);
-      setLocalBaseline(null);
-      return;
-    }
-    setPendingSelect(id);
-  }, [activeId, detailDirty]);
+  const trySelect = useCallback(
+    (id: string | null) => {
+      if (id === activeId) return;
+      if (!detailDirty) {
+        setSelectedId(id);
+        setLocalBaseline(null);
+        return;
+      }
+      setPendingSelect(id);
+    },
+    [activeId, detailDirty],
+  );
 
   const confirmDiscard = () => {
     if (pendingSelect === undefined) return;
@@ -105,8 +125,16 @@ export default function ComboWorkspace({
         query={query}
         onQuery={setQuery}
         groups={[
-          { key: "failover", labelKey: "cws.group.failover", items: sections.failover },
-          { key: "round-robin", labelKey: "cws.group.roundRobin", items: sections.roundRobin },
+          {
+            key: "failover",
+            labelKey: "cws.group.failover",
+            items: sections.failover,
+          },
+          {
+            key: "round-robin",
+            labelKey: "cws.group.roundRobin",
+            items: sections.roundRobin,
+          },
         ]}
         emptyFiltered={filtered.length === 0 && combos.length > 0}
         activeId={activeId}
@@ -193,7 +221,10 @@ export default function ComboWorkspace({
 
       {removeId && (
         <RemoveComboDialog
-          model={combos.find((c) => c.id === removeId)?.model ?? comboModelId(removeId)}
+          model={
+            combos.find((c) => c.id === removeId)?.model ??
+            comboModelId(removeId)
+          }
           onCancel={() => setRemoveId(null)}
           onConfirm={() => {
             void (async () => {

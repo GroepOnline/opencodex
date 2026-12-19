@@ -69,7 +69,14 @@ describe("detectIssueKind", () => {
       "### Example usage or interface",
       "ocx config set routing.fallback anthropic",
     ].join("\n");
-    assert.equal(detectIssueKind({ title: "Add fallback routing", body, labels: ["enhancement"] }), "feature");
+    assert.equal(
+      detectIssueKind({
+        title: "Add fallback routing",
+        body,
+        labels: ["enhancement"],
+      }),
+      "feature",
+    );
   });
 
   it("detects legacy feature form with [Feature]: prefix", () => {
@@ -79,7 +86,14 @@ describe("detectIssueKind", () => {
       "### Proposed solution",
       "Add SSE passthrough.",
     ].join("\n");
-    assert.equal(detectIssueKind({ title: "[Feature]: streaming support", body, labels: ["enhancement"] }), "feature");
+    assert.equal(
+      detectIssueKind({
+        title: "[Feature]: streaming support",
+        body,
+        labels: ["enhancement"],
+      }),
+      "feature",
+    );
   });
 
   it("detects new bug form without [Bug]: prefix", () => {
@@ -97,7 +111,10 @@ describe("detectIssueKind", () => {
       "### Operating system",
       "Windows 11",
     ].join("\n");
-    assert.equal(detectIssueKind({ title: "Proxy crashes", body, labels: ["bug"] }), "bug");
+    assert.equal(
+      detectIssueKind({ title: "Proxy crashes", body, labels: ["bug"] }),
+      "bug",
+    );
   });
 
   it("detects legacy bug form with [Bug]: prefix", () => {
@@ -107,7 +124,14 @@ describe("detectIssueKind", () => {
       "### Reproduction",
       "Send a request to /v1/responses.",
     ].join("\n");
-    assert.equal(detectIssueKind({ title: "[Bug]: 502 on responses", body, labels: ["bug"] }), "bug");
+    assert.equal(
+      detectIssueKind({
+        title: "[Bug]: 502 on responses",
+        body,
+        labels: ["bug"],
+      }),
+      "bug",
+    );
   });
 
   it("detects provider compatibility form", () => {
@@ -131,7 +155,14 @@ describe("detectIssueKind", () => {
       "### Upstream documentation",
       "https://docs.anthropic.com/en/api/messages",
     ].join("\n");
-    assert.equal(detectIssueKind({ title: "Anthropic messages 400", body, labels: ["enhancement"] }), "provider-compatibility");
+    assert.equal(
+      detectIssueKind({
+        title: "Anthropic messages 400",
+        body,
+        labels: ["enhancement"],
+      }),
+      "provider-compatibility",
+    );
   });
 
   it("detects documentation form", () => {
@@ -145,17 +176,39 @@ describe("detectIssueKind", () => {
       "### What should the documentation explain instead?",
       "How to configure xai.",
     ].join("\n");
-    assert.equal(detectIssueKind({ title: "Missing xai docs", body, labels: ["documentation"] }), "documentation");
+    assert.equal(
+      detectIssueKind({
+        title: "Missing xai docs",
+        body,
+        labels: ["documentation"],
+      }),
+      "documentation",
+    );
   });
 
   it("returns null for unrelated issue with manually applied enhancement label", () => {
     const body = "Just a random question about setup.";
-    assert.equal(detectIssueKind({ title: "How do I configure?", body, labels: ["enhancement"] }), null);
+    assert.equal(
+      detectIssueKind({
+        title: "How do I configure?",
+        body,
+        labels: ["enhancement"],
+      }),
+      null,
+    );
   });
 
   it("uses stored bot kind when headings are removed", () => {
     const body = "Some edited text without headings.";
-    assert.equal(detectIssueKind({ title: "My issue", body, labels: [], storedKind: "feature" }), "feature");
+    assert.equal(
+      detectIssueKind({
+        title: "My issue",
+        body,
+        labels: [],
+        storedKind: "feature",
+      }),
+      "feature",
+    );
   });
 });
 
@@ -190,9 +243,17 @@ describe("validateIssue - feature", () => {
     assert.match(example, /#### Dashboard flow/);
     assert.doesNotMatch(example, /Alternatives or workarounds/);
 
-    const result = validateIssue({ title: "Add WordPress Studio provider", body, labels: ["enhancement"] });
+    const result = validateIssue({
+      title: "Add WordPress Studio provider",
+      body,
+      labels: ["enhancement"],
+    });
     assert.equal(result.kind, "feature");
-    assert.equal(result.valid, true, `Expected valid but got reasons: ${result.reasons.join(", ")}`);
+    assert.equal(
+      result.valid,
+      true,
+      `Expected valid but got reasons: ${result.reasons.join(", ")}`,
+    );
   });
 
   it("ignores markdown headings inside backtick and tilde fences when finding section boundaries (#541)", () => {
@@ -239,7 +300,11 @@ describe("validateIssue - feature", () => {
       "### Example usage or interface",
       repeated,
     ].join("\n");
-    const result = validateIssue({ title: repeated, body, labels: ["enhancement"] });
+    const result = validateIssue({
+      title: repeated,
+      body,
+      labels: ["enhancement"],
+    });
     assert.equal(result.kind, "feature");
     assert.equal(result.valid, false);
     assert.ok(result.reasons.length > 0);
@@ -258,7 +323,11 @@ describe("validateIssue - feature", () => {
       "### Example usage or interface",
       "ocx start --port 8080 && ocx stop && ocx start  # still 8080",
     ].join("\n");
-    const result = validateIssue({ title: "Persist port across restarts", body, labels: ["enhancement"] });
+    const result = validateIssue({
+      title: "Persist port across restarts",
+      body,
+      labels: ["enhancement"],
+    });
     assert.equal(result.kind, "feature");
     assert.equal(result.valid, true);
   });
@@ -309,8 +378,16 @@ describe("validateIssue - feature", () => {
         "### Example usage or interface",
         example,
       ].join("\n");
-      const result = validateIssue({ title: "Voice fallback routing", body, labels: ["enhancement"] });
-      assert.equal(result.valid, false, `Expected placeholder example "${example}" to be invalid`);
+      const result = validateIssue({
+        title: "Voice fallback routing",
+        body,
+        labels: ["enhancement"],
+      });
+      assert.equal(
+        result.valid,
+        false,
+        `Expected placeholder example "${example}" to be invalid`,
+      );
       assert.ok(
         result.reasons.some((r) => r.includes("placeholder")),
         `Expected placeholder reason for "${example}", got: ${result.reasons.join("; ")}`,
@@ -330,7 +407,11 @@ describe("validateIssue - feature", () => {
       "### Example usage or interface",
       "",
     ].join("\n");
-    const result = validateIssue({ title: "Voice fallback routing", body, labels: ["enhancement"] });
+    const result = validateIssue({
+      title: "Voice fallback routing",
+      body,
+      labels: ["enhancement"],
+    });
     assert.equal(result.valid, false);
     assert.ok(result.reasons.some((r) => r.includes("example usage")));
     assert.ok(!result.reasons.some((r) => r.includes("placeholder")));
@@ -343,9 +424,17 @@ describe("validateIssue - feature", () => {
       "### Proposed solution",
       "Add a per-provider timeout field in the config JSON.",
     ].join("\n");
-    const result = validateIssue({ title: "[Feature]: per-provider timeout", body, labels: ["enhancement"] });
+    const result = validateIssue({
+      title: "[Feature]: per-provider timeout",
+      body,
+      labels: ["enhancement"],
+    });
     assert.equal(result.kind, "feature");
-    assert.equal(result.valid, true, `Expected valid but got reasons: ${result.reasons.join(", ")}`);
+    assert.equal(
+      result.valid,
+      true,
+      `Expected valid but got reasons: ${result.reasons.join(", ")}`,
+    );
   });
 
   it("accepts a detailed CJK submission", () => {
@@ -359,9 +448,13 @@ describe("validateIssue - feature", () => {
       "### What should OpenCodex do?",
       "\u5f53\u4e3b\u63d0\u4f9b\u5546\u8fd4\u56de 5xx \u6216\u8d85\u65f6\u65f6\uff0c\u81ea\u52a8\u5c06\u8bf7\u6c42\u8f6c\u53d1\u5230\u914d\u7f6e\u7684\u5907\u7528\u63d0\u4f9b\u5546\u3002",
       "### Example usage or interface",
-      "```json\n{\"routing\":{\"fallback_provider\":\"anthropic\"}}\n```",
+      '```json\n{"routing":{"fallback_provider":"anthropic"}}\n```',
     ].join("\n");
-    const result = validateIssue({ title: "\u652f\u6301\u591a\u63d0\u4f9b\u5546\u6545\u969c\u8f6c\u79fb", body, labels: ["enhancement"] });
+    const result = validateIssue({
+      title: "\u652f\u6301\u591a\u63d0\u4f9b\u5546\u6545\u969c\u8f6c\u79fb",
+      body,
+      labels: ["enhancement"],
+    });
     assert.equal(result.kind, "feature");
     assert.equal(result.valid, true);
   });
@@ -375,30 +468,39 @@ describe("validateIssue - feature", () => {
         labels: ["enhancement"],
       });
       assert.equal(result.kind, "feature");
-      assert.equal(result.valid, false, `Expected terse goal "${goal}" to be invalid`);
+      assert.equal(
+        result.valid,
+        false,
+        `Expected terse goal "${goal}" to be invalid`,
+      );
       assert.ok(
-        result.reasons.some((r) => r.includes("too vague") || /missing or empty/i.test(r)),
+        result.reasons.some(
+          (r) => r.includes("too vague") || /missing or empty/i.test(r),
+        ),
         `Expected too vague or empty reason for "${goal}", got: ${result.reasons.join(", ")}`,
       );
     }
   });
 
   it("rejects a single long non-CJK word as overly terse", () => {
-    const terseGoals = [
-      "провайдер",
-      "маршрут",
-      "πάροχος",
-      "واجهة",
-    ];
+    const terseGoals = ["провайдер", "маршрут", "πάροχος", "واجهة"];
     for (const goal of terseGoals) {
-      assert.equal(countWords(goal), 1, `Expected "${goal}" to count as one word`);
+      assert.equal(
+        countWords(goal),
+        1,
+        `Expected "${goal}" to count as one word`,
+      );
       const result = validateIssue({
         title: "Improve feature request quality",
         body: featureBodyWithGoal(goal),
         labels: ["enhancement"],
       });
       assert.equal(result.kind, "feature");
-      assert.equal(result.valid, false, `Expected terse goal "${goal}" to be invalid`);
+      assert.equal(
+        result.valid,
+        false,
+        `Expected terse goal "${goal}" to be invalid`,
+      );
       assert.ok(
         result.reasons.some((r) => r.includes("too vague")),
         `Expected too vague reason for "${goal}", got: ${result.reasons.join(", ")}`,
@@ -416,14 +518,21 @@ describe("validateIssue - feature", () => {
   it("rejects mixed-script CJK stubs that only inflate letter counts", () => {
     const terseGoals = ["provider中", "провайдер中", "configuration中"];
     for (const goal of terseGoals) {
-      assert.ok(countWords(goal) < 8, `Expected "${goal}" to stay under 8 units`);
+      assert.ok(
+        countWords(goal) < 8,
+        `Expected "${goal}" to stay under 8 units`,
+      );
       const result = validateIssue({
         title: "Improve feature request quality",
         body: featureBodyWithGoal(goal),
         labels: ["enhancement"],
       });
       assert.equal(result.kind, "feature");
-      assert.equal(result.valid, false, `Expected terse goal "${goal}" to be invalid`);
+      assert.equal(
+        result.valid,
+        false,
+        `Expected terse goal "${goal}" to be invalid`,
+      );
       assert.ok(
         result.reasons.some((r) => r.includes("too vague")),
         `Expected too vague reason for "${goal}", got: ${result.reasons.join(", ")}`,
@@ -494,7 +603,11 @@ describe("validateIssue - feature", () => {
         body: featureBodyWithExample(example),
         labels: ["enhancement"],
       });
-      assert.equal(result.valid, false, `Expected fenced placeholder to be invalid: ${JSON.stringify(example)}`);
+      assert.equal(
+        result.valid,
+        false,
+        `Expected fenced placeholder to be invalid: ${JSON.stringify(example)}`,
+      );
       assert.ok(
         result.reasons.some((r) => r.includes("placeholder")),
         `Expected placeholder reason for ${JSON.stringify(example)}, got: ${result.reasons.join("; ")}`,
@@ -566,7 +679,11 @@ describe("validateIssue - bug", () => {
       "### Operating system",
       "macOS",
     ].join("\n");
-    const result = validateIssue({ title: "Open Codex Error", body, labels: ["bug"] });
+    const result = validateIssue({
+      title: "Open Codex Error",
+      body,
+      labels: ["bug"],
+    });
     assert.equal(result.kind, "bug");
     assert.equal(result.valid, false);
     assert.ok(result.reasons.some((r) => /Reproduction is empty/i.test(r)));
@@ -580,7 +697,7 @@ describe("validateIssue - bug", () => {
       "### Area",
       "CLI",
       "### Summary",
-      "{\"detail\":\"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account.\"}",
+      '{"detail":"The \'gpt-5.6-sol\' model is not supported when using Codex with a ChatGPT account."}',
       "### Reproduction",
       "...",
       "### Version",
@@ -588,7 +705,11 @@ describe("validateIssue - bug", () => {
       "### Operating system",
       "mac os",
     ].join("\n");
-    const result = validateIssue({ title: "Open Codex Error", body, labels: ["bug"] });
+    const result = validateIssue({
+      title: "Open Codex Error",
+      body,
+      labels: ["bug"],
+    });
     assert.equal(result.kind, "bug");
     assert.equal(result.valid, false);
     assert.ok(result.reasons.some((r) => /Reproduction is empty/i.test(r)));
@@ -634,7 +755,11 @@ describe("validateIssue - bug", () => {
       "SIGSEGV at 0x0000 in bun_runtime",
       "```",
     ].join("\n");
-    const result = validateIssue({ title: "Segfault on ARM64 streaming", body, labels: ["bug"] });
+    const result = validateIssue({
+      title: "Segfault on ARM64 streaming",
+      body,
+      labels: ["bug"],
+    });
     assert.equal(result.kind, "bug");
     assert.equal(result.valid, true);
   });
@@ -646,9 +771,17 @@ describe("validateIssue - bug", () => {
       "### Reproduction",
       "Run ocx start and send a streaming request.",
     ].join("\n");
-    const result = validateIssue({ title: "[Bug]: crash on streaming", body, labels: ["bug"] });
+    const result = validateIssue({
+      title: "[Bug]: crash on streaming",
+      body,
+      labels: ["bug"],
+    });
     assert.equal(result.kind, "bug");
-    assert.equal(result.valid, true, `Expected valid but got reasons: ${result.reasons.join(", ")}`);
+    assert.equal(
+      result.valid,
+      true,
+      `Expected valid but got reasons: ${result.reasons.join(", ")}`,
+    );
   });
 
   it("accepts a legacy bug with _No response_ in old optional env fields", () => {
@@ -662,13 +795,26 @@ describe("validateIssue - bug", () => {
       "### OS",
       "_No response_",
     ].join("\n");
-    const result = validateIssue({ title: "[Bug]: crash", body, labels: ["bug"] });
+    const result = validateIssue({
+      title: "[Bug]: crash",
+      body,
+      labels: ["bug"],
+    });
     assert.equal(result.kind, "bug");
-    assert.equal(result.valid, true, `Expected valid but got: ${result.reasons.join(", ")}`);
+    assert.equal(
+      result.valid,
+      true,
+      `Expected valid but got: ${result.reasons.join(", ")}`,
+    );
   });
 
   it("accepts a legacy bug with N/A-style placeholders in Version and Operating system", () => {
-    for (const placeholder of ["N/A", "NA", "Not applicable.", "Not available!"]) {
+    for (const placeholder of [
+      "N/A",
+      "NA",
+      "Not applicable.",
+      "Not available!",
+    ]) {
       const body = [
         "### Summary",
         "Proxy crashes on startup when streaming is enabled.",
@@ -679,7 +825,11 @@ describe("validateIssue - bug", () => {
         "### Operating system",
         placeholder,
       ].join("\n");
-      const result = validateIssue({ title: "[Bug]: crash", body, labels: ["bug"] });
+      const result = validateIssue({
+        title: "[Bug]: crash",
+        body,
+        labels: ["bug"],
+      });
       assert.equal(result.kind, "bug");
       assert.equal(
         result.valid,
@@ -751,7 +901,9 @@ describe("validateIssue - bug", () => {
         `Expected unusable Version "${version}" to be invalid, got: ${result.reasons.join("; ")}`,
       );
       assert.ok(
-        result.reasons.some((r) => /Version/i.test(r) && /unknown|missing/i.test(r)),
+        result.reasons.some(
+          (r) => /Version/i.test(r) && /unknown|missing/i.test(r),
+        ),
         `Expected Version unknown/missing reason for "${version}", got: ${result.reasons.join("; ")}`,
       );
     }
@@ -788,7 +940,11 @@ describe("validateIssue - bug", () => {
     assert.equal(result.kind, "bug");
     assert.equal(result.valid, false);
     assert.ok(result.reasons.some((r) => /Version/i.test(r)));
-    assert.ok(result.reasons.some((r) => /Reproduction/i.test(r) && /vague|empty/i.test(r)));
+    assert.ok(
+      result.reasons.some(
+        (r) => /Reproduction/i.test(r) && /vague|empty/i.test(r),
+      ),
+    );
   });
 
   it("rejects a new-form bug with a usable Version but placeholder OS", () => {
@@ -807,7 +963,11 @@ describe("validateIssue - bug", () => {
       "### Operating system",
       "No response",
     ].join("\n");
-    const result = validateIssue({ title: "Streaming 502", body, labels: ["bug"] });
+    const result = validateIssue({
+      title: "Streaming 502",
+      body,
+      labels: ["bug"],
+    });
     assert.equal(result.kind, "bug");
     assert.equal(result.valid, false);
     assert.ok(result.reasons.some((r) => /Operating system/i.test(r)));
@@ -827,10 +987,16 @@ describe("validateIssue - bug", () => {
       "### Operating system",
       "Windows 11",
     ].join("\n");
-    const result = validateIssue({ title: "Streaming 502", body, labels: ["bug"] });
+    const result = validateIssue({
+      title: "Streaming 502",
+      body,
+      labels: ["bug"],
+    });
     assert.equal(result.kind, "bug");
     assert.equal(result.valid, false);
-    assert.ok(result.reasons.some((r) => /Version/i.test(r) && /missing/i.test(r)));
+    assert.ok(
+      result.reasons.some((r) => /Version/i.test(r) && /missing/i.test(r)),
+    );
   });
 
   it("rejects a new-form bug when the Operating system heading was removed", () => {
@@ -847,10 +1013,18 @@ describe("validateIssue - bug", () => {
       "### Version",
       "2.7.42",
     ].join("\n");
-    const result = validateIssue({ title: "Streaming 502", body, labels: ["bug"] });
+    const result = validateIssue({
+      title: "Streaming 502",
+      body,
+      labels: ["bug"],
+    });
     assert.equal(result.kind, "bug");
     assert.equal(result.valid, false);
-    assert.ok(result.reasons.some((r) => /Operating system/i.test(r) && /missing/i.test(r)));
+    assert.ok(
+      result.reasons.some(
+        (r) => /Operating system/i.test(r) && /missing/i.test(r),
+      ),
+    );
   });
 
   it("rejects a new-form bug whose Reproduction is only a vague phrase", () => {
@@ -875,7 +1049,9 @@ describe("validateIssue - bug", () => {
     });
     assert.equal(result.kind, "bug");
     assert.equal(result.valid, false);
-    assert.ok(result.reasons.some((r) => /Reproduction/i.test(r) && /vague/i.test(r)));
+    assert.ok(
+      result.reasons.some((r) => /Reproduction/i.test(r) && /vague/i.test(r)),
+    );
   });
 
   it("rejects unknown Operating system stand-ins on the new bug form", () => {
@@ -932,7 +1108,11 @@ describe("validateIssue - provider-compatibility", () => {
       "### Upstream documentation",
       "https://docs.mistral.ai/api/",
     ].join("\n");
-    const result = validateIssue({ title: "Mistral 500", body, labels: ["enhancement"] });
+    const result = validateIssue({
+      title: "Mistral 500",
+      body,
+      labels: ["enhancement"],
+    });
     assert.equal(result.kind, "provider-compatibility");
     assert.equal(result.valid, false);
   });
@@ -952,13 +1132,17 @@ describe("validateIssue - provider-compatibility", () => {
       "### Expected behaviour",
       "Proxy preserves the system field as documented.",
       "### Minimal redacted request or reproduction",
-      "curl -X POST http://localhost:10100/v1/messages -d '{\"model\":\"claude-sonnet-4-20250514\",\"system\":\"You are helpful.\",\"messages\":[]}'",
+      'curl -X POST http://localhost:10100/v1/messages -d \'{"model":"claude-sonnet-4-20250514","system":"You are helpful.","messages":[]}\'',
       "### Actual response or error",
       "400: system is required",
       "### Upstream documentation",
       "https://docs.anthropic.com/en/api/messages",
     ].join("\n");
-    const result = validateIssue({ title: "System field stripped", body, labels: ["enhancement"] });
+    const result = validateIssue({
+      title: "System field stripped",
+      body,
+      labels: ["enhancement"],
+    });
     assert.equal(result.kind, "provider-compatibility");
     assert.equal(result.valid, true);
   });
@@ -984,7 +1168,11 @@ describe("validateIssue - provider-compatibility", () => {
       "### Upstream documentation",
       "https://docs.example.com",
     ].join("\n");
-    const result = validateIssue({ title: "400 error", body, labels: ["provider-compatibility"] });
+    const result = validateIssue({
+      title: "400 error",
+      body,
+      labels: ["provider-compatibility"],
+    });
     assert.equal(result.kind, "provider-compatibility");
     assert.equal(result.valid, false);
     assert.ok(result.reasons.some((r) => r.includes("provider")));
@@ -1007,7 +1195,11 @@ describe("validateIssue - documentation", () => {
       "### What should the documentation explain instead?",
       "No response",
     ].join("\n");
-    const result = validateIssue({ title: "Docs", body, labels: ["documentation"] });
+    const result = validateIssue({
+      title: "Docs",
+      body,
+      labels: ["documentation"],
+    });
     assert.equal(result.kind, "documentation");
     assert.equal(result.valid, false);
   });
@@ -1023,7 +1215,11 @@ describe("validateIssue - documentation", () => {
       "### What should the documentation explain instead?",
       "Update the endpoint to /v1/responses and add a note about the model discovery step.",
     ].join("\n");
-    const result = validateIssue({ title: "Wrong kimi endpoint in docs", body, labels: ["documentation"] });
+    const result = validateIssue({
+      title: "Wrong kimi endpoint in docs",
+      body,
+      labels: ["documentation"],
+    });
     assert.equal(result.kind, "documentation");
     assert.equal(result.valid, true);
   });
@@ -1061,8 +1257,14 @@ describe("normalisation", () => {
   });
 
   it("does not treat sentences containing placeholder phrases as empty", () => {
-    assert.equal(clean("This is N/A for voice mode today."), "This is N/A for voice mode today.");
-    assert.equal(clean("Not applicable to Claude Code."), "Not applicable to Claude Code.");
+    assert.equal(
+      clean("This is N/A for voice mode today."),
+      "This is N/A for voice mode today.",
+    );
+    assert.equal(
+      clean("Not applicable to Claude Code."),
+      "Not applicable to Claude Code.",
+    );
   });
 
   it("shares one placeholder matcher across clean, isPlaceholder, and isRawPlaceholder", () => {
@@ -1090,9 +1292,22 @@ describe("normalisation", () => {
       assert.equal(isRawPlaceholder(value), true, value);
       assert.equal(clean(value), "", value);
     }
-    assert.equal(isPlaceholderOnlyValue("Route voice traffic to provider N/A fallback"), false);
-    assert.equal(isPlaceholderOnlyValue("```text\nThe API returns N/A when no provider is configured.\n```"), false);
-    assert.equal(isPlaceholderOnlyValue('```json\n{"provider":"N/A","fallback":"anthropic"}\n```'), false);
+    assert.equal(
+      isPlaceholderOnlyValue("Route voice traffic to provider N/A fallback"),
+      false,
+    );
+    assert.equal(
+      isPlaceholderOnlyValue(
+        "```text\nThe API returns N/A when no provider is configured.\n```",
+      ),
+      false,
+    );
+    assert.equal(
+      isPlaceholderOnlyValue(
+        '```json\n{"provider":"N/A","fallback":"anthropic"}\n```',
+      ),
+      false,
+    );
     assert.equal(isPlaceholder("use CLI"), false);
     assert.equal(isRawPlaceholder(""), false);
     assert.equal(isRawPlaceholder(null), false);
@@ -1119,7 +1334,8 @@ describe("normalisation", () => {
 
 describe("extractSection", () => {
   it("extracts content between headings", () => {
-    const body = "### Summary\nProxy crashes.\n### Reproduction\nRun ocx start.";
+    const body =
+      "### Summary\nProxy crashes.\n### Reproduction\nRun ocx start.";
     assert.equal(extractSection(body, "Summary"), "Proxy crashes.");
     assert.equal(extractSection(body, "Reproduction"), "Run ocx start.");
   });
@@ -1143,23 +1359,39 @@ describe("shouldReopen", () => {
   };
 
   it("allows reopen when timestamps and state match", () => {
-    const issue = { state: "closed", closed_at: "2026-07-20T10:00:00Z", state_reason: "not_planned" };
+    const issue = {
+      state: "closed",
+      closed_at: "2026-07-20T10:00:00Z",
+      state_reason: "not_planned",
+    };
     assert.equal(shouldReopen(baseBotState, issue, false), true);
   });
 
   it("forbids reopen when timestamp differs", () => {
-    const issue = { state: "closed", closed_at: "2026-07-21T12:00:00Z", state_reason: "not_planned" };
+    const issue = {
+      state: "closed",
+      closed_at: "2026-07-21T12:00:00Z",
+      state_reason: "not_planned",
+    };
     assert.equal(shouldReopen(baseBotState, issue, false), false);
   });
 
   it("forbids reopen when state reason differs", () => {
-    const issue = { state: "closed", closed_at: "2026-07-20T10:00:00Z", state_reason: "completed" };
+    const issue = {
+      state: "closed",
+      closed_at: "2026-07-20T10:00:00Z",
+      state_reason: "completed",
+    };
     assert.equal(shouldReopen(baseBotState, issue, false), false);
   });
 
   it("forbids reopen when bot state is inactive", () => {
     const inactive = { ...baseBotState, active: false };
-    const issue = { state: "closed", closed_at: "2026-07-20T10:00:00Z", state_reason: "not_planned" };
+    const issue = {
+      state: "closed",
+      closed_at: "2026-07-20T10:00:00Z",
+      state_reason: "not_planned",
+    };
     assert.equal(shouldReopen(inactive, issue, false), false);
   });
 
@@ -1169,7 +1401,11 @@ describe("shouldReopen", () => {
   });
 
   it("forbids reopen on maintainer override", () => {
-    const issue = { state: "closed", closed_at: "2026-07-20T10:00:00Z", state_reason: "not_planned" };
+    const issue = {
+      state: "closed",
+      closed_at: "2026-07-20T10:00:00Z",
+      state_reason: "not_planned",
+    };
     assert.equal(shouldReopen(baseBotState, issue, true), false);
   });
 
@@ -1255,12 +1491,17 @@ describe("translated feature headings and soft-pass", () => {
       "opencodex 2.7.36 on macOS with Codex App.",
     ].join("\n");
     const result = validateIssue({
-      title: "[Feature]: Auto-advertise image inputModalities for noVisionModels",
+      title:
+        "[Feature]: Auto-advertise image inputModalities for noVisionModels",
       body,
       labels: [],
     });
     assert.equal(result.kind, "feature");
-    assert.equal(result.valid, true, `Expected valid but got: ${result.reasons.join("; ")}`);
+    assert.equal(
+      result.valid,
+      true,
+      `Expected valid but got: ${result.reasons.join("; ")}`,
+    );
     assert.equal(result.softPass, false);
   });
 
@@ -1324,30 +1565,35 @@ describe("translated feature headings and soft-pass", () => {
       "Inbound+outbound correlated captures show max_tokens:64 and stop_sequences preserved.",
     ].join("\n");
     const result = validateIssue({
-      title: "Claude Desktop 3P Auto Mode classifier retries after 64-token Anthropic OAuth outputs",
+      title:
+        "Claude Desktop 3P Auto Mode classifier retries after 64-token Anthropic OAuth outputs",
       body,
       labels: ["bug", "provider-compatibility"],
       storedKind: "bug",
     });
     assert.equal(result.kind, "bug");
-    assert.equal(result.softPass, true, `Expected soft-pass but got: ${result.reasons.join("; ")}`);
+    assert.equal(
+      result.softPass,
+      true,
+      `Expected soft-pass but got: ${result.reasons.join("; ")}`,
+    );
     assert.equal(result.valid, false);
   });
 
   it("does not soft-pass a single arbitrary rich heading (Codex #564)", () => {
     const result = validateIssue({
       title: "Something broke after upgrade",
-      body: [
-        "## Notes",
-        "x".repeat(80),
-      ].join("\n"),
+      body: ["## Notes", "x".repeat(80)].join("\n"),
       labels: ["bug"],
       storedKind: "bug",
     });
     assert.equal(result.kind, "bug");
     assert.equal(result.softPass, false);
     assert.equal(result.valid, false);
-    assert.match(result.reasons.join(" "), /Summary and Reproduction are empty/);
+    assert.match(
+      result.reasons.join(" "),
+      /Summary and Reproduction are empty/,
+    );
   });
 
   it("does not soft-pass provider reports that only fill mapped metadata headings", () => {
@@ -1369,7 +1615,10 @@ describe("translated feature headings and soft-pass", () => {
     assert.equal(result.kind, "provider-compatibility");
     assert.equal(result.softPass, false);
     assert.equal(result.valid, false);
-    assert.match(result.reasons.join(" "), /current behaviour|expected behaviour/i);
+    assert.match(
+      result.reasons.join(" "),
+      /current behaviour|expected behaviour/i,
+    );
   });
 
   it("still rejects empty [Feature]: bodies", () => {
@@ -1456,7 +1705,11 @@ describe("translated feature headings and soft-pass", () => {
       storedKind: "feature",
     });
     assert.equal(result.kind, "bug");
-    assert.equal(result.valid, true, `Expected valid bug but got: ${result.reasons.join("; ")}`);
+    assert.equal(
+      result.valid,
+      true,
+      `Expected valid bug but got: ${result.reasons.join("; ")}`,
+    );
   });
 
   it("accepts US spelling Expected behavior as a behaviour alias", () => {
@@ -1471,7 +1724,11 @@ describe("translated feature headings and soft-pass", () => {
       labels: [],
     });
     assert.equal(result.kind, "feature");
-    assert.equal(result.valid, true, `Expected valid but got: ${result.reasons.join("; ")}`);
+    assert.equal(
+      result.valid,
+      true,
+      `Expected valid but got: ${result.reasons.join("; ")}`,
+    );
   });
 
   it("does not treat enhancement + non-goal aliases as a feature detect hit", () => {
@@ -1508,7 +1765,10 @@ describe("labelForKind", () => {
     assert.equal(labelForKind("bug"), "bug");
     assert.equal(labelForKind("feature"), "enhancement");
     assert.equal(labelForKind("documentation"), "documentation");
-    assert.equal(labelForKind("provider-compatibility"), "provider-compatibility");
+    assert.equal(
+      labelForKind("provider-compatibility"),
+      "provider-compatibility",
+    );
     assert.equal(labelForKind(null), null);
     assert.equal(labelForKind("unknown"), null);
   });
@@ -1529,7 +1789,9 @@ describe("validateIssue - freeform / non-template", () => {
     assert.equal(result.valid, false);
     assert.equal(result.softPass, false);
     assert.ok(result.reasons.some((r) => /recognized issue template/i.test(r)));
-    assert.ok(result.guidance.some((g) => /Bug report|Feature request/i.test(g)));
+    assert.ok(
+      result.guidance.some((g) => /Bug report|Feature request/i.test(g)),
+    );
   });
 
   it("rejects a #521-shaped Description/Reproduction/Log entry body with a clear message", () => {
@@ -1550,7 +1812,10 @@ describe("validateIssue - freeform / non-template", () => {
       null,
       "near-miss headings must not silently classify as a structured bug",
     );
-    assert.equal(looksLikeUntemplatedBugReport({ title: "Proxy 502 on streaming", body }), true);
+    assert.equal(
+      looksLikeUntemplatedBugReport({ title: "Proxy 502 on streaming", body }),
+      true,
+    );
 
     const result = validateIssue({
       title: "Proxy 502 on streaming",
@@ -1564,7 +1829,9 @@ describe("validateIssue - freeform / non-template", () => {
       `Expected bug-template reason, got: ${result.reasons.join("; ")}`,
     );
     assert.ok(
-      result.guidance.some((g) => /Client or integration|Summary|Reproduction/i.test(g)),
+      result.guidance.some((g) =>
+        /Client or integration|Summary|Reproduction/i.test(g),
+      ),
       `Expected template-heading guidance, got: ${result.guidance.join("; ")}`,
     );
   });
@@ -1599,8 +1866,15 @@ describe("validateIssue - freeform / non-template", () => {
       "### Reproduction",
       "Run ocx start.",
     ].join("\n");
-    assert.equal(detectIssueKind({ title: "Something went wrong", body, labels: [] }), null);
-    const result = validateIssue({ title: "Something went wrong", body, labels: [] });
+    assert.equal(
+      detectIssueKind({ title: "Something went wrong", body, labels: [] }),
+      null,
+    );
+    const result = validateIssue({
+      title: "Something went wrong",
+      body,
+      labels: [],
+    });
     assert.equal(result.kind, null);
     assert.equal(result.valid, false);
   });
@@ -1626,14 +1900,24 @@ describe("validateIssue - freeform / non-template", () => {
 describe("rejectsWorkflowDispatchPullRequest", () => {
   it("rejects pull request numbers on workflow_dispatch", () => {
     assert.equal(
-      rejectsWorkflowDispatchPullRequest({ pull_request: {} }, 423, "workflow_dispatch"),
+      rejectsWorkflowDispatchPullRequest(
+        { pull_request: {} },
+        423,
+        "workflow_dispatch",
+      ),
       "#423 is a pull request. This workflow only accepts issue numbers.",
     );
   });
 
   it("allows issues and non-dispatch events", () => {
-    assert.equal(rejectsWorkflowDispatchPullRequest({ pull_request: {} }, 423, "issues"), null);
-    assert.equal(rejectsWorkflowDispatchPullRequest({}, 42, "workflow_dispatch"), null);
+    assert.equal(
+      rejectsWorkflowDispatchPullRequest({ pull_request: {} }, 423, "issues"),
+      null,
+    );
+    assert.equal(
+      rejectsWorkflowDispatchPullRequest({}, 42, "workflow_dispatch"),
+      null,
+    );
   });
 });
 
@@ -1651,7 +1935,11 @@ describe("rejectsWorkflowDispatchNonDefaultBranch", () => {
 
   it("allows default-branch dispatches and normal issue events", () => {
     assert.equal(
-      rejectsWorkflowDispatchNonDefaultBranch("workflow_dispatch", "refs/heads/main", "main"),
+      rejectsWorkflowDispatchNonDefaultBranch(
+        "workflow_dispatch",
+        "refs/heads/main",
+        "main",
+      ),
       null,
     );
     assert.equal(

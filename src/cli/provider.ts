@@ -8,9 +8,18 @@
  *   show <name>   Show provider config details (secrets masked)
  *   set-default <name>  Change the default provider
  */
-import { apiKeyTransportConfigError, hasOwnProvider, isValidProviderName, loadConfig, saveConfig } from "../config";
+import {
+  apiKeyTransportConfigError,
+  hasOwnProvider,
+  isValidProviderName,
+  loadConfig,
+  saveConfig,
+} from "../config";
 import { hasHelpFlag } from "./help";
-import { getProviderRegistryEntry, PROVIDER_REGISTRY } from "../providers/registry";
+import {
+  getProviderRegistryEntry,
+  PROVIDER_REGISTRY,
+} from "../providers/registry";
 import { providerConfigSeed } from "../providers/derive";
 import type { OcxProviderConfig } from "../types";
 import { findLiveProxy } from "../server/proxy-liveness";
@@ -39,7 +48,7 @@ function consumeFlagValue(args: string[], flag: string): string | undefined {
 /** Reject any leftover args (unknown flags or trailing values). */
 function rejectUnknownArgs(args: string[], usage: string): void {
   if (args.length === 0) return;
-  const unknown = args.filter(a => a.startsWith("-"));
+  const unknown = args.filter((a) => a.startsWith("-"));
   if (unknown.length > 0) {
     console.error(`Unknown flag(s): ${unknown.join(", ")}`);
   } else {
@@ -64,7 +73,9 @@ function validateAndSave(config: ReturnType<typeof loadConfig>): void {
     process.exit(1);
   }
   if (!hasOwnProvider(config.providers, config.defaultProvider)) {
-    console.error(`Error: defaultProvider "${config.defaultProvider}" does not exist in providers. Aborting.`);
+    console.error(
+      `Error: defaultProvider "${config.defaultProvider}" does not exist in providers. Aborting.`,
+    );
     process.exit(1);
   }
   saveConfig(config);
@@ -82,7 +93,7 @@ function handleList(args: string[]): void {
   const configured = Object.keys(config.providers);
 
   if (wantsJson) {
-    const entries = configured.map(name => {
+    const entries = configured.map((name) => {
       const prov = config.providers[name];
       const registryEntry = getProviderRegistryEntry(name);
       return {
@@ -96,7 +107,13 @@ function handleList(args: string[]): void {
         models: prov.models ?? [],
       };
     });
-    console.log(JSON.stringify({ configured: entries, registryCount: PROVIDER_REGISTRY.length }, null, 2));
+    console.log(
+      JSON.stringify(
+        { configured: entries, registryCount: PROVIDER_REGISTRY.length },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
@@ -107,14 +124,17 @@ function handleList(args: string[]): void {
     const registryEntry = getProviderRegistryEntry(name);
     const source = registryEntry ? "" : " [custom]";
     const model = prov.defaultModel ? ` model=${prov.defaultModel}` : "";
-    console.log(`  ${name}${isDefault}${source}  adapter=${prov.adapter}${model}`);
+    console.log(
+      `  ${name}${isDefault}${source}  adapter=${prov.adapter}${model}`,
+    );
   }
 
-  const available = PROVIDER_REGISTRY.filter(e => !configured.includes(e.id));
+  const available = PROVIDER_REGISTRY.filter((e) => !configured.includes(e.id));
   if (available.length > 0) {
     console.log(`\nAvailable from registry (${available.length}):\n`);
     for (const entry of available) {
-      const auth = entry.authKind === "forward" ? "chatgpt-login" : entry.authKind;
+      const auth =
+        entry.authKind === "forward" ? "chatgpt-login" : entry.authKind;
       console.log(`  ${entry.id.padEnd(24)} ${entry.label}  (${auth})`);
     }
     console.log(`\nAdd with: ocx provider add <name> [--api-key <key>]`);
@@ -125,7 +145,8 @@ function handleList(args: string[]): void {
 // provider add
 // ---------------------------------------------------------------------------
 
-const ADD_USAGE = "Usage: ocx provider add <name> [--adapter <adapter>] [--base-url <url>] [--api-key <key>] [--api-key-transport <x-api-key|bearer>] [--default-model <model>] [--allow-private-network] [--set-default] [--force] [--json] [--sync]";
+const ADD_USAGE =
+  "Usage: ocx provider add <name> [--adapter <adapter>] [--base-url <url>] [--api-key <key>] [--api-key-transport <x-api-key|bearer>] [--default-model <model>] [--allow-private-network] [--set-default] [--force] [--json] [--sync]";
 
 async function handleAdd(args: string[]): Promise<void> {
   const name = args[0];
@@ -135,7 +156,9 @@ async function handleAdd(args: string[]): Promise<void> {
   }
 
   if (!isValidProviderName(name)) {
-    console.error(`Invalid provider name: "${name}". Use letters, numbers, dots, underscores, or hyphens.`);
+    console.error(
+      `Invalid provider name: "${name}". Use letters, numbers, dots, underscores, or hyphens.`,
+    );
     process.exit(1);
   }
 
@@ -154,14 +177,19 @@ async function handleAdd(args: string[]): Promise<void> {
 
   const config = loadConfig();
 
-  const namespaceCollision = codexAccountNamespaceProviderCollisionError(config.codexAccountNamespaces, name);
+  const namespaceCollision = codexAccountNamespaceProviderCollisionError(
+    config.codexAccountNamespaces,
+    name,
+  );
   if (namespaceCollision) {
     console.error(`Error: ${namespaceCollision}.`);
     process.exit(1);
   }
 
   if (hasOwnProvider(config.providers, name) && !force) {
-    console.error(`Provider "${name}" already exists. Use --force to overwrite.`);
+    console.error(
+      `Provider "${name}" already exists. Use --force to overwrite.`,
+    );
     process.exit(1);
   }
 
@@ -172,9 +200,13 @@ async function handleAdd(args: string[]): Promise<void> {
     provConfig = providerConfigSeed(registryEntry);
     if (apiKey) {
       if (registryEntry.authKind === "forward") {
-        console.warn(`Warning: provider "${name}" uses ChatGPT login (forward auth); --api-key is ignored.`);
+        console.warn(
+          `Warning: provider "${name}" uses ChatGPT login (forward auth); --api-key is ignored.`,
+        );
       } else if (registryEntry.authKind === "oauth") {
-        console.warn(`Warning: provider "${name}" uses OAuth auth; --api-key is ignored. Run: ocx login ${name}`);
+        console.warn(
+          `Warning: provider "${name}" uses OAuth auth; --api-key is ignored. Run: ocx login ${name}`,
+        );
       } else {
         provConfig.apiKey = apiKey;
       }
@@ -184,8 +216,12 @@ async function handleAdd(args: string[]): Promise<void> {
     if (baseUrl) provConfig.baseUrl = baseUrl;
   } else {
     if (!adapter || !baseUrl) {
-      console.error(`Provider "${name}" is not in the registry. --adapter and --base-url are required.`);
-      console.error("Usage: ocx provider add <name> --adapter <adapter> --base-url <url> [--api-key <key>]");
+      console.error(
+        `Provider "${name}" is not in the registry. --adapter and --base-url are required.`,
+      );
+      console.error(
+        "Usage: ocx provider add <name> --adapter <adapter> --base-url <url> [--api-key <key>]",
+      );
       process.exit(1);
     }
     provConfig = {
@@ -198,10 +234,15 @@ async function handleAdd(args: string[]): Promise<void> {
 
   if (apiKeyTransport !== undefined) {
     if (apiKeyTransport !== "x-api-key" && apiKeyTransport !== "bearer") {
-      console.error('Error: --api-key-transport must be "x-api-key" or "bearer".');
+      console.error(
+        'Error: --api-key-transport must be "x-api-key" or "bearer".',
+      );
       process.exit(1);
     }
-    const transportError = apiKeyTransportConfigError({ ...provConfig, apiKeyTransport });
+    const transportError = apiKeyTransportConfigError({
+      ...provConfig,
+      apiKeyTransport,
+    });
     if (transportError) {
       console.error(`Error: ${transportError}.`);
       process.exit(1);
@@ -216,24 +257,32 @@ async function handleAdd(args: string[]): Promise<void> {
   validateAndSave(config);
 
   if (wantsJson) {
-    console.log(JSON.stringify({
-      action: "added",
-      provider: name,
-      adapter: provConfig.adapter,
-      baseUrl: provConfig.baseUrl,
-      defaultModel: provConfig.defaultModel ?? null,
-      isDefault: config.defaultProvider === name,
-      source: registryEntry ? "registry" : "custom",
-      needsSync: true,
-    }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          action: "added",
+          provider: name,
+          adapter: provConfig.adapter,
+          baseUrl: provConfig.baseUrl,
+          defaultModel: provConfig.defaultModel ?? null,
+          isDefault: config.defaultProvider === name,
+          source: registryEntry ? "registry" : "custom",
+          needsSync: true,
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
   if (wantsSync) {
     const live = await findLiveProxy();
     if (live) {
-      await syncModelsToCodex(live.port).catch(e => {
-        console.error(`Warning: sync failed: ${e instanceof Error ? e.message : String(e)}`);
+      await syncModelsToCodex(live.port).catch((e) => {
+        console.error(
+          `Warning: sync failed: ${e instanceof Error ? e.message : String(e)}`,
+        );
       });
     }
   }
@@ -246,7 +295,9 @@ async function handleAdd(args: string[]): Promise<void> {
   }
   if (registryEntry?.authKind === "key" && !apiKey) {
     const envKey = `${name.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}_API_KEY`;
-    console.log(`   Set API key with: ocx provider add ${name} --api-key <key> --force`);
+    console.log(
+      `   Set API key with: ocx provider add ${name} --api-key <key> --force`,
+    );
     console.log(`   Or set env var: ${envKey}`);
   }
   if (wantsSync) {
@@ -268,7 +319,10 @@ function handleRemove(args: string[]): void {
     console.error("Usage: ocx provider remove <name> [--json]");
     process.exit(1);
   }
-  rejectUnknownArgs(restArgs.slice(1), "Usage: ocx provider remove <name> [--json]");
+  rejectUnknownArgs(
+    restArgs.slice(1),
+    "Usage: ocx provider remove <name> [--json]",
+  );
 
   const config = loadConfig();
   if (!hasOwnProvider(config.providers, name)) {
@@ -277,7 +331,9 @@ function handleRemove(args: string[]): void {
   }
 
   if (name === config.defaultProvider) {
-    console.error(`Cannot remove "${name}" — it is the default provider. Change the default first: ocx provider set-default <other>`);
+    console.error(
+      `Cannot remove "${name}" — it is the default provider. Change the default first: ocx provider set-default <other>`,
+    );
     process.exit(1);
   }
 
@@ -287,26 +343,35 @@ function handleRemove(args: string[]): void {
   }
 
   const dependentCombos = Object.entries(config.combos ?? {})
-    .filter(([, combo]) => combo.targets.some(target => target.provider === name))
+    .filter(([, combo]) =>
+      combo.targets.some((target) => target.provider === name),
+    )
     .map(([id]) => id)
     .sort();
   if (dependentCombos.length > 0) {
-    console.error(`Cannot remove "${name}" — combo(s) depend on it: ${dependentCombos.join(", ")}`);
+    console.error(
+      `Cannot remove "${name}" — combo(s) depend on it: ${dependentCombos.join(", ")}`,
+    );
     process.exit(1);
   }
 
   delete config.providers[name];
   validateAndSave(config);
 
-
   if (wantsJson) {
-    console.log(JSON.stringify({
-      action: "removed",
-      provider: name,
-      remainingProviders: Object.keys(config.providers),
-      defaultProvider: config.defaultProvider,
-      needsSync: true,
-    }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          action: "removed",
+          provider: name,
+          remainingProviders: Object.keys(config.providers),
+          defaultProvider: config.defaultProvider,
+          needsSync: true,
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
@@ -325,7 +390,10 @@ function handleShow(args: string[]): void {
     console.error("Usage: ocx provider show <name> [--json]");
     process.exit(1);
   }
-  rejectUnknownArgs(restArgs.slice(1), "Usage: ocx provider show <name> [--json]");
+  rejectUnknownArgs(
+    restArgs.slice(1),
+    "Usage: ocx provider show <name> [--json]",
+  );
 
   const config = loadConfig();
   if (!hasOwnProvider(config.providers, name)) {
@@ -337,21 +405,38 @@ function handleShow(args: string[]): void {
   const display = {
     ...prov,
     ...(prov.apiKey ? { apiKey: maskSecret(prov.apiKey) } : {}),
-    ...(prov.apiKeyPool ? { apiKeyPool: prov.apiKeyPool.map(e => ({ ...e, key: maskSecret(e.key) })) } : {}),
+    ...(prov.apiKeyPool
+      ? {
+          apiKeyPool: prov.apiKeyPool.map((e) => ({
+            ...e,
+            key: maskSecret(e.key),
+          })),
+        }
+      : {}),
   };
 
   if (wantsJson) {
-    console.log(JSON.stringify({ name, isDefault: name === config.defaultProvider, ...display }, null, 2));
+    console.log(
+      JSON.stringify(
+        { name, isDefault: name === config.defaultProvider, ...display },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
-  console.log(`Provider: ${name}${name === config.defaultProvider ? " (default)" : ""}`);
+  console.log(
+    `Provider: ${name}${name === config.defaultProvider ? " (default)" : ""}`,
+  );
   console.log(`  adapter:      ${display.adapter}`);
   console.log(`  baseUrl:      ${display.baseUrl}`);
   if (display.authMode) console.log(`  authMode:     ${display.authMode}`);
   if (display.apiKey) console.log(`  apiKey:       ${display.apiKey}`);
-  if (display.defaultModel) console.log(`  defaultModel: ${display.defaultModel}`);
-  if (display.models?.length) console.log(`  models:       ${display.models.join(", ")}`);
+  if (display.defaultModel)
+    console.log(`  defaultModel: ${display.defaultModel}`);
+  if (display.models?.length)
+    console.log(`  models:       ${display.models.join(", ")}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -366,17 +451,33 @@ function handleSetDefault(args: string[]): void {
     console.error("Usage: ocx provider set-default <name> [--json]");
     process.exit(1);
   }
-  rejectUnknownArgs(restArgs.slice(1), "Usage: ocx provider set-default <name> [--json]");
+  rejectUnknownArgs(
+    restArgs.slice(1),
+    "Usage: ocx provider set-default <name> [--json]",
+  );
 
   const config = loadConfig();
   if (!hasOwnProvider(config.providers, name)) {
-    console.error(`Provider "${name}" is not configured. Add it first: ocx provider add ${name}`);
+    console.error(
+      `Provider "${name}" is not configured. Add it first: ocx provider add ${name}`,
+    );
     process.exit(1);
   }
 
   if (config.defaultProvider === name) {
     if (wantsJson) {
-      console.log(JSON.stringify({ action: "noop", provider: name, defaultProvider: name, needsSync: false }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            action: "noop",
+            provider: name,
+            defaultProvider: name,
+            needsSync: false,
+          },
+          null,
+          2,
+        ),
+      );
     } else {
       console.log(`"${name}" is already the default provider.`);
     }
@@ -386,9 +487,19 @@ function handleSetDefault(args: string[]): void {
   config.defaultProvider = name;
   validateAndSave(config);
 
-
   if (wantsJson) {
-    console.log(JSON.stringify({ action: "set-default", provider: name, defaultProvider: name, needsSync: true }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          action: "set-default",
+          provider: name,
+          defaultProvider: name,
+          needsSync: true,
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
@@ -449,7 +560,8 @@ export async function handleProviderCommand(args: string[]): Promise<void> {
       handleSetDefault(subArgs);
       break;
     default: {
-      const { handleProviderRuntimeCommand } = await import("./provider-runtime");
+      const { handleProviderRuntimeCommand } =
+        await import("./provider-runtime");
       const code = await handleProviderRuntimeCommand(sub, subArgs);
       if (code !== null) {
         process.exitCode = code;

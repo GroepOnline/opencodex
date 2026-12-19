@@ -4,14 +4,28 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { saveConfig } from "../src/config";
-import { appendDebugLogLine, getDebugLogEntries, resetDebugLogBufferForTests } from "../src/lib/debug-log-buffer";
-import { clearDebugSettings, setDebugSettings } from "../src/lib/debug-settings";
+import {
+  appendDebugLogLine,
+  getDebugLogEntries,
+  resetDebugLogBufferForTests,
+} from "../src/lib/debug-log-buffer";
+import {
+  clearDebugSettings,
+  setDebugSettings,
+} from "../src/lib/debug-settings";
 import { debugProviderDiagnostic } from "../src/lib/debug";
-import { getInjectionDebugLogEntries, injectionDebugLog, resetInjectionDebugLogBufferForTests } from "../src/lib/injection-debug-log";
+import {
+  getInjectionDebugLogEntries,
+  injectionDebugLog,
+  resetInjectionDebugLogBufferForTests,
+} from "../src/lib/injection-debug-log";
 import { startServer } from "../src/server";
 import { appendUsageDebug } from "../src/usage/debug";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 let testDir = "";
 let previousHome: string | undefined;
@@ -89,7 +103,11 @@ describe("management API /api/debug", () => {
         body: JSON.stringify({ debug: true, usage: true, injection: true }),
       });
       expect(on.status).toBe(200);
-      expect(await on.json()).toMatchObject({ enabled: true, usage: true, injection: true });
+      expect(await on.json()).toMatchObject({
+        enabled: true,
+        usage: true,
+        injection: true,
+      });
 
       const reset = await fetch(new URL("/api/debug", server.url), {
         method: "PUT",
@@ -97,7 +115,11 @@ describe("management API /api/debug", () => {
         body: JSON.stringify({ reset: true }),
       });
       expect(reset.status).toBe(200);
-      expect(await reset.json()).toMatchObject({ enabled: false, usage: false, injection: false });
+      expect(await reset.json()).toMatchObject({
+        enabled: false,
+        usage: false,
+        injection: false,
+      });
     } finally {
       await server.stop(true);
     }
@@ -112,7 +134,11 @@ describe("management API /api/debug", () => {
         headers: { "content-type": "application/json", origin },
         body: JSON.stringify({ injection: true }),
       });
-      expect(await on.json()).toMatchObject({ injection: true, enabled: false, usage: false });
+      expect(await on.json()).toMatchObject({
+        injection: true,
+        enabled: false,
+        usage: false,
+      });
 
       const reset = await fetch(new URL("/api/debug", server.url), {
         method: "PUT",
@@ -154,7 +180,9 @@ describe("management API /api/debug", () => {
         headers: { origin: "https://attacker.test" },
       });
       expect(res.status).toBe(403);
-      expect(await res.json()).toMatchObject({ error: "cross-origin request blocked" });
+      expect(await res.json()).toMatchObject({
+        error: "cross-origin request blocked",
+      });
     } finally {
       await server.stop(true);
     }
@@ -171,13 +199,21 @@ describe("management API /api/debug/logs", () => {
     try {
       const all = await fetch(new URL("/api/debug/logs?limit=500", server.url));
       expect(all.status).toBe(200);
-      const entries = await all.json() as { seq: number; line: string }[];
+      const entries = (await all.json()) as { seq: number; line: string }[];
       expect(entries).toHaveLength(2);
       expect(entries[0]!.seq).toBe(1);
       expect(entries[1]!.line).toContain("two");
 
-      const tail = await fetch(new URL(`/api/debug/logs?after=${entries[0]!.seq}&limit=500`, server.url));
-      const tailEntries = await tail.json() as { seq: number; line: string }[];
+      const tail = await fetch(
+        new URL(
+          `/api/debug/logs?after=${entries[0]!.seq}&limit=500`,
+          server.url,
+        ),
+      );
+      const tailEntries = (await tail.json()) as {
+        seq: number;
+        line: string;
+      }[];
       expect(tailEntries).toHaveLength(1);
       expect(tailEntries[0]!.line).toContain("two");
     } finally {
@@ -196,7 +232,7 @@ describe("management API /api/debug/logs", () => {
     const server = startServer(0);
     try {
       const res = await fetch(new URL("/api/debug/logs", server.url));
-      const entries = await res.json() as { line: string }[];
+      const entries = (await res.json()) as { line: string }[];
       expect(entries).toHaveLength(1);
       expect(entries[0]!.line).toContain("api2.cursor.sh");
       expect(entries[0]!.line).not.toContain("access-token-value-testonly123");
@@ -210,8 +246,10 @@ describe("management API /api/debug/logs", () => {
     for (let i = 0; i < 5; i += 1) appendDebugLogLine(`[ocx:test:${i}]`);
     const server = startServer(0);
     try {
-      const res = await fetch(new URL("/api/debug/logs?limit=99999", server.url));
-      const entries = await res.json() as unknown[];
+      const res = await fetch(
+        new URL("/api/debug/logs?limit=99999", server.url),
+      );
+      const entries = (await res.json()) as unknown[];
       expect(entries.length).toBeLessThanOrEqual(2000);
       expect(entries.length).toBe(getDebugLogEntries().length);
     } finally {
@@ -223,20 +261,34 @@ describe("management API /api/debug/logs", () => {
 describe("management API /api/debug/injection-logs", () => {
   test("returns buffered injection lines with seq cursor and limit", async () => {
     setDebugSettings({ injection: true });
-    injectionDebugLog("[opencodex] gpt-5.4: multi-agent guidance injected (surface=collab, 128 chars)");
-    injectionDebugLog("[opencodex] gpt-5.4: effort cap applied (ultra -> high, main turn)");
+    injectionDebugLog(
+      "[opencodex] gpt-5.4: multi-agent guidance injected (surface=collab, 128 chars)",
+    );
+    injectionDebugLog(
+      "[opencodex] gpt-5.4: effort cap applied (ultra -> high, main turn)",
+    );
 
     const server = startServer(0);
     try {
-      const all = await fetch(new URL("/api/debug/injection-logs?limit=500", server.url));
+      const all = await fetch(
+        new URL("/api/debug/injection-logs?limit=500", server.url),
+      );
       expect(all.status).toBe(200);
-      const entries = await all.json() as { seq: number; line: string }[];
+      const entries = (await all.json()) as { seq: number; line: string }[];
       expect(entries).toHaveLength(2);
       expect(entries[0]!.seq).toBe(1);
       expect(entries[1]!.line).toContain("effort cap applied");
 
-      const tail = await fetch(new URL(`/api/debug/injection-logs?after=${entries[0]!.seq}&limit=500`, server.url));
-      const tailEntries = await tail.json() as { seq: number; line: string }[];
+      const tail = await fetch(
+        new URL(
+          `/api/debug/injection-logs?after=${entries[0]!.seq}&limit=500`,
+          server.url,
+        ),
+      );
+      const tailEntries = (await tail.json()) as {
+        seq: number;
+        line: string;
+      }[];
       expect(tailEntries).toHaveLength(1);
       expect(tailEntries[0]!.line).toContain("effort cap applied");
     } finally {
@@ -248,8 +300,10 @@ describe("management API /api/debug/injection-logs", () => {
     for (let i = 0; i < 5; i += 1) injectionDebugLog(`[opencodex] inj:${i}`);
     const server = startServer(0);
     try {
-      const res = await fetch(new URL("/api/debug/injection-logs?limit=99999", server.url));
-      const entries = await res.json() as unknown[];
+      const res = await fetch(
+        new URL("/api/debug/injection-logs?limit=99999", server.url),
+      );
+      const entries = (await res.json()) as unknown[];
       expect(entries.length).toBeLessThanOrEqual(2000);
       expect(entries.length).toBe(getInjectionDebugLogEntries().length);
     } finally {
@@ -276,12 +330,14 @@ describe("management API /api/debug/usage-logs", () => {
     try {
       const res = await fetch(new URL("/api/debug/usage-logs", server.url));
       expect(res.status).toBe(200);
-      const entries = await res.json() as { seq: number; line: string }[];
+      const entries = (await res.json()) as { seq: number; line: string }[];
       expect(entries.length).toBeGreaterThanOrEqual(1);
       expect(entries[0]!.seq).toBe(1);
       expect(entries[0]!.line).toContain("ocx-usage-wire");
 
-      const tail = await fetch(new URL(`/api/debug/usage-logs?after=${entries[0]!.seq}`, server.url));
+      const tail = await fetch(
+        new URL(`/api/debug/usage-logs?after=${entries[0]!.seq}`, server.url),
+      );
       expect(await tail.json()).toEqual([]);
     } finally {
       await server.stop(true);
@@ -305,8 +361,10 @@ describe("management API /api/debug/usage-logs", () => {
     const server = startServer(0);
     try {
       const res = await fetch(new URL("/api/debug/usage-logs", server.url));
-      const entries = await res.json() as { line: string }[];
-      expect(entries[0]!.line).not.toContain("usage-debug-token-value-testonly123");
+      const entries = (await res.json()) as { line: string }[];
+      expect(entries[0]!.line).not.toContain(
+        "usage-debug-token-value-testonly123",
+      );
       expect(entries[0]!.line).toContain("[REDACTED]");
     } finally {
       await server.stop(true);

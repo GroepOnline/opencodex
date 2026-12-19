@@ -8,7 +8,9 @@
 export type SsePayloadRewrite = (payload: string) => string;
 
 /** Split one complete SSE event block while retaining its original blank-line delimiter. */
-export function nextSseBlock(buffer: string): { block: string; delimiter: string; rest: string } | null {
+export function nextSseBlock(
+  buffer: string,
+): { block: string; delimiter: string; rest: string } | null {
   const match = buffer.match(/\r?\n\r?\n/);
   if (!match || match.index === undefined) return null;
   return {
@@ -49,7 +51,9 @@ export function replaceSseDataPayload(block: string, payload: string): string {
 }
 
 /** Apply rewrites left-to-right; empty list is identity. */
-export function composeSsePayloadRewrites(...rewrites: SsePayloadRewrite[]): SsePayloadRewrite {
+export function composeSsePayloadRewrites(
+  ...rewrites: SsePayloadRewrite[]
+): SsePayloadRewrite {
   if (rewrites.length === 0) return (payload) => payload;
   if (rewrites.length === 1) return rewrites[0]!;
   return (payload) => {
@@ -81,17 +85,23 @@ export function relaySseWithPayloadRewrite(
       buffer = next.rest;
       const payload = sseDataPayload(next.block);
       const rewrittenPayload = payload ? rewrite(payload) : undefined;
-      const block = payload && rewrittenPayload !== undefined && rewrittenPayload !== payload
-        ? replaceSseDataPayload(next.block, rewrittenPayload)
-        : next.block;
+      const block =
+        payload &&
+        rewrittenPayload !== undefined &&
+        rewrittenPayload !== payload
+          ? replaceSseDataPayload(next.block, rewrittenPayload)
+          : next.block;
       controller.enqueue(encoder.encode(block + next.delimiter));
     }
     if (flushFinal && buffer.length > 0) {
       const payload = sseDataPayload(buffer);
       const rewrittenPayload = payload ? rewrite(payload) : undefined;
-      const block = payload && rewrittenPayload !== undefined && rewrittenPayload !== payload
-        ? replaceSseDataPayload(buffer, rewrittenPayload)
-        : buffer;
+      const block =
+        payload &&
+        rewrittenPayload !== undefined &&
+        rewrittenPayload !== payload
+          ? replaceSseDataPayload(buffer, rewrittenPayload)
+          : buffer;
       controller.enqueue(encoder.encode(block));
       buffer = "";
     }

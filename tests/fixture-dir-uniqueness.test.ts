@@ -27,7 +27,7 @@ const SELF = "fixture-dir-uniqueness.test.ts";
 
 function testFiles(): string[] {
   return readdirSync(TESTS_DIR)
-    .filter(name => name.endsWith(".test.ts") && name !== SELF)
+    .filter((name) => name.endsWith(".test.ts") && name !== SELF)
     .sort();
 }
 
@@ -47,7 +47,9 @@ describe("test fixture directories", () => {
     const owners = new Map<string, string[]>();
 
     for (const file of testFiles()) {
-      const source = withoutComments(readFileSync(join(TESTS_DIR, file), "utf8"));
+      const source = withoutComments(
+        readFileSync(join(TESTS_DIR, file), "utf8"),
+      );
       for (const match of source.matchAll(FIXTURE_LITERAL)) {
         const literal = match[2]!;
         // Paths carrying a runtime value (`${process.pid}`, a counter, mkdtemp output) are
@@ -71,10 +73,17 @@ describe("test fixture directories", () => {
   test("the two files behind the original flake no longer use a fixed path", () => {
     // Regression pin for the specific pair. Both now derive a per-run directory, which also
     // makes two concurrent runs of the SAME file safe — something a rename alone would miss.
-    for (const file of ["server-auth.test.ts", "management-provider-validation.test.ts"]) {
-      const source = withoutComments(readFileSync(join(TESTS_DIR, file), "utf8"));
-      expect(source).not.toContain('join(import.meta.dir, ".tmp-server-auth-test")');
-      expect(source).toContain("mkdtempSync(join(tmpdir()");
+    for (const file of [
+      "server-auth.test.ts",
+      "management-provider-validation.test.ts",
+    ]) {
+      const source = withoutComments(
+        readFileSync(join(TESTS_DIR, file), "utf8"),
+      );
+      expect(source).not.toContain(
+        'join(import.meta.dir, ".tmp-server-auth-test")',
+      );
+      expect(source).toMatch(/mkdtempSync\(\s*join\(tmpdir\(\)/);
     }
   });
 });

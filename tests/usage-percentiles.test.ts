@@ -1,20 +1,44 @@
 import { describe, expect, it } from "bun:test";
-import { computeLatencyStats, groupByProvider, percentile } from "../src/usage/percentiles";
+import {
+  computeLatencyStats,
+  groupByProvider,
+  percentile,
+} from "../src/usage/percentiles";
 
 describe("computeLatencyStats", () => {
   it("reports extrema and percentiles for valid samples", () => {
     const stats = computeLatencyStats([10, 20, 30, 40]);
-    expect(stats).toEqual({ count: 4, p50: 25, p95: 39, p99: 40, min: 10, max: 40, mean: 25 });
+    expect(stats).toEqual({
+      count: 4,
+      p50: 25,
+      p95: 39,
+      p99: 40,
+      min: 10,
+      max: 40,
+      mean: 25,
+    });
   });
 
   it("returns a zeroed block for an empty set", () => {
     expect(computeLatencyStats([])).toEqual({
-      count: 0, p50: 0, p95: 0, p99: 0, min: 0, max: 0, mean: 0,
+      count: 0,
+      p50: 0,
+      p95: 0,
+      p99: 0,
+      min: 0,
+      max: 0,
+      mean: 0,
     });
   });
 
   it("drops non-finite and negative samples instead of poisoning the stats", () => {
-    const stats = computeLatencyStats([10, Number.NaN, -5, 30, Number.POSITIVE_INFINITY]);
+    const stats = computeLatencyStats([
+      10,
+      Number.NaN,
+      -5,
+      30,
+      Number.POSITIVE_INFINITY,
+    ]);
     expect(stats.count).toBe(2);
     expect(stats.min).toBe(10);
     expect(stats.max).toBe(30);

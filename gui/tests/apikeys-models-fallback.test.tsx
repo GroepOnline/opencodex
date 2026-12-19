@@ -20,13 +20,22 @@ let restoreGlobals: (() => void) | undefined;
 let previousLanguageDescriptor: PropertyDescriptor | undefined;
 
 beforeEach(() => {
-  previousLanguageDescriptor = Object.getOwnPropertyDescriptor(globalThis.navigator, "language");
-  Object.defineProperty(globalThis.navigator, "language", { configurable: true, value: "en-US" });
+  previousLanguageDescriptor = Object.getOwnPropertyDescriptor(
+    globalThis.navigator,
+    "language",
+  );
+  Object.defineProperty(globalThis.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   const previous = {
     document: Object.getOwnPropertyDescriptor(globalThis, "document"),
     window: Object.getOwnPropertyDescriptor(globalThis, "window"),
     localStorage: Object.getOwnPropertyDescriptor(globalThis, "localStorage"),
-    actEnv: Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT"),
+    actEnv: Object.getOwnPropertyDescriptor(
+      globalThis,
+      "IS_REACT_ACT_ENVIRONMENT",
+    ),
   };
   restoreGlobals = () => {
     for (const [key, descriptor] of [
@@ -39,7 +48,11 @@ beforeEach(() => {
       else delete (globalThis as Record<string, unknown>)[key];
     }
     if (previousLanguageDescriptor) {
-      Object.defineProperty(globalThis.navigator, "language", previousLanguageDescriptor);
+      Object.defineProperty(
+        globalThis.navigator,
+        "language",
+        previousLanguageDescriptor,
+      );
     } else {
       delete (globalThis.navigator as { language?: string }).language;
     }
@@ -59,10 +72,33 @@ const KEYS_OK = {
 };
 
 const ADMIN_MODELS = [
-  { provider: "openai", id: "gpt-5.4", namespaced: "gpt-5.4", disabled: false, native: true },
-  { provider: "gemini", id: "flash", namespaced: "gemini/flash", disabled: false },
-  { provider: "openai", id: "gpt-old", namespaced: "gpt-old", disabled: true, native: true },
-  { provider: "grok", id: "dead", namespaced: "grok/dead", disabled: false, clientHidden: true },
+  {
+    provider: "openai",
+    id: "gpt-5.4",
+    namespaced: "gpt-5.4",
+    disabled: false,
+    native: true,
+  },
+  {
+    provider: "gemini",
+    id: "flash",
+    namespaced: "gemini/flash",
+    disabled: false,
+  },
+  {
+    provider: "openai",
+    id: "gpt-old",
+    namespaced: "gpt-old",
+    disabled: true,
+    native: true,
+  },
+  {
+    provider: "grok",
+    id: "dead",
+    namespaced: "grok/dead",
+    disabled: false,
+    clientHidden: true,
+  },
 ];
 
 test("catalog falls back to /api/models when /v1/models rejects the GUI", async () => {
@@ -81,7 +117,10 @@ test("catalog falls back to /api/models when /v1/models rejects the GUI", async 
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
     if (url.endsWith("/v1/models")) {
-      return Response.json({ error: { message: "opencodex API key required" } }, { status: 401 });
+      return Response.json(
+        { error: { message: "opencodex API key required" } },
+        { status: 401 },
+      );
     }
     if (url.endsWith("/api/models") && method === "GET") {
       adminModelsGets += 1;
@@ -119,7 +158,9 @@ test("catalog falls back to /api/models when /v1/models rejects the GUI", async 
     // Disabled / client-hidden rows are not externally callable.
     expect(container.textContent).not.toContain("gpt-old");
     expect(container.textContent).not.toContain("grok/dead");
-    expect(container.textContent).not.toContain("Could not load the external model catalog.");
+    expect(container.textContent).not.toContain(
+      "Could not load the external model catalog.",
+    );
   } finally {
     await act(async () => root.unmount());
     testWindow.close();

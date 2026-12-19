@@ -3,7 +3,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { syncModelsToCodex } from "../src/codex/sync";
-import { MANAGED_AGENTS_TABLE_MARKER, MANAGED_SUBAGENT_DEFAULT_MARKER } from "../src/codex/subagent-defaults";
+import {
+  MANAGED_AGENTS_TABLE_MARKER,
+  MANAGED_SUBAGENT_DEFAULT_MARKER,
+} from "../src/codex/subagent-defaults";
 import type { OcxConfig } from "../src/types";
 import type { OrcaCodexHomeDiagnostic } from "../src/codex/home";
 
@@ -17,7 +20,9 @@ const config = {
   providers: {},
 } as OcxConfig;
 
-function homeDiagnostic(overrides: Partial<OrcaCodexHomeDiagnostic> = {}): OrcaCodexHomeDiagnostic {
+function homeDiagnostic(
+  overrides: Partial<OrcaCodexHomeDiagnostic> = {},
+): OrcaCodexHomeDiagnostic {
   return {
     applicable: false,
     mismatch: false,
@@ -36,7 +41,11 @@ describe("GUI/CLI Codex sync backend", () => {
     if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true });
     mkdirSync(TEST_CODEX_HOME, { recursive: true });
     process.env.CODEX_HOME = TEST_CODEX_HOME;
-    writeFileSync(join(TEST_CODEX_HOME, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
+    writeFileSync(
+      join(TEST_CODEX_HOME, "config.toml"),
+      'model = "gpt-5.5"\n',
+      "utf8",
+    );
   });
 
   afterEach(() => {
@@ -50,23 +59,31 @@ describe("GUI/CLI Codex sync backend", () => {
 
     const logs: string[] = [];
     const errors: string[] = [];
-    const result = await syncModelsToCodex(12345, config, { log: line => logs.push(String(line)), error: line => errors.push(String(line)) }, {
-      refreshCodexModelCatalog: async () => ({
-        added: 3,
-        path: "/tmp/opencodex-catalog.json",
-        catalogExists: true,
-        catalogWritten: true,
-        cacheSynced: true,
-        comboOmissions: [],
-      }),
-      injectCodexConfig: async (port, _config, options) => {
-        injectedPort = port;
-        injectedCatalogPath = options.catalogPath;
-        return { success: true, message: "injected" };
+    const result = await syncModelsToCodex(
+      12345,
+      config,
+      {
+        log: (line) => logs.push(String(line)),
+        error: (line) => errors.push(String(line)),
       },
-      currentExternalCodexModelProvider: () => null,
-      collectCodexHomeDiagnostic: () => homeDiagnostic(),
-    });
+      {
+        refreshCodexModelCatalog: async () => ({
+          added: 3,
+          path: "/tmp/opencodex-catalog.json",
+          catalogExists: true,
+          catalogWritten: true,
+          cacheSynced: true,
+          comboOmissions: [],
+        }),
+        injectCodexConfig: async (port, _config, options) => {
+          injectedPort = port;
+          injectedCatalogPath = options.catalogPath;
+          return { success: true, message: "injected" };
+        },
+        currentExternalCodexModelProvider: () => null,
+        collectCodexHomeDiagnostic: () => homeDiagnostic(),
+      },
+    );
 
     expect(injectedPort).toBe(12345);
     expect(injectedCatalogPath).toBe("/tmp/opencodex-catalog.json");
@@ -90,21 +107,30 @@ describe("GUI/CLI Codex sync backend", () => {
       id: "k3k3",
       targets: ["kimi/k3", "xianyu/kimi-k3"],
       reason: "incomplete_metadata" as const,
-      message: "[opencodex] Combo \"k3k3\" is omitted from the catalog because member capabilities are incomplete: kimi/k3, xianyu/kimi-k3.",
+      message:
+        '[opencodex] Combo "k3k3" is omitted from the catalog because member capabilities are incomplete: kimi/k3, xianyu/kimi-k3.',
     };
-    const result = await syncModelsToCodex(12345, config, { log: line => logs.push(String(line)), error: line => errors.push(String(line)) }, {
-      refreshCodexModelCatalog: async () => ({
-        added: 1,
-        path: "/tmp/opencodex-catalog.json",
-        catalogExists: true,
-        catalogWritten: true,
-        cacheSynced: true,
-        comboOmissions: [omission],
-      }),
-      injectCodexConfig: async () => ({ success: true, message: "injected" }),
-      currentExternalCodexModelProvider: () => null,
-      collectCodexHomeDiagnostic: () => homeDiagnostic(),
-    });
+    const result = await syncModelsToCodex(
+      12345,
+      config,
+      {
+        log: (line) => logs.push(String(line)),
+        error: (line) => errors.push(String(line)),
+      },
+      {
+        refreshCodexModelCatalog: async () => ({
+          added: 1,
+          path: "/tmp/opencodex-catalog.json",
+          catalogExists: true,
+          catalogWritten: true,
+          cacheSynced: true,
+          comboOmissions: [omission],
+        }),
+        injectCodexConfig: async () => ({ success: true, message: "injected" }),
+        currentExternalCodexModelProvider: () => null,
+        collectCodexHomeDiagnostic: () => homeDiagnostic(),
+      },
+    );
 
     expect(result.comboOmissions).toEqual([omission]);
     expect(result.warning).toContain("1 combo omitted from the catalog");
@@ -119,21 +145,27 @@ describe("GUI/CLI Codex sync backend", () => {
       id: "disjoint",
       targets: ["a/m1", "b/m2"],
       reason: "incompatible_modalities" as const,
-      message: "[opencodex] Combo \"disjoint\" is omitted from the catalog because members have no common input modalities: a/m1, b/m2.",
+      message:
+        '[opencodex] Combo "disjoint" is omitted from the catalog because members have no common input modalities: a/m1, b/m2.',
     };
-    const result = await syncModelsToCodex(12345, config, { log: () => {}, error: line => errors.push(String(line)) }, {
-      refreshCodexModelCatalog: async () => ({
-        added: 0,
-        path: "/tmp/opencodex-catalog.json",
-        catalogExists: true,
-        catalogWritten: true,
-        cacheSynced: true,
-        comboOmissions: [omission],
-      }),
-      injectCodexConfig: async () => ({ success: true, message: "injected" }),
-      currentExternalCodexModelProvider: () => null,
-      collectCodexHomeDiagnostic: () => homeDiagnostic(),
-    });
+    const result = await syncModelsToCodex(
+      12345,
+      config,
+      { log: () => {}, error: (line) => errors.push(String(line)) },
+      {
+        refreshCodexModelCatalog: async () => ({
+          added: 0,
+          path: "/tmp/opencodex-catalog.json",
+          catalogExists: true,
+          catalogWritten: true,
+          cacheSynced: true,
+          comboOmissions: [omission],
+        }),
+        injectCodexConfig: async () => ({ success: true, message: "injected" }),
+        currentExternalCodexModelProvider: () => null,
+        collectCodexHomeDiagnostic: () => homeDiagnostic(),
+      },
+    );
 
     expect(result.comboOmissions).toEqual([omission]);
     expect(result.warning).toBe(
@@ -142,7 +174,9 @@ describe("GUI/CLI Codex sync backend", () => {
     expect(errors).toEqual([
       "1 combo omitted from the catalog because members have no common input modalities.",
     ]);
-    expect(errors.join("\n")).not.toContain("member capabilities are incomplete");
+    expect(errors.join("\n")).not.toContain(
+      "member capabilities are incomplete",
+    );
   });
 
   test("keeps injection fallback behavior when catalog refresh throws", async () => {
@@ -268,28 +302,39 @@ describe("GUI/CLI Codex sync backend", () => {
       injectCodexConfig: async () => ({
         success: true,
         message: "injected with a preserved user setting",
-        nativeSubagentDefaultsWarning: "Native Codex sub-agent defaults were not injected: user-owned agents.default_subagent_model preserved.",
+        nativeSubagentDefaultsWarning:
+          "Native Codex sub-agent defaults were not injected: user-owned agents.default_subagent_model preserved.",
       }),
       currentExternalCodexModelProvider: () => null,
     });
 
     expect(result.ok).toBe(true);
-    expect(result.nativeSubagentDefaultsWarning).toContain("user-owned agents.default_subagent_model preserved");
+    expect(result.nativeSubagentDefaultsWarning).toContain(
+      "user-owned agents.default_subagent_model preserved",
+    );
   });
 
   test("POST /api/sync exposes an actionable error when native defaults are ambiguous", () => {
     const ocxHome = join(TEST_DIR, "opencodex");
     mkdirSync(ocxHome, { recursive: true });
-    writeFileSync(join(TEST_CODEX_HOME, "config.toml"), [
-      MANAGED_AGENTS_TABLE_MARKER,
-      "[agents]",
-      MANAGED_SUBAGENT_DEFAULT_MARKER,
-      "",
-      'default_subagent_model = "gpt-5.6-sol"',
-      "",
-    ].join("\n"), "utf8");
+    writeFileSync(
+      join(TEST_CODEX_HOME, "config.toml"),
+      [
+        MANAGED_AGENTS_TABLE_MARKER,
+        "[agents]",
+        MANAGED_SUBAGENT_DEFAULT_MARKER,
+        "",
+        'default_subagent_model = "gpt-5.6-sol"',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
 
-    const child = spawnSync(process.execPath, ["-e", `
+    const child = spawnSync(
+      process.execPath,
+      [
+        "-e",
+        `
       const { handleManagementAPI } = await import("./src/server/management-api.ts");
       const config = { port: 10100, defaultProvider: "openai", providers: {} };
       const response = await handleManagementAPI(
@@ -298,11 +343,18 @@ describe("GUI/CLI Codex sync backend", () => {
         config,
       );
       console.log(JSON.stringify({ status: response.status, body: await response.json() }));
-    `], {
-      cwd: join(import.meta.dir, ".."),
-      env: { ...process.env, CODEX_HOME: TEST_CODEX_HOME, OPENCODEX_HOME: ocxHome },
-      encoding: "utf8",
-    });
+    `,
+      ],
+      {
+        cwd: join(import.meta.dir, ".."),
+        env: {
+          ...process.env,
+          CODEX_HOME: TEST_CODEX_HOME,
+          OPENCODEX_HOME: ocxHome,
+        },
+        encoding: "utf8",
+      },
+    );
 
     expect(child.status).toBe(0);
     const payload = JSON.parse(child.stdout.trim()) as {
@@ -324,25 +376,40 @@ describe("GUI/CLI Codex sync backend", () => {
     const mismatch = homeDiagnostic({
       applicable: true,
       mismatch: true,
-      effectiveCodexHome: "C:\\Users\\[USER]\\AppData\\Roaming\\orca\\codex-runtime-home\\home",
-      orcaCodexHome: "C:\\Users\\[USER]\\AppData\\Roaming\\orca\\codex-runtime-home\\home",
+      effectiveCodexHome:
+        "C:\\Users\\[USER]\\AppData\\Roaming\\orca\\codex-runtime-home\\home",
+      orcaCodexHome:
+        "C:\\Users\\[USER]\\AppData\\Roaming\\orca\\codex-runtime-home\\home",
       warning: "Orca target does not reach the app",
       action: "migrate the installed service",
     });
-    const result = await syncModelsToCodex(10100, config, { log: line => logs.push(String(line)), error: line => errors.push(String(line)) }, {
-      refreshCodexModelCatalog: async () => {
-        refreshed = true;
-        throw new Error("must not refresh");
+    const result = await syncModelsToCodex(
+      10100,
+      config,
+      {
+        log: (line) => logs.push(String(line)),
+        error: (line) => errors.push(String(line)),
       },
-      injectCodexConfig: async (_port, _config, options) => {
-        injectedCatalogPath = options.catalogPath;
-        return { success: true, message: "external provider preserved" };
+      {
+        refreshCodexModelCatalog: async () => {
+          refreshed = true;
+          throw new Error("must not refresh");
+        },
+        injectCodexConfig: async (_port, _config, options) => {
+          injectedCatalogPath = options.catalogPath;
+          return { success: true, message: "external provider preserved" };
+        },
+        currentExternalCodexModelProvider: () => "custom",
+        // Avoid reading the host user's external OCX credentials or calling a live gateway.
+        syncExternalOcxCatalog: async () => ({
+          handled: false,
+          catalogPath: null,
+          models: 0,
+          cacheSynced: false,
+        }),
+        collectCodexHomeDiagnostic: () => mismatch,
       },
-      currentExternalCodexModelProvider: () => "custom",
-      // Avoid reading the host user's external OCX credentials or calling a live gateway.
-      syncExternalOcxCatalog: async () => ({ handled: false, catalogPath: null, models: 0, cacheSynced: false }),
-      collectCodexHomeDiagnostic: () => mismatch,
-    });
+    );
 
     expect(refreshed).toBe(false);
     expect(injectedCatalogPath).toBeUndefined();
@@ -355,7 +422,9 @@ describe("GUI/CLI Codex sync backend", () => {
       cacheSynced: false,
       message: "external provider preserved",
     });
-    expect(logs).toContain(`   Target Codex home: ${mismatch.effectiveCodexHome}`);
+    expect(logs).toContain(
+      `   Target Codex home: ${mismatch.effectiveCodexHome}`,
+    );
     expect(errors).toEqual([
       `WARNING: ${mismatch.warning}`,
       `Action: ${mismatch.action}`,

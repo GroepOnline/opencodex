@@ -8,6 +8,7 @@ ARG BUN_IMAGE_DIGEST=sha256:14a223fa35747ec728bce300ef85888bc5f7958164d15bbba6a5
 FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION}-slim@${BUN_IMAGE_DIGEST} AS root-deps
 WORKDIR /app
 COPY package.json bun.lock ./
+COPY scripts/prepare-hooks.mjs ./scripts/prepare-hooks.mjs
 RUN bun install --frozen-lockfile
 
 FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION}-slim@${BUN_IMAGE_DIGEST} AS gui-deps
@@ -28,6 +29,7 @@ RUN bun run typecheck \
 FROM oven/bun:${BUN_VERSION}-slim@${BUN_IMAGE_DIGEST} AS prod-deps
 WORKDIR /app
 COPY package.json bun.lock ./
+COPY scripts/prepare-hooks.mjs ./scripts/prepare-hooks.mjs
 RUN bun install --production --frozen-lockfile \
  && rm -rf /root/.bun/install/cache /tmp/*
 

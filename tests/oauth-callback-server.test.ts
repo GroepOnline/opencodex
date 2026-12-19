@@ -8,7 +8,11 @@ class TestFlow extends OAuthCallbackFlow {
   }
 
   async exchangeToken(): Promise<OAuthCredentials> {
-    return { access: "access", refresh: "refresh", expires: Date.now() + 60_000 };
+    return {
+      access: "access",
+      refresh: "refresh",
+      expires: Date.now() + 60_000,
+    };
   }
 }
 

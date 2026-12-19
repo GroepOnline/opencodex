@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { createOpenAIChatAdapter, stripBracketedModelSuffix } from "../src/adapters/openai-chat";
+import {
+  createOpenAIChatAdapter,
+  stripBracketedModelSuffix,
+} from "../src/adapters/openai-chat";
 import { createAnthropicAdapter } from "../src/adapters/anthropic";
 import { routeModel } from "../src/router";
-import type { OcxConfig, OcxParsedRequest, OcxProviderConfig } from "../src/types";
+import type {
+  OcxConfig,
+  OcxParsedRequest,
+  OcxProviderConfig,
+} from "../src/types";
 
 function parsed(modelId: string): OcxParsedRequest {
   return {
@@ -43,7 +50,9 @@ function anthropicProvider(): OcxProviderConfig {
   };
 }
 
-function wireModel(req: ReturnType<ReturnType<typeof createOpenAIChatAdapter>["buildRequest"]>): unknown {
+function wireModel(
+  req: ReturnType<ReturnType<typeof createOpenAIChatAdapter>["buildRequest"]>,
+): unknown {
   return (JSON.parse(req.body as string) as Record<string, unknown>).model;
 }
 
@@ -71,12 +80,16 @@ describe("stripBracketedModelSuffix", () => {
 
 describe("openai-chat adapter wire model normalization", () => {
   test("glm-5.2[1m] is sent as bare glm-5.2", async () => {
-    const req = createOpenAIChatAdapter(openaiChatProvider()).buildRequest(parsed("glm-5.2[1m]"));
+    const req = createOpenAIChatAdapter(openaiChatProvider()).buildRequest(
+      parsed("glm-5.2[1m]"),
+    );
     expect(wireModel(req)).toBe("glm-5.2");
   });
 
   test("bare glm-5.2 passes through unchanged", async () => {
-    const req = createOpenAIChatAdapter(openaiChatProvider()).buildRequest(parsed("glm-5.2"));
+    const req = createOpenAIChatAdapter(openaiChatProvider()).buildRequest(
+      parsed("glm-5.2"),
+    );
     expect(wireModel(req)).toBe("glm-5.2");
   });
 
@@ -85,20 +98,27 @@ describe("openai-chat adapter wire model normalization", () => {
       adapter: "openai-chat",
       baseUrl: "https://example.test/v1",
     };
-    const req = createOpenAIChatAdapter(provider).buildRequest(parsed("glm-5.2[1m]"));
+    const req = createOpenAIChatAdapter(provider).buildRequest(
+      parsed("glm-5.2[1m]"),
+    );
     expect(wireModel(req)).toBe("glm-5.2[1m]");
   });
 
   test("a routed zai config strips glm-5.2[1m]", async () => {
-    const req = createOpenAIChatAdapter(routedZaiProvider()).buildRequest(parsed("glm-5.2[1m]"));
+    const req = createOpenAIChatAdapter(routedZaiProvider()).buildRequest(
+      parsed("glm-5.2[1m]"),
+    );
     expect(wireModel(req)).toBe("glm-5.2");
   });
 });
 
 describe("anthropic adapter leaves the bracketed suffix intact", () => {
   test("glm-5.2[1m] is sent verbatim", async () => {
-    const req = await createAnthropicAdapter(anthropicProvider()).buildRequest(parsed("glm-5.2[1m]"));
-    const model = (JSON.parse(req.body as string) as Record<string, unknown>).model;
+    const req = await createAnthropicAdapter(anthropicProvider()).buildRequest(
+      parsed("glm-5.2[1m]"),
+    );
+    const model = (JSON.parse(req.body as string) as Record<string, unknown>)
+      .model;
     expect(model).toBe("glm-5.2[1m]");
   });
 });

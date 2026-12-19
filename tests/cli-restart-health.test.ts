@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const repoRoot = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
+const repoRoot = dirname(
+  fileURLToPath(new URL("../package.json", import.meta.url)),
+);
 const cliPath = join(repoRoot, "src", "cli", "index.ts");
 
 function runCli(args: string[], env: Record<string, string> = {}) {
@@ -51,12 +53,22 @@ describe("ocx health", () => {
 
   test("health exits 1 with no proxy running (isolated home)", () => {
     const dir = mkdtempSync(join(tmpdir(), "ocx-health-"));
-    writeFileSync(join(dir, "config.json"), JSON.stringify({
-      port: 19999,
-      providers: { openai: { adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex", authMode: "forward" } },
-      defaultProvider: "openai",
-      codexAutoStart: false,
-    }), "utf8");
+    writeFileSync(
+      join(dir, "config.json"),
+      JSON.stringify({
+        port: 19999,
+        providers: {
+          openai: {
+            adapter: "openai-responses",
+            baseUrl: "https://chatgpt.com/backend-api/codex",
+            authMode: "forward",
+          },
+        },
+        defaultProvider: "openai",
+        codexAutoStart: false,
+      }),
+      "utf8",
+    );
     try {
       const result = runCli(["health"], { OPENCODEX_HOME: dir });
       expect(result.status).toBe(1);
@@ -68,12 +80,22 @@ describe("ocx health", () => {
 
   test("health --json exits 1 with valid JSON when no proxy", () => {
     const dir = mkdtempSync(join(tmpdir(), "ocx-health-json-"));
-    writeFileSync(join(dir, "config.json"), JSON.stringify({
-      port: 19999,
-      providers: { openai: { adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex", authMode: "forward" } },
-      defaultProvider: "openai",
-      codexAutoStart: false,
-    }), "utf8");
+    writeFileSync(
+      join(dir, "config.json"),
+      JSON.stringify({
+        port: 19999,
+        providers: {
+          openai: {
+            adapter: "openai-responses",
+            baseUrl: "https://chatgpt.com/backend-api/codex",
+            authMode: "forward",
+          },
+        },
+        defaultProvider: "openai",
+        codexAutoStart: false,
+      }),
+      "utf8",
+    );
     try {
       const result = runCli(["health", "--json"], { OPENCODEX_HOME: dir });
       expect(result.status).toBe(1);

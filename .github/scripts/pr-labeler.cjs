@@ -66,7 +66,11 @@ function detectTypeLabelFromTitle(title) {
  * @param {Set<string>} [botActors]
  * @returns {boolean}
  */
-function hasHumanTypeLabelOverride(events, typeLabels = TYPE_LABELS, botActors = BOT_ACTORS) {
+function hasHumanTypeLabelOverride(
+  events,
+  typeLabels = TYPE_LABELS,
+  botActors = BOT_ACTORS,
+) {
   if (!Array.isArray(events)) return false;
   for (const event of events) {
     if (event?.event !== "labeled" && event?.event !== "unlabeled") continue;
@@ -98,7 +102,9 @@ function hasHumanTypeLabelOverride(events, typeLabels = TYPE_LABELS, botActors =
  */
 function planTypeLabelSync(input) {
   const title = input?.title ?? "";
-  const currentLabels = Array.isArray(input?.currentLabels) ? input.currentLabels : [];
+  const currentLabels = Array.isArray(input?.currentLabels)
+    ? input.currentLabels
+    : [];
   const events = Array.isArray(input?.events) ? input.events : [];
 
   if (hasHumanTypeLabelOverride(events)) {
@@ -111,7 +117,9 @@ function planTypeLabelSync(input) {
   }
 
   const current = new Set(currentLabels);
-  const remove = [...TYPE_LABELS].filter((label) => current.has(label) && label !== detected);
+  const remove = [...TYPE_LABELS].filter(
+    (label) => current.has(label) && label !== detected,
+  );
   const add = current.has(detected) ? null : detected;
   return { skip: false, detected, add, remove };
 }

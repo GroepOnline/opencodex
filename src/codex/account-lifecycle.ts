@@ -22,7 +22,9 @@ export function purgeCodexAccountRuntimeState(
   clearAccountNeedsReauth(accountId, { persisted: options.persisted });
   clearAccountQuota(accountId);
   clearThreadAccountMapForAccount(accountId);
-  clearCodexUpstreamHealthForAccount(accountId, { persisted: options.persisted });
+  clearCodexUpstreamHealthForAccount(accountId, {
+    persisted: options.persisted,
+  });
   if (accountId === MAIN_CODEX_ACCOUNT_ID) clearMainAccountInfoCache();
 }
 
@@ -58,12 +60,17 @@ export function resetMainCodexAccountIdentityTrackingForTests(): void {
   observedMainChatgptAccountId = undefined;
 }
 
-export function deleteCodexAccount(runtimeConfig: OcxConfig, accountId: string): void {
+export function deleteCodexAccount(
+  runtimeConfig: OcxConfig,
+  accountId: string,
+): void {
   removeCodexAccountCredential(accountId);
-  runtimeConfig.codexAccounts = (runtimeConfig.codexAccounts ?? [])
-    .filter(account => account.isMain || account.id !== accountId);
+  runtimeConfig.codexAccounts = (runtimeConfig.codexAccounts ?? []).filter(
+    (account) => account.isMain || account.id !== accountId,
+  );
   forgetCodexAccountPause(runtimeConfig, accountId);
-  if (runtimeConfig.activeCodexAccountId === accountId) runtimeConfig.activeCodexAccountId = undefined;
+  if (runtimeConfig.activeCodexAccountId === accountId)
+    runtimeConfig.activeCodexAccountId = undefined;
   purgeCodexAccountRuntimeState(accountId);
   invalidateCodexWebSocketsForAccount(accountId);
 }

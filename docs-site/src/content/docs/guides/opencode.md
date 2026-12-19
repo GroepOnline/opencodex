@@ -38,11 +38,11 @@ For this launch only, opencodex adds the generated `provider.opencodex` block th
 OpenCode's inline runtime layer. That layer merges after global/custom/project config
 and overrides only conflicting keys for the child process.
 
-| Layer | Behavior with `ocx opencode` |
-| --- | --- |
-| Global / custom / project config | Left on disk exactly as you wrote it |
-| Inline runtime (`OPENCODE_CONFIG_CONTENT`) | Receives only the generated `provider.opencodex` block |
-| Relative `{file:…}` paths | Still resolve against the config file that originally defined them |
+| Layer                                      | Behavior with `ocx opencode`                                       |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| Global / custom / project config           | Left on disk exactly as you wrote it                               |
+| Inline runtime (`OPENCODE_CONFIG_CONTENT`) | Receives only the generated `provider.opencodex` block             |
+| Relative `{file:…}` paths                  | Still resolve against the config file that originally defined them |
 
 If a global or project config also defines `provider.opencodex`, the launcher prints an
 informational note: the runtime layer from `ocx opencode` overrides it for that launch.

@@ -14,12 +14,18 @@ let restoreGlobals: (() => void) | undefined;
 let originalConfirm: typeof window.confirm | undefined;
 
 beforeEach(() => {
-  Object.defineProperty(globalThis.navigator, "language", { configurable: true, value: "en-US" });
+  Object.defineProperty(globalThis.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   const previous = {
     document: Object.getOwnPropertyDescriptor(globalThis, "document"),
     window: Object.getOwnPropertyDescriptor(globalThis, "window"),
     localStorage: Object.getOwnPropertyDescriptor(globalThis, "localStorage"),
-    actEnv: Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT"),
+    actEnv: Object.getOwnPropertyDescriptor(
+      globalThis,
+      "IS_REACT_ACT_ENVIRONMENT",
+    ),
   };
   restoreGlobals = () => {
     for (const [key, descriptor] of [
@@ -36,7 +42,8 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
-  if (originalConfirm && typeof window !== "undefined") window.confirm = originalConfirm;
+  if (originalConfirm && typeof window !== "undefined")
+    window.confirm = originalConfirm;
   originalConfirm = undefined;
   restoreGlobals?.();
 });
@@ -52,21 +59,49 @@ const MEMORY_PAYLOAD = {
   observedMetric: "external",
   activeTurnCount: 2,
   isDraining: false,
-  responseState: { count: 3, totalBytes: 5_242_880, largestBytes: 1_048_576, oldestAgeMs: 60_000 },
+  responseState: {
+    count: 3,
+    totalBytes: 5_242_880,
+    largestBytes: 1_048_576,
+    oldestAgeMs: 60_000,
+  },
   watchdog: {
     warnThresholdBytes: 4 * 1024 ** 3,
     lastWarnAt: null,
     observedBytes: 8_388_608,
     observedMetric: "external",
     samples: [
-      { at: 0, rss: 1536, heapUsed: 2_097_152, heapTotal: 4_194_304, external: 4_194_304, arrayBuffers: 1_048_576, observedBytes: 4_194_304, observedMetric: "external" },
-      { at: 3_600_000, rss: 1536, heapUsed: 2_097_152, heapTotal: 4_194_304, external: 8_388_608, arrayBuffers: 1_048_576, observedBytes: 8_388_608, observedMetric: "external" },
+      {
+        at: 0,
+        rss: 1536,
+        heapUsed: 2_097_152,
+        heapTotal: 4_194_304,
+        external: 4_194_304,
+        arrayBuffers: 1_048_576,
+        observedBytes: 4_194_304,
+        observedMetric: "external",
+      },
+      {
+        at: 3_600_000,
+        rss: 1536,
+        heapUsed: 2_097_152,
+        heapTotal: 4_194_304,
+        external: 8_388_608,
+        arrayBuffers: 1_048_576,
+        observedBytes: 8_388_608,
+        observedMetric: "external",
+      },
     ],
   },
 };
 
-async function mountCard(respond: (url: string) => Promise<Response> | Response): Promise<{
-  root: Root; container: HTMLElement; testWindow: Window; calls: () => string[];
+async function mountCard(
+  respond: (url: string) => Promise<Response> | Response,
+): Promise<{
+  root: Root;
+  container: HTMLElement;
+  testWindow: Window;
+  calls: () => string[];
 }> {
   const testWindow = new Window({ url: "http://localhost/" });
   const container = testWindow.document.createElement("div");
@@ -95,7 +130,9 @@ async function mountCard(respond: (url: string) => Promise<Response> | Response)
       </LanguageProvider>,
     );
   });
-  await act(async () => { await new Promise(resolve => testWindow.setTimeout(resolve, 0)); });
+  await act(async () => {
+    await new Promise((resolve) => testWindow.setTimeout(resolve, 0));
+  });
   return { root, container, testWindow, calls: () => calls };
 }
 
@@ -115,35 +152,44 @@ function defaultRespond(url: string): Response {
 test("a healthy payload renders the metrics with binary units", async () => {
   const { root, container, calls } = await mountCard(defaultRespond);
 
-  expect(calls().some(c => c.includes("/api/system/memory"))).toBe(true);
+  expect(calls().some((c) => c.includes("/api/system/memory"))).toBe(true);
   const text = container.textContent ?? "";
-  expect(text).toContain("1.5 KiB");      // rss
-  expect(text).toContain("2.0 MiB");      // heapUsed
+  expect(text).toContain("1.5 KiB"); // rss
+  expect(text).toContain("2.0 MiB"); // heapUsed
   expect(text).toContain("8.0 MiB (external)"); // observed memory
-  expect(text).toContain("4.0 MiB/h");    // observed drift/hour
-  expect(text).toContain("5.0 MiB");      // response-store total
-  expect(text).not.toContain("1.5 KB");   // the mislabelled decimal unit must be gone
+  expect(text).toContain("4.0 MiB/h"); // observed drift/hour
+  expect(text).toContain("5.0 MiB"); // response-store total
+  expect(text).not.toContain("1.5 KB"); // the mislabelled decimal unit must be gone
   expect(text).toContain("Drain & restart");
   expect(text).toContain("In-flight");
 
-  await act(async () => { root.unmount(); });
+  await act(async () => {
+    root.unmount();
+  });
 });
 
 test("unmounting stops the poll instead of leaving it running", async () => {
   const { root, testWindow, calls } = await mountCard(defaultRespond);
-  const before = calls().filter(c => c.includes("/api/system/memory")).length;
+  const before = calls().filter((c) => c.includes("/api/system/memory")).length;
   expect(before).toBeGreaterThanOrEqual(1);
 
-  await act(async () => { root.unmount(); });
+  await act(async () => {
+    root.unmount();
+  });
 
   // The 5s interval must have been cleared: advancing past it issues no further request.
-  await act(async () => { await new Promise(resolve => testWindow.setTimeout(resolve, 0)); });
-  expect(calls().filter(c => c.includes("/api/system/memory")).length).toBe(before);
+  await act(async () => {
+    await new Promise((resolve) => testWindow.setTimeout(resolve, 0));
+  });
+  expect(calls().filter((c) => c.includes("/api/system/memory")).length).toBe(
+    before,
+  );
 });
 
 test("a non-OK response degrades to the unavailable note instead of crashing", async () => {
   const { root, container } = await mountCard((url) => {
-    if (url.includes("/api/startup-health")) return Response.json({ protection: "none" });
+    if (url.includes("/api/startup-health"))
+      return Response.json({ protection: "none" });
     return new Response("nope", { status: 500 });
   });
 
@@ -153,7 +199,9 @@ test("a non-OK response degrades to the unavailable note instead of crashing", a
   expect(text).not.toContain("KiB");
   expect(text).not.toContain("MiB");
 
-  await act(async () => { root.unmount(); });
+  await act(async () => {
+    root.unmount();
+  });
 });
 
 test("Drain & restart posts /api/system/restart after confirm", async () => {
@@ -161,12 +209,15 @@ test("Drain & restart posts /api/system/restart after confirm", async () => {
   const { root, container, testWindow } = await mountCard((url) => {
     if (url.includes("/api/system/restart")) {
       restartPosts += 1;
-      return Response.json({
-        success: true,
-        activeTurnCount: 2,
-        drainTimeoutMs: 60_000,
-        alreadyDraining: false,
-      }, { status: 202 });
+      return Response.json(
+        {
+          success: true,
+          activeTurnCount: 2,
+          drainTimeoutMs: 60_000,
+          alreadyDraining: false,
+        },
+        { status: 202 },
+      );
     }
     return defaultRespond(url);
   });
@@ -174,20 +225,24 @@ test("Drain & restart posts /api/system/restart after confirm", async () => {
   originalConfirm = window.confirm;
   window.confirm = () => true;
 
-  const button = Array.from(container.querySelectorAll("button")).find(
-    (el) => (el.textContent ?? "").includes("Drain & restart"),
+  const button = Array.from(container.querySelectorAll("button")).find((el) =>
+    (el.textContent ?? "").includes("Drain & restart"),
   );
   expect(button).toBeTruthy();
 
   await act(async () => {
-    button!.dispatchEvent(new testWindow.MouseEvent("click", { bubbles: true }));
-    await new Promise(resolve => testWindow.setTimeout(resolve, 0));
+    button!.dispatchEvent(
+      new testWindow.MouseEvent("click", { bubbles: true }),
+    );
+    await new Promise((resolve) => testWindow.setTimeout(resolve, 0));
   });
 
   expect(restartPosts).toBe(1);
   expect(container.textContent ?? "").toContain("Draining");
 
-  await act(async () => { root.unmount(); });
+  await act(async () => {
+    root.unmount();
+  });
 });
 
 test("older memory payloads without activeTurnCount hide the restart action", async () => {
@@ -196,12 +251,15 @@ test("older memory payloads without activeTurnCount hide the restart action", as
   delete legacy.isDraining;
 
   const { root, container } = await mountCard((url) => {
-    if (url.includes("/api/startup-health")) return Response.json({ protection: "none" });
+    if (url.includes("/api/startup-health"))
+      return Response.json({ protection: "none" });
     if (url.includes("/api/system/memory")) return Response.json(legacy);
     return new Response(null, { status: 404 });
   });
 
   expect(container.textContent ?? "").not.toContain("Drain & restart");
 
-  await act(async () => { root.unmount(); });
+  await act(async () => {
+    root.unmount();
+  });
 });

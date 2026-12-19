@@ -1,7 +1,16 @@
 import { expect, test } from "bun:test";
-import { LANE_PAGE, LANE_SEARCH_MIN, laneView, rowStartsOpen, type LaneModel } from "../src/pages/claude-desktop-lane";
+import {
+  LANE_PAGE,
+  LANE_SEARCH_MIN,
+  laneView,
+  rowStartsOpen,
+  type LaneModel,
+} from "../src/pages/claude-desktop-lane";
 
-function models(count: number, overrides: Partial<Record<number, Partial<LaneModel>>> = {}): LaneModel[] {
+function models(
+  count: number,
+  overrides: Partial<Record<number, Partial<LaneModel>>> = {},
+): LaneModel[] {
   return Array.from({ length: count }, (_, index) => ({
     route: `provider/model-${index}`,
     label: `Model ${index}`,
@@ -18,7 +27,9 @@ test("a short lane gets no filter — showing one would be noise", () => {
 });
 
 test("the filter appears once a lane is long enough to need one", () => {
-  expect(laneView(models(LANE_SEARCH_MIN + 1), "", LANE_PAGE).showSearch).toBe(true);
+  expect(laneView(models(LANE_SEARCH_MIN + 1), "", LANE_PAGE).showSearch).toBe(
+    true,
+  );
 });
 
 test("search matches on label and on route", () => {
@@ -26,9 +37,15 @@ test("search matches on label and on route", () => {
     { route: "cursor/grok-4.5", label: "Grok 4.5", available: true },
     { route: "native/gpt-5.6-sol", label: "GPT 5.6 Sol", available: true },
   ];
-  expect(laneView(list, "grok", LANE_PAGE).shown.map(m => m.route)).toEqual(["cursor/grok-4.5"]);
-  expect(laneView(list, "native/", LANE_PAGE).shown.map(m => m.route)).toEqual(["native/gpt-5.6-sol"]);
-  expect(laneView(list, "  SOL  ", LANE_PAGE).shown.map(m => m.route)).toEqual(["native/gpt-5.6-sol"]);
+  expect(laneView(list, "grok", LANE_PAGE).shown.map((m) => m.route)).toEqual([
+    "cursor/grok-4.5",
+  ]);
+  expect(
+    laneView(list, "native/", LANE_PAGE).shown.map((m) => m.route),
+  ).toEqual(["native/gpt-5.6-sol"]);
+  expect(
+    laneView(list, "  SOL  ", LANE_PAGE).shown.map((m) => m.route),
+  ).toEqual(["native/gpt-5.6-sol"]);
 });
 
 test("the pager holds back the tail and reports how much is left", () => {
@@ -56,12 +73,18 @@ test("unavailable models sort below available ones, stably", () => {
     { route: "p/gone-b", label: "Gone B", available: false },
     { route: "p/live-b", label: "Live B", available: true },
   ];
-  expect(laneView(list, "", LANE_PAGE).shown.map(m => m.route))
-    .toEqual(["p/live-a", "p/live-b", "p/gone-a", "p/gone-b"]);
+  expect(laneView(list, "", LANE_PAGE).shown.map((m) => m.route)).toEqual([
+    "p/live-a",
+    "p/live-b",
+    "p/gone-a",
+    "p/gone-b",
+  ]);
 });
 
 test("a lane with models but no matches is distinguishable from an empty lane", () => {
-  expect(laneView(models(5), "nothing-matches-this", LANE_PAGE).noMatch).toBe(true);
+  expect(laneView(models(5), "nothing-matches-this", LANE_PAGE).noMatch).toBe(
+    true,
+  );
   expect(laneView([], "", LANE_PAGE).noMatch).toBe(false);
   expect(laneView(models(5), "", LANE_PAGE).noMatch).toBe(false);
 });

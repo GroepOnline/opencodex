@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { linkAbortSignal, relaySseWithHeartbeat, relayWithAbort } from "../src/server";
+import {
+  linkAbortSignal,
+  relaySseWithHeartbeat,
+  relayWithAbort,
+} from "../src/server";
 
 const root = new URL("../", import.meta.url);
 
@@ -34,7 +38,9 @@ describe("passthrough relayWithAbort (RC2, passthrough path)", () => {
     const source = await readSource("src/server/index.ts");
     const sseBranch = source.slice(
       source.indexOf("if (isEventStream && upstreamResponse.body)"),
-      source.indexOf("const body = relayWithAbort(upstreamResponse.body, upstream);"),
+      source.indexOf(
+        "const body = relayWithAbort(upstreamResponse.body, upstream);",
+      ),
     );
     const logWrapper = source.slice(
       source.indexOf("function responseWithDeferredRequestLog"),
@@ -44,32 +50,51 @@ describe("passthrough relayWithAbort (RC2, passthrough path)", () => {
     expect(sseBranch).toContain("upstreamResponse.body.tee()");
     // win32 must receive the tee'd body untouched when no client rewrite is required — no JS pull
     // wrapper on the default path (Bun#32111 segfault).
-    expect(sseBranch).toContain("const repairConfig = route.provider.responsesItemIdRepair;");
-    expect(sseBranch).toContain("const needsClientRewrite = imageGenCallAliases.size > 0");
+    expect(sseBranch).toContain(
+      "const repairConfig = route.provider.responsesItemIdRepair;",
+    );
+    expect(sseBranch).toContain(
+      "const needsClientRewrite = imageGenCallAliases.size > 0",
+    );
     expect(sseBranch).toContain("new Response(eagerBody");
-    expect(sseBranch).toContain("const repairedBody = hasResponsesItemIdRepair(repairConfig)");
+    expect(sseBranch).toContain(
+      "const repairedBody = hasResponsesItemIdRepair(repairConfig)",
+    );
     expect(sseBranch).toContain('process.platform === "win32"');
     expect(sseBranch).toContain("&& !needsClientRewrite");
     expect(sseBranch).toContain("? nativeBody");
     // Elsewhere the failed-tail relay converts mid-stream resets into a clean response.failed.
-    expect(sseBranch).toContain("relaySseWithFailedTail(repairedBody, upstream)");
+    expect(sseBranch).toContain(
+      "relaySseWithFailedTail(repairedBody, upstream)",
+    );
     expect(sseBranch).toContain("new Response(clientBody");
     expect(sseBranch).toContain("markNativePassthroughSseResponse");
     // #314 two-shape contract: the eager bounded relay exists ONLY behind the
     // decideEagerRelay gate on the win32-no-repair branch (default OFF on the
     // bundled known-bad runtime); the tee shape above remains the default.
-    expect(sseBranch).toContain("decideEagerRelay(config.streamMode ?? \"auto\")");
-    expect(sseBranch).toContain("relaySseEagerBounded(upstreamResponse.body, turnAc,");
+    expect(sseBranch).toContain(
+      'decideEagerRelay(config.streamMode ?? "auto")',
+    );
+    expect(sseBranch).toContain(
+      "relaySseEagerBounded(upstreamResponse.body, turnAc,",
+    );
     expect(sseBranch).not.toContain("relaySseWithHeartbeat(");
     expect(sseBranch).not.toContain("trackStreamLifetime(");
-    expect(logWrapper.indexOf("isNativePassthroughSseResponse(response)")).toBeGreaterThanOrEqual(0);
-    expect(logWrapper.indexOf("isNativePassthroughSseResponse(response)")).toBeLessThan(logWrapper.indexOf("trackSseForRequestLog("));
+    expect(
+      logWrapper.indexOf("isNativePassthroughSseResponse(response)"),
+    ).toBeGreaterThanOrEqual(0);
+    expect(
+      logWrapper.indexOf("isNativePassthroughSseResponse(response)"),
+    ).toBeLessThan(logWrapper.indexOf("trackSseForRequestLog("));
   });
 
   test("CASE B: relays body bytes verbatim and completes cleanly without aborting", async () => {
     const enc = new TextEncoder();
     const ac = new AbortController();
-    const relayed = relayWithAbort(streamFromChunks([enc.encode("event: a\n"), enc.encode("data: 1\n\n")]), ac)!;
+    const relayed = relayWithAbort(
+      streamFromChunks([enc.encode("event: a\n"), enc.encode("data: 1\n\n")]),
+      ac,
+    )!;
     const reader = relayed.getReader();
     const dec = new TextDecoder();
     let text = "";
@@ -85,11 +110,15 @@ describe("passthrough relayWithAbort (RC2, passthrough path)", () => {
   test("CASE A: client cancel aborts the upstream fetch", async () => {
     const ac = new AbortController();
     // An upstream that never produces — models a stalled connection the client gives up on.
-    const body = new ReadableStream<Uint8Array>({ pull() { return new Promise<void>(() => {}); } });
+    const body = new ReadableStream<Uint8Array>({
+      pull() {
+        return new Promise<void>(() => {});
+      },
+    });
     const relayed = relayWithAbort(body, ac)!;
     const reader = relayed.getReader();
     const pending = reader.read(); // stays pending (no data upstream)
-    await reader.cancel();         // client disconnects
+    await reader.cancel(); // client disconnects
     expect(ac.signal.aborted).toBe(true);
     await pending.catch(() => {});
   });
@@ -102,16 +131,24 @@ describe("passthrough relayWithAbort (RC2, passthrough path)", () => {
 
   test("SSE passthrough emits heartbeat comments while upstream is silent", async () => {
     const ac = new AbortController();
-    const body = new ReadableStream<Uint8Array>({ pull() { return new Promise<void>(() => {}); } });
+    const body = new ReadableStream<Uint8Array>({
+      pull() {
+        return new Promise<void>(() => {});
+      },
+    });
     const relayed = relaySseWithHeartbeat(body, ac, 5)!;
     const reader = relayed.getReader();
     const first = await Promise.race([
       reader.read(),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("heartbeat timeout")), 200)),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("heartbeat timeout")), 200),
+      ),
     ]);
 
     expect(first.done).toBe(false);
-    expect(new TextDecoder().decode(first.value)).toBe(": opencodex keepalive\n\n");
+    expect(new TextDecoder().decode(first.value)).toBe(
+      ": opencodex keepalive\n\n",
+    );
 
     await reader.cancel("client gone");
     expect(ac.signal.aborted).toBe(true);
@@ -121,23 +158,41 @@ describe("passthrough relayWithAbort (RC2, passthrough path)", () => {
   test("SSE passthrough lifecycle callbacks run once on EOF and cancel", async () => {
     const enc = new TextEncoder();
     const lifecycle: string[] = [];
-    const completed = relaySseWithHeartbeat(streamFromChunks([
-      enc.encode('event: response.completed\ndata: {"type":"response.completed","response":{"id":"r1"}}\n\n'),
-    ]), new AbortController(), 15_000, undefined, {
-      onStart: () => lifecycle.push("complete-start"),
-      onDone: () => lifecycle.push("complete-done"),
-    })!;
+    const completed = relaySseWithHeartbeat(
+      streamFromChunks([
+        enc.encode(
+          'event: response.completed\ndata: {"type":"response.completed","response":{"id":"r1"}}\n\n',
+        ),
+      ]),
+      new AbortController(),
+      15_000,
+      undefined,
+      {
+        onStart: () => lifecycle.push("complete-start"),
+        onDone: () => lifecycle.push("complete-done"),
+      },
+    )!;
 
     await readAll(completed);
     expect(lifecycle).toEqual(["complete-start", "complete-done"]);
 
     const cancelAc = new AbortController();
     const cancelledLifecycle: string[] = [];
-    const pendingBody = new ReadableStream<Uint8Array>({ pull() { return new Promise<void>(() => {}); } });
-    const cancelled = relaySseWithHeartbeat(pendingBody, cancelAc, 15_000, undefined, {
-      onStart: () => cancelledLifecycle.push("cancel-start"),
-      onDone: () => cancelledLifecycle.push("cancel-done"),
-    })!;
+    const pendingBody = new ReadableStream<Uint8Array>({
+      pull() {
+        return new Promise<void>(() => {});
+      },
+    });
+    const cancelled = relaySseWithHeartbeat(
+      pendingBody,
+      cancelAc,
+      15_000,
+      undefined,
+      {
+        onStart: () => cancelledLifecycle.push("cancel-start"),
+        onDone: () => cancelledLifecycle.push("cancel-done"),
+      },
+    )!;
     const reader = cancelled.getReader();
     const pending = reader.read();
     await reader.cancel("client gone");
@@ -151,9 +206,16 @@ describe("passthrough relayWithAbort (RC2, passthrough path)", () => {
     const enc = new TextEncoder();
     const ac = new AbortController();
     const terminals: string[] = [];
-    const relayed = relaySseWithHeartbeat(streamFromChunks([
-      enc.encode('event: response.failed\ndata: {"type":"response.failed","response":{"status":"failed"}}\n\n'),
-    ]), ac, 15_000, status => terminals.push(status))!;
+    const relayed = relaySseWithHeartbeat(
+      streamFromChunks([
+        enc.encode(
+          'event: response.failed\ndata: {"type":"response.failed","response":{"status":"failed"}}\n\n',
+        ),
+      ]),
+      ac,
+      15_000,
+      (status) => terminals.push(status),
+    )!;
 
     expect(await readAll(relayed)).toContain("response.failed");
     expect(terminals).toEqual(["failed"]);
@@ -163,9 +225,16 @@ describe("passthrough relayWithAbort (RC2, passthrough path)", () => {
     const enc = new TextEncoder();
     const ac = new AbortController();
     const terminals: string[] = [];
-    const relayed = relaySseWithHeartbeat(streamFromChunks([
-      enc.encode('event: response.created\ndata: {"type":"response.created"}\n\n'),
-    ]), ac, 15_000, status => terminals.push(status))!;
+    const relayed = relaySseWithHeartbeat(
+      streamFromChunks([
+        enc.encode(
+          'event: response.created\ndata: {"type":"response.created"}\n\n',
+        ),
+      ]),
+      ac,
+      15_000,
+      (status) => terminals.push(status),
+    )!;
 
     await readAll(relayed);
     expect(terminals).toEqual(["incomplete"]);
@@ -174,8 +243,14 @@ describe("passthrough relayWithAbort (RC2, passthrough path)", () => {
   test("SSE passthrough does not report terminal status on client cancel", async () => {
     const ac = new AbortController();
     const terminals: string[] = [];
-    const body = new ReadableStream<Uint8Array>({ pull() { return new Promise<void>(() => {}); } });
-    const relayed = relaySseWithHeartbeat(body, ac, 15_000, status => terminals.push(status))!;
+    const body = new ReadableStream<Uint8Array>({
+      pull() {
+        return new Promise<void>(() => {});
+      },
+    });
+    const relayed = relaySseWithHeartbeat(body, ac, 15_000, (status) =>
+      terminals.push(status),
+    )!;
     const reader = relayed.getReader();
     const pending = reader.read();
     await reader.cancel("client gone");
@@ -189,9 +264,16 @@ describe("passthrough relayWithAbort (RC2, passthrough path)", () => {
     const enc = new TextEncoder();
     const ac = new AbortController();
     const terminals: string[] = [];
-    const relayed = relaySseWithHeartbeat(streamFromChunks([
-      enc.encode('event: response.completed\r\ndata: {"type":"response.completed",\r\ndata: "response":{"id":"r1"}}\r\n\r\n'),
-    ]), ac, 15_000, status => terminals.push(status))!;
+    const relayed = relaySseWithHeartbeat(
+      streamFromChunks([
+        enc.encode(
+          'event: response.completed\r\ndata: {"type":"response.completed",\r\ndata: "response":{"id":"r1"}}\r\n\r\n',
+        ),
+      ]),
+      ac,
+      15_000,
+      (status) => terminals.push(status),
+    )!;
 
     await readAll(relayed);
     expect(terminals).toEqual(["completed"]);
@@ -201,10 +283,15 @@ describe("passthrough relayWithAbort (RC2, passthrough path)", () => {
     const enc = new TextEncoder();
     const ac = new AbortController();
     const terminals: string[] = [];
-    const relayed = relaySseWithHeartbeat(streamFromChunks([
-      enc.encode('event: response.completed\ndata: {"type":"response.'),
-      enc.encode('completed","response":{"id":"r1"}}\n\n'),
-    ]), ac, 15_000, status => terminals.push(status))!;
+    const relayed = relaySseWithHeartbeat(
+      streamFromChunks([
+        enc.encode('event: response.completed\ndata: {"type":"response.'),
+        enc.encode('completed","response":{"id":"r1"}}\n\n'),
+      ]),
+      ac,
+      15_000,
+      (status) => terminals.push(status),
+    )!;
 
     await readAll(relayed);
     expect(terminals).toEqual(["completed"]);
@@ -214,9 +301,12 @@ describe("passthrough relayWithAbort (RC2, passthrough path)", () => {
     const enc = new TextEncoder();
     const ac = new AbortController();
     const terminals: string[] = [];
-    const relayed = relaySseWithHeartbeat(streamFromChunks([
-      enc.encode("data: [DONE]\n\n"),
-    ]), ac, 15_000, status => terminals.push(status))!;
+    const relayed = relaySseWithHeartbeat(
+      streamFromChunks([enc.encode("data: [DONE]\n\n")]),
+      ac,
+      15_000,
+      (status) => terminals.push(status),
+    )!;
 
     await readAll(relayed);
     expect(terminals).toEqual(["incomplete"]);
@@ -226,9 +316,12 @@ describe("passthrough relayWithAbort (RC2, passthrough path)", () => {
     const enc = new TextEncoder();
     const ac = new AbortController();
     const terminals: string[] = [];
-    const relayed = relaySseWithHeartbeat(streamFromChunks([
-      enc.encode("data: {not-json}\n\n"),
-    ]), ac, 15_000, status => terminals.push(status))!;
+    const relayed = relaySseWithHeartbeat(
+      streamFromChunks([enc.encode("data: {not-json}\n\n")]),
+      ac,
+      15_000,
+      (status) => terminals.push(status),
+    )!;
 
     await readAll(relayed);
     expect(terminals).toEqual(["incomplete"]);

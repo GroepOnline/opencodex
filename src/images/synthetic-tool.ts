@@ -29,7 +29,9 @@ function isImageGenClientAlias(name: string): boolean {
  */
 export function extractHostedImageGeneration(
   tools: unknown[] | undefined,
-): { toolNames: Set<string>; originalTool?: Record<string, unknown> } | undefined {
+):
+  | { toolNames: Set<string>; originalTool?: Record<string, unknown> }
+  | undefined {
   if (!Array.isArray(tools)) return undefined;
   let hasHostedEntry = false;
   let originalTool: Record<string, unknown> | undefined;
@@ -48,13 +50,16 @@ export function extractHostedImageGeneration(
     if (!t || typeof t !== "object") continue;
     const obj = t as Record<string, unknown>;
     if (obj.type === "image_generation" || obj.type === "image_gen") {
-      const name = typeof obj.name === "string" ? obj.name : (obj.type as string);
+      const name =
+        typeof obj.name === "string" ? obj.name : (obj.type as string);
       toolNames.add(name);
     } else if (obj.type === "function") {
       // Responses API function tools have a flat shape: {type:"function", name:"...", parameters:{...}}.
       // Also handle the nested Chat Completions shape {type:"function", function:{name:"..."}} for safety.
       const fnName =
-        typeof obj.name === "string" ? obj.name : (obj as { function?: { name?: string } }).function?.name;
+        typeof obj.name === "string"
+          ? obj.name
+          : (obj as { function?: { name?: string } }).function?.name;
       if (fnName && isImageGenClientAlias(fnName)) {
         toolNames.add(fnName);
       }
@@ -78,7 +83,10 @@ export function buildImageTool(): OcxTool {
     parameters: {
       type: "object",
       properties: {
-        prompt: { type: "string", description: "Detailed image generation prompt. Required." },
+        prompt: {
+          type: "string",
+          description: "Detailed image generation prompt. Required.",
+        },
         n: { type: "integer", minimum: 1, maximum: 4 },
       },
       required: ["prompt"],
@@ -117,9 +125,21 @@ export function buildVideoTool(): OcxTool {
     parameters: {
       type: "object",
       properties: {
-        prompt: { type: "string", description: "Detailed video generation prompt. Required." },
-        duration: { type: "integer", minimum: 1, maximum: 15, description: "Video length in seconds. Default 6." },
-        resolution: { type: "string", enum: ["480p", "720p"], description: "Video resolution. Default 720p." },
+        prompt: {
+          type: "string",
+          description: "Detailed video generation prompt. Required.",
+        },
+        duration: {
+          type: "integer",
+          minimum: 1,
+          maximum: 15,
+          description: "Video length in seconds. Default 6.",
+        },
+        resolution: {
+          type: "string",
+          enum: ["480p", "720p"],
+          description: "Video resolution. Default 720p.",
+        },
         aspect_ratio: {
           type: "string",
           enum: ["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"],

@@ -2,13 +2,16 @@ export const DEFAULT_AUTO_SWITCH_THRESHOLD = 80;
 
 const AUTO_SWITCH_PUT_TIMEOUT_MS = 10_000;
 
-export type AutoSwitchFetch = (input: string, init: RequestInit) => Promise<Response>;
+export type AutoSwitchFetch = (
+  input: string,
+  init: RequestInit,
+) => Promise<Response>;
 
 export function normalizeAutoSwitchThreshold(value: unknown): number {
-  return typeof value === "number"
-    && Number.isInteger(value)
-    && value >= 0
-    && value <= 100
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 100
     ? value
     : DEFAULT_AUTO_SWITCH_THRESHOLD;
 }
@@ -20,7 +23,10 @@ export function parseEnabledAutoSwitchThreshold(value: string): number | null {
   return threshold >= 1 && threshold <= 100 ? threshold : null;
 }
 
-export function nextAutoSwitchThreshold(current: number, lastEnabled: number): number {
+export function nextAutoSwitchThreshold(
+  current: number,
+  lastEnabled: number,
+): number {
   if (current > 0) return 0;
   return Number.isInteger(lastEnabled) && lastEnabled >= 1 && lastEnabled <= 100
     ? lastEnabled
@@ -41,7 +47,12 @@ export function autoSwitchThresholdReadDisposition(
 
 /** Accept bare threshold numbers or a full /active payload. */
 export function extractAutoSwitchThresholdPayload(value: unknown): unknown {
-  if (value && typeof value === "object" && value !== null && "autoSwitchThreshold" in value) {
+  if (
+    value &&
+    typeof value === "object" &&
+    value !== null &&
+    "autoSwitchThreshold" in value
+  ) {
     return (value as { autoSwitchThreshold: unknown }).autoSwitchThreshold;
   }
   return value;
@@ -66,8 +77,9 @@ export function planAutoSwitchToggleWrite(
     const threshold = nextAutoSwitchThreshold(current, lastEnabled);
     return { threshold, lastEnabled: threshold };
   }
-  const restoreThreshold = parseEnabledAutoSwitchThreshold(draft)
-    ?? nextAutoSwitchThreshold(0, lastEnabled);
+  const restoreThreshold =
+    parseEnabledAutoSwitchThreshold(draft) ??
+    nextAutoSwitchThreshold(0, lastEnabled);
   return { threshold: 0, lastEnabled: restoreThreshold };
 }
 
@@ -77,7 +89,8 @@ export async function putAutoSwitchThreshold(
   fetchImpl: AutoSwitchFetch = (input, init) => fetch(input, init),
   timeoutMs = AUTO_SWITCH_PUT_TIMEOUT_MS,
 ): Promise<boolean> {
-  if (!Number.isInteger(threshold) || threshold < 0 || threshold > 100) return false;
+  if (!Number.isInteger(threshold) || threshold < 0 || threshold > 100)
+    return false;
   try {
     const response = await fetchImpl(`${apiBase}/api/codex-auth/auto-switch`, {
       method: "PUT",

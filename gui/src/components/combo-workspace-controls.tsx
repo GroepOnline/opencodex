@@ -1,11 +1,28 @@
 import { useState } from "react";
-import type { ComboEffort, ComboStrategy, ComboTarget } from "../combo-workspace-data";
+import type {
+  ComboEffort,
+  ComboStrategy,
+  ComboTarget,
+} from "../combo-workspace-data";
 import { COMBO_EFFORTS, newComboTarget } from "../combo-workspace-data";
-import { IconArrowDown, IconArrowUp, IconGrip, IconPlus, IconTrash } from "../icons";
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconGrip,
+  IconPlus,
+  IconTrash,
+} from "../icons";
 import { useT } from "../i18n/shared";
-import { SegmentedControl, SegmentedOption } from "./primitives/segmented-control";
+import {
+  SegmentedControl,
+  SegmentedOption,
+} from "./primitives/segmented-control";
 import type { ModelOption, ProviderOption } from "./combo-workspace-types";
-import { clampedNumberInput, enabledProviders, modelsForProvider } from "./combo-workspace-utils";
+import {
+  clampedNumberInput,
+  enabledProviders,
+  modelsForProvider,
+} from "./combo-workspace-utils";
 
 export function StrategySeg({
   value,
@@ -19,10 +36,12 @@ export function StrategySeg({
   const t = useT();
   return (
     <SegmentedControl label={t("cws.strategy")} className="cwi-strategy-seg">
-      {([
-        ["failover", "cws.strategy.failover"],
-        ["round-robin", "cws.strategy.roundRobin"],
-      ] as const).map(([id, key]) => (
+      {(
+        [
+          ["failover", "cws.strategy.failover"],
+          ["round-robin", "cws.strategy.roundRobin"],
+        ] as const
+      ).map(([id, key]) => (
         <SegmentedOption
           key={id}
           pressed={value === id}
@@ -64,18 +83,33 @@ export function EffortSelect({
         value={value ?? ""}
         disabled={disabled}
         aria-label={t("cws.field.defaultEffort")}
-        onChange={(e) => onChange(e.target.value === "" ? null : e.target.value as ComboEffort)}
+        onChange={(e) =>
+          onChange(
+            e.target.value === "" ? null : (e.target.value as ComboEffort),
+          )
+        }
       >
         <option value="">{t("cws.field.defaultEffortNone")}</option>
         {unsupported && value ? (
-          <option value={value}>{value} ({t("cws.field.defaultEffortUnsupportedOption")})</option>
+          <option value={value}>
+            {value} ({t("cws.field.defaultEffortUnsupportedOption")})
+          </option>
         ) : null}
         {options.map((effort) => (
-          <option key={effort} value={effort}>{effort}</option>
+          <option key={effort} value={effort}>
+            {effort}
+          </option>
         ))}
       </select>
       {unsupported ? (
-        <p className="muted" style={{ fontSize: "var(--text-label)", margin: "4px 0 0", color: "var(--red)" }}>
+        <p
+          className="muted"
+          style={{
+            fontSize: "var(--text-label)",
+            margin: "4px 0 0",
+            color: "var(--red)",
+          }}
+        >
           {t("cws.field.defaultEffortUnsupported")}
         </p>
       ) : null}
@@ -102,11 +136,20 @@ export function TargetEditor({
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
   const update = (index: number, patch: Partial<ComboTarget>) => {
-    onChange(targets.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+    onChange(
+      targets.map((row, i) => (i === index ? { ...row, ...patch } : row)),
+    );
   };
 
   const reorder = (from: number, to: number) => {
-    if (from === to || from < 0 || to < 0 || from >= targets.length || to >= targets.length) return;
+    if (
+      from === to ||
+      from < 0 ||
+      to < 0 ||
+      from >= targets.length ||
+      to >= targets.length
+    )
+      return;
     const copy = [...targets];
     const [moved] = copy.splice(from, 1);
     copy.splice(to, 0, moved!);
@@ -116,17 +159,23 @@ export function TargetEditor({
   return (
     <div className="cwi-target-list">
       {targets.map((row, index) => {
-        const currentProvider = providers.find((provider) => provider.name === row.provider);
-        const providerOptions = currentProvider && !provs.some((provider) => provider.name === row.provider)
-          ? [...provs, currentProvider]
-          : provs;
+        const currentProvider = providers.find(
+          (provider) => provider.name === row.provider,
+        );
+        const providerOptions =
+          currentProvider &&
+          !provs.some((provider) => provider.name === row.provider)
+            ? [...provs, currentProvider]
+            : provs;
         const modelIds = modelsForProvider(models, row.provider, providers);
-        const options = row.model && !modelIds.includes(row.model)
-          ? [row.model, ...modelIds]
-          : modelIds;
+        const options =
+          row.model && !modelIds.includes(row.model)
+            ? [row.model, ...modelIds]
+            : modelIds;
         const modelSelectDisabled = !row.provider;
         const dragging = dragIndex === index;
-        const dropTarget = overIndex === index && dragIndex !== null && dragIndex !== index;
+        const dropTarget =
+          overIndex === index && dragIndex !== null && dragIndex !== index;
         return (
           <div
             key={row.clientKey ?? `${row.provider}:${row.model}`}
@@ -135,7 +184,9 @@ export function TargetEditor({
               strategy === "failover" ? "cwi-target-row--failover" : "",
               dragging ? "cwi-target-row--dragging" : "",
               dropTarget ? "cwi-target-row--drop" : "",
-            ].filter(Boolean).join(" ")}
+            ]
+              .filter(Boolean)
+              .join(" ")}
             onDragOver={(e) => {
               if (dragIndex === null) return;
               e.preventDefault();
@@ -193,14 +244,17 @@ export function TargetEditor({
               aria-label={t("cws.target.provider")}
               onChange={(e) => {
                 const provider = e.target.value;
-                const first = modelsForProvider(models, provider, providers)[0] ?? "";
+                const first =
+                  modelsForProvider(models, provider, providers)[0] ?? "";
                 update(index, { provider, model: first });
               }}
             >
               <option value="">{t("cws.target.pickProvider")}</option>
               {providerOptions.map((p) => (
                 <option key={p.name} value={p.name}>
-                  {p.disabled ? t("cws.target.disabled", { name: p.name }) : p.name}
+                  {p.disabled
+                    ? t("cws.target.disabled", { name: p.name })
+                    : p.name}
                 </option>
               ))}
             </select>
@@ -219,7 +273,9 @@ export function TargetEditor({
                     : t("cws.target.pickModel")}
               </option>
               {options.map((id) => (
-                <option key={id} value={id}>{id}</option>
+                <option key={id} value={id}>
+                  {id}
+                </option>
               ))}
             </select>
             {strategy === "round-robin" && (

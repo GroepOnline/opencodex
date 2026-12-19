@@ -2,19 +2,19 @@
 
 ## Entrypoints
 
-| Path | Responsibility |
-| --- | --- |
-| `bin/ocx.mjs` | Published npm `bin` entry (Node shim). Resolves the bundled Bun binary (`bun` dependency), lazy-runs its `install.js` if only the placeholder stub is present, then execs `src/cli/index.ts` under Bun. Lets `npm install -g` work without a separately-installed Bun. |
-| `src/lib/bun-runtime.ts` | Bundled-Bun resolution: `isRealBunBinary()` (size gate vs the ~450-byte placeholder stub), `bundledBunPath()`, `durableBunPath()` (path baked into service/shim artifacts). |
-| `src/cli/index.ts` | `ocx` / `opencodex` CLI: init, start, stop, restore/eject, sync, status, login/logout, gui, service, update. After help/version early exits, ordinary commands run the bounded best-effort Codex-shim auto-restore policy before dispatch. Keeps the `#!/usr/bin/env bun` shebang for from-source dev (`bun run src/cli/index.ts`). |
-| `src/server/index.ts` | Bun server entrypoint: `startServer`, `/v1/responses` HTTP + WebSocket routing, exact `POST /v1/images/generations` and `POST /v1/images/edits` routing, `/v1/models`, `/v1/*` JSON 404 guard, GUI fallback, and facade re-exports for split server modules. |
-| `src/server/images.ts` | Standalone Images data plane: default OpenAI or explicit custom-provider selection, Codex account affinity, bounded opaque request relay, single-attempt upstream fetch, pool health recording, and safe response/cancellation relay. |
-| `src/config.ts` | `~/.opencodex/config.json`, defaults, PID path, env-value resolution, `websocketsEnabled()`. |
-| `src/router.ts` | Provider/model selection before adapter dispatch. |
-| `src/types.ts` | Shared config, parsed request, adapter, and event types. |
-| `src/reasoning-effort.ts` | Codex reasoning-level definitions (`low`/`medium`/`high`/`xhigh`), per-model effort mapping, and catalog effort sanitization. |
-| `src/codex/shim.ts` | Codex autostart shim: replaces the `codex` binary with a wrapper that auto-starts the proxy on demand. It skips startup for management subcommands even when value-taking global flags precede the subcommand, and transactionally restores complete, stable external launcher replacements without a watcher or PATH rediscovery. |
-| `src/service.ts` | OS service manager (macOS launchd, Linux systemd, Windows schtasks): always-on proxy with crash restart. |
+| Path                      | Responsibility                                                                                                                                                                                                                                                                                                                      |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bin/ocx.mjs`             | Published npm `bin` entry (Node shim). Resolves the bundled Bun binary (`bun` dependency), lazy-runs its `install.js` if only the placeholder stub is present, then execs `src/cli/index.ts` under Bun. Lets `npm install -g` work without a separately-installed Bun.                                                              |
+| `src/lib/bun-runtime.ts`  | Bundled-Bun resolution: `isRealBunBinary()` (size gate vs the ~450-byte placeholder stub), `bundledBunPath()`, `durableBunPath()` (path baked into service/shim artifacts).                                                                                                                                                         |
+| `src/cli/index.ts`        | `ocx` / `opencodex` CLI: init, start, stop, restore/eject, sync, status, login/logout, gui, service, update. After help/version early exits, ordinary commands run the bounded best-effort Codex-shim auto-restore policy before dispatch. Keeps the `#!/usr/bin/env bun` shebang for from-source dev (`bun run src/cli/index.ts`). |
+| `src/server/index.ts`     | Bun server entrypoint: `startServer`, `/v1/responses` HTTP + WebSocket routing, exact `POST /v1/images/generations` and `POST /v1/images/edits` routing, `/v1/models`, `/v1/*` JSON 404 guard, GUI fallback, and facade re-exports for split server modules.                                                                        |
+| `src/server/images.ts`    | Standalone Images data plane: default OpenAI or explicit custom-provider selection, Codex account affinity, bounded opaque request relay, single-attempt upstream fetch, pool health recording, and safe response/cancellation relay.                                                                                               |
+| `src/config.ts`           | `~/.opencodex/config.json`, defaults, PID path, env-value resolution, `websocketsEnabled()`.                                                                                                                                                                                                                                        |
+| `src/router.ts`           | Provider/model selection before adapter dispatch.                                                                                                                                                                                                                                                                                   |
+| `src/types.ts`            | Shared config, parsed request, adapter, and event types.                                                                                                                                                                                                                                                                            |
+| `src/reasoning-effort.ts` | Codex reasoning-level definitions (`low`/`medium`/`high`/`xhigh`), per-model effort mapping, and catalog effort sanitization.                                                                                                                                                                                                       |
+| `src/codex/shim.ts`       | Codex autostart shim: replaces the `codex` binary with a wrapper that auto-starts the proxy on demand. It skips startup for management subcommands even when value-taking global flags precede the subcommand, and transactionally restores complete, stable external launcher replacements without a watcher or PATH rediscovery.  |
+| `src/service.ts`          | OS service manager (macOS launchd, Linux systemd, Windows schtasks): always-on proxy with crash restart.                                                                                                                                                                                                                            |
 
 The `src/` root stays thin: process entry, shared config/types, router, bridge, service manager, and
 reasoning effort definitions live there. Feature code is grouped under `src/adapters/`, `src/codex/`,
@@ -72,16 +72,16 @@ proxy-only mode leaves client configuration unchanged. The GUI sidebar stop butt
 
 ## Providers and adapters
 
-| Path | Responsibility |
-| --- | --- |
-| `src/providers/registry.ts` | Canonical provider presets for CLI, dashboard, OAuth, key providers, and metadata. |
-| `src/providers/derive.ts` | Enrichment from provider presets into user config. |
-| `src/oauth/` | OAuth providers, token storage, refresh, and auth-token resolution. |
-| `src/adapters/openai-responses.ts` | Native OpenAI/ChatGPT Responses passthrough. |
-| `src/adapters/openai-chat.ts` | OpenAI-compatible Chat Completions bridge. |
-| `src/adapters/anthropic.ts` | Anthropic Messages bridge. |
-| `src/adapters/google.ts` | Gemini bridge. |
-| `src/adapters/azure.ts` | Azure OpenAI bridge. |
+| Path                               | Responsibility                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------- |
+| `src/providers/registry.ts`        | Canonical provider presets for CLI, dashboard, OAuth, key providers, and metadata. |
+| `src/providers/derive.ts`          | Enrichment from provider presets into user config.                                 |
+| `src/oauth/`                       | OAuth providers, token storage, refresh, and auth-token resolution.                |
+| `src/adapters/openai-responses.ts` | Native OpenAI/ChatGPT Responses passthrough.                                       |
+| `src/adapters/openai-chat.ts`      | OpenAI-compatible Chat Completions bridge.                                         |
+| `src/adapters/anthropic.ts`        | Anthropic Messages bridge.                                                         |
+| `src/adapters/google.ts`           | Gemini bridge.                                                                     |
+| `src/adapters/azure.ts`            | Azure OpenAI bridge.                                                               |
 
 Adapter output must stay in internal `AdapterEvent` form until `bridge.ts` converts it back to
 Responses SSE or WebSocket frames.

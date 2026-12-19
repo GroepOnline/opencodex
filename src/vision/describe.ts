@@ -15,7 +15,13 @@ export interface VisionSettings {
 /** A description, or an `error` string when it couldn't run (caller injects a graceful marker). */
 export type DescribeOutcome = { text: string; error?: string };
 
-const ALLOWED_IMAGE_MIME = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"]);
+const ALLOWED_IMAGE_MIME = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+]);
 /** ~20 MB — generous enough for screenshots; rejects pathological payloads before forwarding. */
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
@@ -30,10 +36,12 @@ function validateImageUrl(url: string): string | null {
     const m = /^data:([^;,]+?)(;base64)?,(.*)$/s.exec(url);
     if (!m) return "malformed data URL";
     const mime = m[1].toLowerCase();
-    if (!ALLOWED_IMAGE_MIME.has(mime)) return `unsupported image type "${mime}"`;
+    if (!ALLOWED_IMAGE_MIME.has(mime))
+      return `unsupported image type "${mime}"`;
     if (m[2]) {
       const bytes = Math.floor((m[3].length * 3) / 4);
-      if (bytes > MAX_IMAGE_BYTES) return `image too large (~${Math.round(bytes / 1024 / 1024)}MB)`;
+      if (bytes > MAX_IMAGE_BYTES)
+        return `image too large (~${Math.round(bytes / 1024 / 1024)}MB)`;
     }
     return null;
   }
@@ -59,15 +67,25 @@ export async function describeImage(
   const invalid = validateImageUrl(imageUrl);
   if (invalid) return { text: "", error: invalid };
 
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
   if (forwardProvider.headers) Object.assign(headers, forwardProvider.headers);
   for (const h of FORWARD_HEADERS) {
     const v = selectedForwardHeaders.get(h);
     if (v) headers[h] = v;
   }
   const content: unknown[] = [];
-  if (contextText) content.push({ type: "input_text", text: `The user's request about this image: ${contextText}` });
-  content.push({ type: "input_image", image_url: imageUrl, detail: detail ?? "high" });
+  if (contextText)
+    content.push({
+      type: "input_text",
+      text: `The user's request about this image: ${contextText}`,
+    });
+  content.push({
+    type: "input_image",
+    image_url: imageUrl,
+    detail: detail ?? "high",
+  });
 
   const body = {
     model: settings.model,
@@ -88,19 +106,25 @@ export async function describeImage(
   const t0 = Date.now();
   try {
     const res = await fetchWithResetRetry(
-      () => fetch(`${forwardProvider.baseUrl}/responses`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-        signal: linkedSignal.signal,
-      }),
+      () =>
+        fetch(`${forwardProvider.baseUrl}/responses`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal: linkedSignal.signal,
+        }),
       { abortSignal: linkedSignal.signal, label: "vision-sidecar" },
     );
     recordOutcome?.(res.status);
     if (!res.ok) {
       const t = await res.text().catch(() => "");
-      console.warn(`[vision] sidecar HTTP ${res.status} (${Date.now() - t0}ms)`);
-      return { text: "", error: `vision sidecar HTTP ${res.status}: ${redactSecretString(t.slice(0, 200))}` };
+      console.warn(
+        `[vision] sidecar HTTP ${res.status} (${Date.now() - t0}ms)`,
+      );
+      return {
+        text: "",
+        error: `vision sidecar HTTP ${res.status}: ${redactSecretString(t.slice(0, 200))}`,
+      };
     }
     const detachBodyGuard = cancelBodyOnAbort(res.body, linkedSignal.signal);
     let parsed;
@@ -111,11 +135,19 @@ export async function describeImage(
     }
     // The backend can return HTTP 200 then stream a `response.failed`/`error` event with no text;
     // surface that as a describe error instead of an empty (silently-blank) description.
-    if (!parsed.text.trim() && parsed.error) return { text: "", error: parsed.error };
+    if (!parsed.text.trim() && parsed.error)
+      return { text: "", error: parsed.error };
     return { text: parsed.text };
   } catch (e) {
-    recordOutcome?.(e instanceof Error && e.name === "TimeoutError" ? "timeout" : "connect_error");
-    const kind = e instanceof Error && e.name === "TimeoutError" ? "timeout" : "connect_error";
+    recordOutcome?.(
+      e instanceof Error && e.name === "TimeoutError"
+        ? "timeout"
+        : "connect_error",
+    );
+    const kind =
+      e instanceof Error && e.name === "TimeoutError"
+        ? "timeout"
+        : "connect_error";
     console.warn(`[vision] sidecar ${kind} (${Date.now() - t0}ms)`);
     return { text: "", error: e instanceof Error ? e.message : String(e) };
   } finally {

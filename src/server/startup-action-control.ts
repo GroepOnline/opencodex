@@ -57,7 +57,9 @@ type FinalizeFn = (
 let finalizeImpl: FinalizeFn = finalizeWindowsSchedulerServiceRegistration;
 
 /** Test-only seam so elevation retry tests do not mock.module the service package. */
-export function setStartupInstallFinalizeForTests(next: FinalizeFn | null): void {
+export function setStartupInstallFinalizeForTests(
+  next: FinalizeFn | null,
+): void {
   finalizeImpl = next ?? finalizeWindowsSchedulerServiceRegistration;
 }
 
@@ -68,10 +70,12 @@ export function getStartupInstallState(): StartupInstallState {
 
 /** True when this attempt still owns the active/indeterminate/blocked lock. */
 export function ownsStartupInstallAttempt(attemptId: string): boolean {
-  return (installState.status === "running"
-    || installState.status === "indeterminate"
-    || installState.status === "blocked")
-    && installState.attemptId === attemptId;
+  return (
+    (installState.status === "running" ||
+      installState.status === "indeterminate" ||
+      installState.status === "blocked") &&
+    installState.attemptId === attemptId
+  );
 }
 
 /**
@@ -83,12 +87,16 @@ export function clearStartupInstallPartialBlock(options: {
   probe: WindowsSchedulerTaskProbe;
 }): { cleared: boolean; detail: string } {
   if (installState.status !== "blocked") {
-    return { cleared: false, detail: `Install lock is ${installState.status}, not blocked.` };
+    return {
+      cleared: false,
+      detail: `Install lock is ${installState.status}, not blocked.`,
+    };
   }
   if (options.probe.status === "present") {
     return {
       cleared: false,
-      detail: "OpenCodex Task Scheduler task is still present; remove it before clearing the block.",
+      detail:
+        "OpenCodex Task Scheduler task is still present; remove it before clearing the block.",
     };
   }
   if (options.probe.status === "unknown") {
@@ -135,7 +143,11 @@ function extractOcxErrorCode(text: string): string | null {
  * Classify a CLI install failure, keeping the machine marker separate from the
  * truncated user-facing diagnostic.
  */
-export function classifyCliInstallFailure(stdout: string, stderr: string, error: Error): CliInstallFailure {
+export function classifyCliInstallFailure(
+  stdout: string,
+  stderr: string,
+  error: Error,
+): CliInstallFailure {
   const stdoutText = stdout.trim();
   const stderrText = stderr.trim();
   const message = error.message.trim();
@@ -144,15 +156,20 @@ export function classifyCliInstallFailure(stdout: string, stderr: string, error:
   let detail = combined || message;
   if (detail.length > INSTALL_DETAIL_LIMIT) {
     const truncated = detail.slice(0, INSTALL_DETAIL_LIMIT);
-    detail = code && !truncated.includes(code)
-      ? `${truncated}\n${code}… (truncated)`
-      : `${truncated}… (truncated)`;
+    detail =
+      code && !truncated.includes(code)
+        ? `${truncated}\n${code}… (truncated)`
+        : `${truncated}… (truncated)`;
   }
   return { code, stdout: stdoutText, stderr: stderrText, message, detail };
 }
 
 /** @deprecated Prefer classifyCliInstallFailure; kept for existing tests. */
-export function installFailureDetail(stdout: string, stderr: string, error: Error): string {
+export function installFailureDetail(
+  stdout: string,
+  stderr: string,
+  error: Error,
+): string {
   return classifyCliInstallFailure(stdout, stderr, error).detail;
 }
 
@@ -164,26 +181,36 @@ function runCliInstall(
   const cli = join(import.meta.dir, "..", "cli", "index.ts");
   const argv = [cli, ...startupInstallArgv(action, options)];
   return new Promise((resolve, reject) => {
-    execFile(bun, argv, {
-      encoding: "utf8",
-      env: process.env,
-      timeout: 60_000,
-      windowsHide: true,
-      maxBuffer: 256 * 1024,
-    }, (error, stdout, stderr) => {
-      if (error) {
-        const failure = classifyCliInstallFailure(stdout, stderr, error);
-        reject(Object.assign(new Error(failure.detail), { ocxInstallFailure: failure }));
-        return;
-      }
-      resolve({ stdout, stderr });
-    });
+    execFile(
+      bun,
+      argv,
+      {
+        encoding: "utf8",
+        env: process.env,
+        timeout: 60_000,
+        windowsHide: true,
+        maxBuffer: 256 * 1024,
+      },
+      (error, stdout, stderr) => {
+        if (error) {
+          const failure = classifyCliInstallFailure(stdout, stderr, error);
+          reject(
+            Object.assign(new Error(failure.detail), {
+              ocxInstallFailure: failure,
+            }),
+          );
+          return;
+        }
+        resolve({ stdout, stderr });
+      },
+    );
   });
 }
 
 function installFailureCode(error: unknown): string | null {
   if (error && typeof error === "object" && "ocxInstallFailure" in error) {
-    const failure = (error as { ocxInstallFailure?: CliInstallFailure }).ocxInstallFailure;
+    const failure = (error as { ocxInstallFailure?: CliInstallFailure })
+      .ocxInstallFailure;
     if (failure?.code) return failure.code;
   }
   const detail = error instanceof Error ? error.message : String(error);
@@ -192,7 +219,9 @@ function installFailureCode(error: unknown): string | null {
 
 function rejectIfBusy(_action: StartupInstallAction): Error | null {
   if (installState.status === "running") {
-    return new Error(`Another startup installation is already running: ${installState.action}`);
+    return new Error(
+      `Another startup installation is already running: ${installState.action}`,
+    );
   }
   if (installState.status === "indeterminate") {
     return new Error(RECONCILING_MESSAGE);
@@ -207,7 +236,10 @@ function applyReconciliationOutcome(
   attemptId: string,
   outcome: ElevatedReconciliationOutcome,
 ): void {
-  if (installState.status !== "indeterminate" || installState.attemptId !== attemptId) {
+  if (
+    installState.status !== "indeterminate" ||
+    installState.attemptId !== attemptId
+  ) {
     return;
   }
   if (outcome === "blocked-partial") {
@@ -255,11 +287,11 @@ export function runStartupInstallAction(
       // Elevate only for fresh install + structured Task Scheduler /create access denial —
       // never for repair, WinSW removal, asset writes, or generic permission errors.
       if (
-        !repair
-        && action === "install-service"
-        && process.platform === "win32"
-        && (code === WINDOWS_SCHTASKS_CREATE_ACCESS_DENIED_MARKER
-          || isWindowsSchtasksCreateAccessDenied(detail))
+        !repair &&
+        action === "install-service" &&
+        process.platform === "win32" &&
+        (code === WINDOWS_SCHTASKS_CREATE_ACCESS_DENIED_MARKER ||
+          isWindowsSchtasksCreateAccessDenied(detail))
       ) {
         const finalized = await finalizeImpl(undefined, {
           attemptId,
@@ -276,7 +308,7 @@ export function runStartupInstallAction(
             reconciliation: finalized.reconciliation,
           };
           void finalized.reconciliation.then(
-            outcome => {
+            (outcome) => {
               applyReconciliationOutcome(ownedAttemptId, outcome);
             },
             () => {
@@ -292,16 +324,25 @@ export function runStartupInstallAction(
       }
     }
     if (action === "install-service") {
-      return { message: repair ? "Background service repaired." : "Background service installed." };
+      return {
+        message: repair
+          ? "Background service repaired."
+          : "Background service installed.",
+      };
     }
     return {
-      message: repair ? "Codex launcher shim repaired." : "Codex launcher shim installed.",
+      message: repair
+        ? "Codex launcher shim repaired."
+        : "Codex launcher shim installed.",
     };
   })();
 
   return operation.finally(() => {
     // Do not clear an indeterminate or blocked lock from a timed-out elevation.
-    if (installState.status === "running" && installState.attemptId === attemptId) {
+    if (
+      installState.status === "running" &&
+      installState.attemptId === attemptId
+    ) {
       installState = { status: "idle" };
     }
   });

@@ -9,7 +9,14 @@ import { seedDicts } from "./helpers/locales";
 
 await seedDicts();
 
-const globals = ["document", "window", "navigator", "localStorage", "sessionStorage", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "sessionStorage",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 let previousGlobals: Record<(typeof globals)[number], unknown>;
 let testWindow: Window;
 const originalFetch = globalThis.fetch;
@@ -38,14 +45,17 @@ const DEFAULT_POLICY = {
 
 /** Side-panel APIs resolve immediately so race tests only gate the storage report. */
 function storageSideResponse(url: string): Response | null {
-  if (url.includes("/api/storage/cleanup-policy")) return Response.json(DEFAULT_POLICY);
+  if (url.includes("/api/storage/cleanup-policy"))
+    return Response.json(DEFAULT_POLICY);
   if (url.includes("/api/storage/trash")) return Response.json({ entries: [] });
   if (url.includes("/api/storage/cleanup")) return Response.json({ ok: true });
   return null;
 }
 
 beforeEach(() => {
-  previousGlobals = Object.fromEntries(globals.map(key => [key, Reflect.get(globalThis, key)])) as typeof previousGlobals;
+  previousGlobals = Object.fromEntries(
+    globals.map((key) => [key, Reflect.get(globalThis, key)]),
+  ) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/" });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
@@ -54,7 +64,9 @@ beforeEach(() => {
     localStorage: { configurable: true, value: testWindow.localStorage },
     sessionStorage: { configurable: true, value: testWindow.sessionStorage },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
   testWindow.sessionStorage.clear();
 });
 
@@ -62,16 +74,22 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
   testWindow.close();
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previousGlobals[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previousGlobals[key],
+    });
   }
 });
 
-async function waitFor(predicate: () => boolean, timeoutMs = 1000): Promise<void> {
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMs = 1000,
+): Promise<void> {
   const start = Date.now();
   while (!predicate()) {
     if (Date.now() - start > timeoutMs) throw new Error("waitFor timed out");
     await act(async () => {
-      await new Promise<void>(resolve => testWindow.setTimeout(resolve, 10));
+      await new Promise<void>((resolve) => testWindow.setTimeout(resolve, 10));
     });
   }
 }
@@ -87,8 +105,9 @@ test("an aborted Storage fetch must not clear loading while its replacement is i
     const url = String(input);
     const side = storageSideResponse(url);
     if (side) return side;
-    if (!url.includes("/api/storage")) return new Response(null, { status: 404 });
-    const body = await new Promise<unknown>(resolve => {
+    if (!url.includes("/api/storage"))
+      return new Response(null, { status: 404 });
+    const body = await new Promise<unknown>((resolve) => {
       gates.push({ resolve });
     });
     return Response.json(body);
@@ -96,7 +115,8 @@ test("an aborted Storage fetch must not clear loading while its replacement is i
 
   function Harness() {
     const [apiBase, setApiBase] = useState("http://old");
-    (window as unknown as { __bumpApiBase?: () => void }).__bumpApiBase = () => setApiBase("http://new");
+    (window as unknown as { __bumpApiBase?: () => void }).__bumpApiBase = () =>
+      setApiBase("http://new");
     return (
       <LanguageProvider>
         <Storage apiBase={apiBase} />
@@ -110,7 +130,7 @@ test("an aborted Storage fetch must not clear loading while its replacement is i
     root.render(<Harness />);
   });
   await act(async () => {
-    await new Promise<void>(resolve => testWindow.setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => testWindow.setTimeout(resolve, 0));
   });
   await waitFor(() => gates.length === 1);
 
@@ -119,7 +139,7 @@ test("an aborted Storage fetch must not clear loading while its replacement is i
     (window as unknown as { __bumpApiBase: () => void }).__bumpApiBase();
   });
   await act(async () => {
-    await new Promise<void>(resolve => testWindow.setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => testWindow.setTimeout(resolve, 0));
   });
   await waitFor(() => gates.length === 2);
 
@@ -129,7 +149,7 @@ test("an aborted Storage fetch must not clear loading while its replacement is i
     await Promise.resolve();
   });
   await act(async () => {
-    await new Promise<void>(resolve => testWindow.setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => testWindow.setTimeout(resolve, 0));
   });
 
   const refresh = container.querySelector<HTMLButtonElement>("button.btn");
@@ -163,19 +183,29 @@ test("effect cleanup invalidates generation before abort so loading stays owned 
   let nextTimerId = 1_000_000;
   const realSetTimeout = window.setTimeout.bind(window);
   const realClearTimeout = window.clearTimeout.bind(window);
-  window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+  window.setTimeout = ((
+    handler: TimerHandler,
+    delay?: number,
+    ...args: unknown[]
+  ) => {
     if (delay === 0 && typeof handler === "function") {
       const id = nextTimerId++;
       deferredZero.push({
         id,
-        run: () => { (handler as (...a: unknown[]) => void)(...args); },
+        run: () => {
+          (handler as (...a: unknown[]) => void)(...args);
+        },
       });
       return id as unknown as ReturnType<typeof setTimeout>;
     }
-    return realSetTimeout(handler as never, delay as never, ...(args as never[]));
+    return realSetTimeout(
+      handler as never,
+      delay as never,
+      ...(args as never[]),
+    );
   }) as typeof setTimeout;
   window.clearTimeout = ((id?: ReturnType<typeof setTimeout>) => {
-    const idx = deferredZero.findIndex(entry => entry.id === id);
+    const idx = deferredZero.findIndex((entry) => entry.id === id);
     if (idx >= 0) {
       deferredZero.splice(idx, 1);
       return;
@@ -192,7 +222,8 @@ test("effect cleanup invalidates generation before abort so loading stays owned 
     const url = String(input);
     const side = storageSideResponse(url);
     if (side) return side;
-    if (!url.includes("/api/storage")) return new Response(null, { status: 404 });
+    if (!url.includes("/api/storage"))
+      return new Response(null, { status: 404 });
     const signal = init?.signal;
     const body = await new Promise<unknown>((resolve, reject) => {
       const gate: Gate = { resolve, reject };
@@ -201,16 +232,21 @@ test("effect cleanup invalidates generation before abort so loading stays owned 
         reject(new DOMException("The operation was aborted.", "AbortError"));
         return;
       }
-      signal?.addEventListener("abort", () => {
-        reject(new DOMException("The operation was aborted.", "AbortError"));
-      }, { once: true });
+      signal?.addEventListener(
+        "abort",
+        () => {
+          reject(new DOMException("The operation was aborted.", "AbortError"));
+        },
+        { once: true },
+      );
     });
     return Response.json(body);
   }) as typeof fetch;
 
   function Harness() {
     const [apiBase, setApiBase] = useState("http://old");
-    (window as unknown as { __bumpApiBase?: () => void }).__bumpApiBase = () => setApiBase("http://new");
+    (window as unknown as { __bumpApiBase?: () => void }).__bumpApiBase = () =>
+      setApiBase("http://new");
     return (
       <LanguageProvider>
         <Storage apiBase={apiBase} />

@@ -260,7 +260,9 @@ function allocateAlias(route: string, used: Set<string>): string {
     const alias = dayOfYearAlias((start + offset) % DAY_COUNT_2026);
     if (!used.has(alias)) return alias;
   }
-  throw new DesktopAliasSlotsExhaustedError(`profile.assignments.${route}.alias`);
+  throw new DesktopAliasSlotsExhaustedError(
+    `profile.assignments.${route}.alias`,
+  );
 }
 
 export function reconcileDesktopProfile(

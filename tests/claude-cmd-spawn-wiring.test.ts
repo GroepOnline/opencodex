@@ -29,28 +29,46 @@ writeFileSync(
 
 const PROXY_PORT = 10142;
 
-type SpawnCall = { file: string; args: string[]; options: childProcess.SpawnOptions };
+type SpawnCall = {
+  file: string;
+  args: string[];
+  options: childProcess.SpawnOptions;
+};
 const spawnCalls: SpawnCall[] = [];
-const spawnMock = mock((file: string, args: readonly string[], options: childProcess.SpawnOptions) => {
-  spawnCalls.push({ file, args: [...args], options });
-  const child = new EventEmitter();
-  queueMicrotask(() => child.emit("exit", 0, null));
-  return child as unknown as childProcess.ChildProcess;
-});
+const spawnMock = mock(
+  (
+    file: string,
+    args: readonly string[],
+    options: childProcess.SpawnOptions,
+  ) => {
+    spawnCalls.push({ file, args: [...args], options });
+    const child = new EventEmitter();
+    queueMicrotask(() => child.emit("exit", 0, null));
+    return child as unknown as childProcess.ChildProcess;
+  },
+);
 
-mock.module("node:child_process", () => ({ ...childProcess, spawn: spawnMock }));
+mock.module("node:child_process", () => ({
+  ...childProcess,
+  spawn: spawnMock,
+}));
 mock.module("../src/config", () => ({
   ...configModule,
-  loadConfig: (): OcxConfig => ({ port: PROXY_PORT } as OcxConfig),
+  loadConfig: (): OcxConfig => ({ port: PROXY_PORT }) as OcxConfig,
   getConfigDir: () => configDir,
 }));
 mock.module("../src/server/proxy-liveness", () => ({
   ...proxyLiveness,
-  findLiveProxy: async () => ({ pid: null, port: PROXY_PORT, source: "config" as const }),
+  findLiveProxy: async () => ({
+    pid: null,
+    port: PROXY_PORT,
+    source: "config" as const,
+  }),
 }));
 mock.module("../src/claude/gateway-cache", () => ({
   ...gatewayCache,
-  refreshGatewayModelCacheFromProxy: async () => join(root, "gateway-cache.json"),
+  refreshGatewayModelCacheFromProxy: async () =>
+    join(root, "gateway-cache.json"),
 }));
 mock.module("../src/claude/agents-inject", () => ({
   ...agentsInject,
@@ -65,7 +83,9 @@ afterAll(() => {
 
 describe("cmdClaude spawn wiring", () => {
   test("forwards the recursive-launch command and env through commandInvocation into spawn", async () => {
-    const pathKey = Object.keys(process.env).find(key => key.toLowerCase() === "path") ?? "PATH";
+    const pathKey =
+      Object.keys(process.env).find((key) => key.toLowerCase() === "path") ??
+      "PATH";
     const saved: Record<string, string | undefined> = {
       [pathKey]: process.env[pathKey],
       PATHEXT: process.env.PATHEXT,
@@ -95,9 +115,15 @@ describe("cmdClaude spawn wiring", () => {
       // recursiveLaunch.env — not the raw process env — is what the child receives.
       const spawnedEnv = options.env as Record<string, string | undefined>;
       expect(spawnedEnv.OPENCODEX_CLAUDE_REAL_COMMAND).toBe(fakeClaude);
-      expect(spawnedEnv.ANTHROPIC_BASE_URL).toBe(`http://127.0.0.1:${PROXY_PORT}`);
-      const spawnedPathKey = Object.keys(spawnedEnv).find(key => key.toLowerCase() === "path") ?? "PATH";
-      const firstPathEntry = (spawnedEnv[spawnedPathKey] ?? "").split(isWindows ? ";" : ":")[0]!;
+      expect(spawnedEnv.ANTHROPIC_BASE_URL).toBe(
+        `http://127.0.0.1:${PROXY_PORT}`,
+      );
+      const spawnedPathKey =
+        Object.keys(spawnedEnv).find((key) => key.toLowerCase() === "path") ??
+        "PATH";
+      const firstPathEntry = (spawnedEnv[spawnedPathKey] ?? "").split(
+        isWindows ? ";" : ":",
+      )[0]!;
       expect(dirname(firstPathEntry)).toBe(join(configDir, "claude-launcher"));
       expect(options.stdio).toBe("inherit");
     } finally {

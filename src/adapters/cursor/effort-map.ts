@@ -56,15 +56,25 @@ export const CANONICAL_EFFORT_SUFFIXES: ReadonlySet<string> = new Set([
   ...Object.values(CURSOR_MODEL_EFFORT_TIERS).flat(),
 ]);
 
-const CANONICAL_CODEX_EFFORT_ORDER = ["low", "medium", "high", "xhigh", "max"] as const;
+const CANONICAL_CODEX_EFFORT_ORDER = [
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
 
-function normalizeRequestedEffort(reasoning: string | undefined): string | undefined {
+function normalizeRequestedEffort(
+  reasoning: string | undefined,
+): string | undefined {
   const normalized = reasoning?.toLowerCase();
   return normalized === "ultra" ? "max" : normalized;
 }
 
 /** Collapse a Codex reasoning-effort label to a low/medium/high rank for clamping onto a model's tiers. */
-function codexEffortRank(reasoning: string | undefined): "low" | "medium" | "high" {
+function codexEffortRank(
+  reasoning: string | undefined,
+): "low" | "medium" | "high" {
   switch (normalizeRequestedEffort(reasoning) ?? "") {
     case "none":
     case "minimal":
@@ -86,7 +96,10 @@ function codexEffortRank(reasoning: string | undefined): "low" | "medium" | "hig
  * The Cursor effort suffix to use for `baseModelId` given a Codex reasoning effort, or `undefined` when
  * the model takes no suffix (bare). Literal model tiers pass through; unknown efforts clamp by rank.
  */
-export function cursorEffortSuffix(baseModelId: string, reasoning: string | undefined): string | undefined {
+export function cursorEffortSuffix(
+  baseModelId: string,
+  reasoning: string | undefined,
+): string | undefined {
   const tiers = CURSOR_MODEL_EFFORT_TIERS[baseModelId];
   if (!tiers || tiers.length === 0) return undefined;
   const requested = normalizeRequestedEffort(reasoning);
@@ -102,11 +115,13 @@ export function cursorEffortSuffix(baseModelId: string, reasoning: string | unde
 }
 
 /** The Codex-facing picker ladder for a Cursor model, sorted in canonical Codex effort order. */
-export function cursorModelEffortLadder(baseModelId: string): string[] | undefined {
+export function cursorModelEffortLadder(
+  baseModelId: string,
+): string[] | undefined {
   const tiers = CURSOR_MODEL_EFFORT_TIERS[baseModelId];
   if (!tiers || tiers.length === 0) return undefined;
   const tierSet = new Set(tiers);
-  return CANONICAL_CODEX_EFFORT_ORDER.filter(effort => tierSet.has(effort));
+  return CANONICAL_CODEX_EFFORT_ORDER.filter((effort) => tierSet.has(effort));
 }
 
 /** Base models known to carry a reasoning-effort suffix (everything else is sent bare). */

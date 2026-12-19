@@ -1,8 +1,4 @@
-import {
-  listTraces,
-  readTrace,
-  type TraceRowSummary,
-} from "../trace/store";
+import { listTraces, readTrace, type TraceRowSummary } from "../trace/store";
 import {
   CliUsageError,
   rejectArgs,
@@ -22,7 +18,12 @@ Human body output is JSON-escaped so stored terminal control sequences are not e
 type TraceRecord = NonNullable<ReturnType<typeof readTrace>>;
 
 function metadataOnly(row: TraceRecord): TraceRowSummary {
-  const { inbound: _inbound, outbound: _outbound, response: _response, ...summary } = row;
+  const {
+    inbound: _inbound,
+    outbound: _outbound,
+    response: _response,
+    ...summary
+  } = row;
   return summary;
 }
 
@@ -35,10 +36,11 @@ function terminalText(value: string): string {
 }
 
 function traceLine(row: TraceRowSummary): string {
-  const route = [row.provider, row.model]
-    .filter((value): value is string => typeof value === "string")
-    .map(terminalText)
-    .join("/") || "-";
+  const route =
+    [row.provider, row.model]
+      .filter((value): value is string => typeof value === "string")
+      .map(terminalText)
+      .join("/") || "-";
   return [
     new Date(row.createdAt).toISOString(),
     terminalText(row.traceId),
@@ -49,7 +51,9 @@ function traceLine(row: TraceRowSummary): string {
     `out=${formatBytes(row.meta.outboundBytes)}B`,
     `res=${formatBytes(row.meta.responseBytes)}B`,
     row.truncated ? "truncated" : "",
-  ].filter(Boolean).join("  ");
+  ]
+    .filter(Boolean)
+    .join("  ");
 }
 
 function printTraceMetadata(row: TraceRowSummary): void {
@@ -60,13 +64,17 @@ function printTraceMetadata(row: TraceRowSummary): void {
   console.log(`provider: ${row.provider ? terminalText(row.provider) : "-"}`);
   console.log(`model: ${row.model ? terminalText(row.model) : "-"}`);
   console.log(`status: ${row.status ?? "-"}`);
-  console.log(`conversationId: ${row.conversationId ? terminalText(row.conversationId) : "-"}`);
+  console.log(
+    `conversationId: ${row.conversationId ? terminalText(row.conversationId) : "-"}`,
+  );
   console.log(`truncated: ${row.truncated ? "yes" : "no"}`);
   console.log(`meta: ${JSON.stringify(row.meta)}`);
 }
 
 function printEscapedBody(label: string, value: string | undefined): void {
-  console.log(`${label}: ${value === undefined ? "(not captured)" : JSON.stringify(value)}`);
+  console.log(
+    `${label}: ${value === undefined ? "(not captured)" : JSON.stringify(value)}`,
+  );
 }
 
 function listCommand(argv: string[]): void {
@@ -74,7 +82,8 @@ function listCommand(argv: string[]): void {
   const wantsJson = takeFlag(args, "--json");
   const conversationId = takeOption(args, "--conversation");
   const limit = takeIntegerOption(args, "--limit", { min: 1 }) ?? 50;
-  if (limit > 500) throw new CliUsageError("--limit must be between 1 and 500", USAGE);
+  if (limit > 500)
+    throw new CliUsageError("--limit must be between 1 and 500", USAGE);
   rejectArgs(args, USAGE);
 
   const rows = listTraces({ conversationId, limit });

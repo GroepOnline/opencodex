@@ -50,7 +50,7 @@ const MANAGED_KEYS = [
   "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT",
 ] as const;
 
-type ManagedKey = typeof MANAGED_KEYS[number];
+type ManagedKey = (typeof MANAGED_KEYS)[number];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -62,7 +62,11 @@ function atomicWrite(path: string, content: string): void {
   try {
     renameSync(temp, path);
   } catch (error) {
-    try { unlinkSync(temp); } catch { /* best effort */ }
+    try {
+      unlinkSync(temp);
+    } catch {
+      /* best effort */
+    }
     throw error;
   }
 }
@@ -70,23 +74,33 @@ function atomicWrite(path: string, content: string): void {
 function readSettings(path: string): Record<string, unknown> {
   if (!existsSync(path)) return {};
   const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
-  if (!isRecord(parsed)) throw new Error("Claude settings root must be a JSON object");
+  if (!isRecord(parsed))
+    throw new Error("Claude settings root must be a JSON object");
   return parsed;
 }
 
 function readState(path: string, settingsPath: string): PersistentEnvState {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
-    if (!isRecord(parsed)
-      || parsed.version !== 1
-      || parsed.settingsPath !== settingsPath
-      || !isRecord(parsed.previous)) {
+    if (
+      !isRecord(parsed) ||
+      parsed.version !== 1 ||
+      parsed.settingsPath !== settingsPath ||
+      !isRecord(parsed.previous)
+    ) {
       throw new Error("invalid state");
     }
     const previous: Record<string, PreviousValue> = {};
     for (const [key, raw] of Object.entries(parsed.previous)) {
-      if (!MANAGED_KEYS.includes(key as ManagedKey) || !isRecord(raw) || typeof raw.present !== "boolean") continue;
-      previous[key] = raw.present ? { present: true, value: raw.value } : { present: false };
+      if (
+        !MANAGED_KEYS.includes(key as ManagedKey) ||
+        !isRecord(raw) ||
+        typeof raw.present !== "boolean"
+      )
+        continue;
+      previous[key] = raw.present
+        ? { present: true, value: raw.value }
+        : { present: false };
     }
     return { version: 1, settingsPath, previous };
   } catch {
@@ -105,8 +119,13 @@ function readState(path: string, settingsPath: string): PersistentEnvState {
  * real token is present, host-managed stays ON so Claude Code treats it as host auth
  * instead of warning that ANTHROPIC_AUTH_TOKEN competes with /login OAuth.
  */
-export function persistentClaudeEnv(source: PersistentClaudeEnv): Record<string, string> {
-  const token = typeof source.ANTHROPIC_AUTH_TOKEN === "string" ? source.ANTHROPIC_AUTH_TOKEN : "";
+export function persistentClaudeEnv(
+  source: PersistentClaudeEnv,
+): Record<string, string> {
+  const token =
+    typeof source.ANTHROPIC_AUTH_TOKEN === "string"
+      ? source.ANTHROPIC_AUTH_TOKEN
+      : "";
   const result: Record<string, string> = {
     CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: token.length > 0 ? "1" : "0",
   };
@@ -140,7 +159,9 @@ export function syncClaudePersistentSessionEnv(
     if (existingEnv !== undefined && !isRecord(existingEnv)) {
       throw new Error("Claude settings `env` must be a JSON object");
     }
-    const env: Record<string, unknown> = { ...(existingEnv as Record<string, unknown> | undefined) };
+    const env: Record<string, unknown> = {
+      ...(existingEnv as Record<string, unknown> | undefined),
+    };
     const desired = persistentClaudeEnv(source);
     const state = readState(statePath, settingsPath);
 
@@ -169,7 +190,8 @@ export function syncClaudePersistentSessionEnv(
       // above would reinstate the dummy on every sync and never reach this guard.
       if (key === "ANTHROPIC_AUTH_TOKEN") {
         const current = env[key];
-        if (typeof current === "string" && OWNED_TOKEN_MARKERS.has(current)) delete env[key];
+        if (typeof current === "string" && OWNED_TOKEN_MARKERS.has(current))
+          delete env[key];
       }
     }
 

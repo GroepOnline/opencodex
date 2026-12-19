@@ -26,19 +26,30 @@ export function claudeConfigDir(): string {
 }
 
 /** Write the cache file; returns its path or null (best-effort, never throws). */
-export function writeGatewayModelCache(baseUrl: string, models: readonly GatewayModelRow[], configDir = claudeConfigDir()): string | null {
+export function writeGatewayModelCache(
+  baseUrl: string,
+  models: readonly GatewayModelRow[],
+  configDir = claudeConfigDir(),
+): string | null {
   try {
     // Mirror the CLI's usable-id filter so our file matches what it would cache.
-    const usable = models.filter(m => /^(claude|anthropic)/i.test(m.id));
+    const usable = models.filter((m) => /^(claude|anthropic)/i.test(m.id));
     const cacheDir = join(configDir, "cache");
     mkdirSync(cacheDir, { recursive: true });
     const path = join(cacheDir, "gateway-models.json");
     const payload = {
       baseUrl,
       fetchedAt: Date.now(),
-      models: usable.map(m => (m.display_name === undefined ? { id: m.id } : { id: m.id, display_name: m.display_name })),
+      models: usable.map((m) =>
+        m.display_name === undefined
+          ? { id: m.id }
+          : { id: m.id, display_name: m.display_name },
+      ),
     };
-    writeFileSync(path, JSON.stringify(payload), { encoding: "utf8", mode: 0o600 });
+    writeFileSync(path, JSON.stringify(payload), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
     return path;
   } catch {
     return null;
@@ -55,7 +66,9 @@ export async function refreshGatewayModelCacheFromProxy(
   try {
     // ?ids=cli pins the readable claude-ocx id family deterministically (audit 051
     // #5): the cache prewrite must not depend on UA sniffing.
-    const headers: Record<string, string> = { "anthropic-version": "2023-06-01" };
+    const headers: Record<string, string> = {
+      "anthropic-version": "2023-06-01",
+    };
     const token = admissionToken?.trim();
     if (token) {
       // Match Claude Code / Anthropic SDK admission (x-api-key) and the dedicated
@@ -63,20 +76,28 @@ export async function refreshGatewayModelCacheFromProxy(
       headers["x-api-key"] = token;
       headers["x-opencodex-api-key"] = token;
     }
-    const res = await fetch(`http://127.0.0.1:${port}/v1/models?limit=1000&ids=cli`, {
-      headers,
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const res = await fetch(
+      `http://127.0.0.1:${port}/v1/models?limit=1000&ids=cli`,
+      {
+        headers,
+        signal: AbortSignal.timeout(timeoutMs),
+      },
+    );
     if (!res.ok) return null;
-    const body = await res.json() as { data?: unknown };
+    const body = (await res.json()) as { data?: unknown };
     if (!Array.isArray(body.data)) return null;
     const models: GatewayModelRow[] = body.data
-      .filter(m => typeof m.id === "string" && (m.id as string).length > 0)
-      .map(m => ({
+      .filter((m) => typeof m.id === "string" && (m.id as string).length > 0)
+      .map((m) => ({
         id: m.id as string,
-        display_name: typeof m.display_name === "string" ? m.display_name : undefined,
+        display_name:
+          typeof m.display_name === "string" ? m.display_name : undefined,
       }));
-    return writeGatewayModelCache(`http://127.0.0.1:${port}`, models, configDir);
+    return writeGatewayModelCache(
+      `http://127.0.0.1:${port}`,
+      models,
+      configDir,
+    );
   } catch {
     return null;
   }

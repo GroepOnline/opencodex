@@ -18,7 +18,10 @@ import {
   subagentFallbackGuidanceText,
 } from "../src/codex/subagent-model-fallback";
 import { saveCodexAccountCredential } from "../src/codex/account-store";
-import { clearAccountNeedsReauth, markAccountNeedsReauth } from "../src/codex/account-runtime-state";
+import {
+  clearAccountNeedsReauth,
+  markAccountNeedsReauth,
+} from "../src/codex/account-runtime-state";
 import { clearAccountQuota, updateAccountQuota } from "../src/codex/quota";
 import type { OcxConfig } from "../src/types";
 
@@ -41,18 +44,45 @@ function cfg(overrides: Partial<OcxConfig> = {}): OcxConfig {
     providers: {
       // Omitted codexAccountMode — canonical openai defaults to pool via routeModel.
       openai: { adapter: "openai-responses" },
-      "alibaba-token-plan": { adapter: "openai-chat", apiKey: "test", baseUrl: "https://example.invalid" },
-      kimi: { adapter: "openai-chat", apiKey: "test", baseUrl: "https://example.invalid" },
-      xai: { adapter: "openai-chat", apiKey: "test", baseUrl: "https://api.x.ai/v1" },
+      "alibaba-token-plan": {
+        adapter: "openai-chat",
+        apiKey: "test",
+        baseUrl: "https://example.invalid",
+      },
+      kimi: {
+        adapter: "openai-chat",
+        apiKey: "test",
+        baseUrl: "https://example.invalid",
+      },
+      xai: {
+        adapter: "openai-chat",
+        apiKey: "test",
+        baseUrl: "https://api.x.ai/v1",
+      },
     },
     defaultProvider: "openai",
     activeCodexAccountId: "pool-a",
     autoSwitchThreshold: 80,
     codexAccounts: [
       { id: "main", email: "main@example.test", isMain: true },
-      { id: "pool-a", email: "a@example.test", isMain: false, chatgptAccountId: "pool_a_acc" },
-      { id: "account-a", email: "aa@example.test", isMain: false, chatgptAccountId: "aa_acc" },
-      { id: "account-b", email: "bb@example.test", isMain: false, chatgptAccountId: "bb_acc" },
+      {
+        id: "pool-a",
+        email: "a@example.test",
+        isMain: false,
+        chatgptAccountId: "pool_a_acc",
+      },
+      {
+        id: "account-a",
+        email: "aa@example.test",
+        isMain: false,
+        chatgptAccountId: "aa_acc",
+      },
+      {
+        id: "account-b",
+        email: "bb@example.test",
+        isMain: false,
+        chatgptAccountId: "bb_acc",
+      },
     ],
     subagentModelFallback: [
       "gpt-5.6-sol",
@@ -126,7 +156,12 @@ describe("subagent model fallback chain", () => {
     resetSubagentModelFallbackStateForTests();
     updateAccountQuota("account-a", 95, undefined, 20);
     updateAccountQuota("account-b", 10, undefined, 20);
-    const selected = selectAvailableSubagentModel("gpt-5.6-sol", cfg(), [], "account-b");
+    const selected = selectAvailableSubagentModel(
+      "gpt-5.6-sol",
+      cfg(),
+      [],
+      "account-b",
+    );
     expect(selected).toEqual({
       model: "gpt-5.6-sol",
       rewritten: false,
@@ -137,10 +172,19 @@ describe("subagent model fallback chain", () => {
   test("selectAvailableSubagentModel skips cached routed failures", () => {
     resetSubagentModelFallbackStateForTests();
     updateAccountQuota("pool-a", 95, undefined, 20);
-    noteSubagentModelFailure("alibaba-token-plan/qwen3.8-max-preview", "quota exhausted", cfg());
+    noteSubagentModelFailure(
+      "alibaba-token-plan/qwen3.8-max-preview",
+      "quota exhausted",
+      cfg(),
+    );
     const selected = selectAvailableSubagentModel("gpt-5.6-sol", cfg());
     expect(selected.model).toBe("kimi/k3");
-    expect(isSubagentModelUnavailable("alibaba-token-plan/qwen3.8-max-preview", cfg())).toBe(true);
+    expect(
+      isSubagentModelUnavailable(
+        "alibaba-token-plan/qwen3.8-max-preview",
+        cfg(),
+      ),
+    ).toBe(true);
   });
 
   test("selectAvailableSubagentModel skips stale fallback entries that cannot route", () => {
@@ -149,10 +193,7 @@ describe("subagent model fallback chain", () => {
     const selected = selectAvailableSubagentModel(
       "gpt-5.6-sol",
       cfg({
-        subagentModelFallback: [
-          "missing-provider/does-not-exist",
-          "kimi/k3",
-        ],
+        subagentModelFallback: ["missing-provider/does-not-exist", "kimi/k3"],
       }),
     );
     expect(selected).toEqual({
@@ -170,7 +211,11 @@ describe("subagent model fallback chain", () => {
 
   test("noteSubagentModelFailure records generic rate-limit wording as a health block", () => {
     resetSubagentModelFallbackStateForTests();
-    noteSubagentModelFailure("kimi/k3", "Rate limit exceeded. Please try again later.", cfg());
+    noteSubagentModelFailure(
+      "kimi/k3",
+      "Rate limit exceeded. Please try again later.",
+      cfg(),
+    );
     expect(isSubagentModelUnavailable("kimi/k3", cfg())).toBe(true);
 
     resetSubagentModelFallbackStateForTests();
@@ -178,7 +223,11 @@ describe("subagent model fallback chain", () => {
     expect(isSubagentModelUnavailable("kimi/k3", cfg())).toBe(true);
 
     resetSubagentModelFallbackStateForTests();
-    noteSubagentModelFailure("kimi/k3", "provider temporarily rate limited", cfg());
+    noteSubagentModelFailure(
+      "kimi/k3",
+      "provider temporarily rate limited",
+      cfg(),
+    );
     expect(isSubagentModelUnavailable("kimi/k3", cfg())).toBe(true);
   });
 
@@ -186,24 +235,35 @@ describe("subagent model fallback chain", () => {
     resetSubagentModelFallbackStateForTests();
     noteSubagentModelFailure("kimi/k3", "connection refused", cfg());
     expect(isSubagentModelUnavailable("kimi/k3", cfg())).toBe(false);
-    noteSubagentModelFailure("kimi/k3", "invalid_request_error: missing field", cfg());
+    noteSubagentModelFailure(
+      "kimi/k3",
+      "invalid_request_error: missing field",
+      cfg(),
+    );
     expect(isSubagentModelUnavailable("kimi/k3", cfg())).toBe(false);
   });
 
   test("await maybePrimeSubagentQuota waits for deferred refresh before selection", async () => {
     resetSubagentModelFallbackStateForTests();
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     let midRefreshModel = "";
 
     setSubagentQuotaPrimeForTests(async () => {
-      midRefreshModel = selectAvailableSubagentModel("gpt-5.6-sol", cfg()).model;
+      midRefreshModel = selectAvailableSubagentModel(
+        "gpt-5.6-sol",
+        cfg(),
+      ).model;
       await gate;
       updateAccountQuota("pool-a", 95, undefined, 20);
     });
 
     const priming = maybePrimeSubagentQuota(cfg());
-    expect(selectAvailableSubagentModel("gpt-5.6-sol", cfg()).model).toBe("gpt-5.6-sol");
+    expect(selectAvailableSubagentModel("gpt-5.6-sol", cfg()).model).toBe(
+      "gpt-5.6-sol",
+    );
     release();
     await priming;
     expect(midRefreshModel).toBe("gpt-5.6-sol");
@@ -218,7 +278,9 @@ describe("subagent model fallback chain", () => {
     resetSubagentModelFallbackStateForTests();
     let calls = 0;
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     setSubagentQuotaPrimeForTests(async () => {
       calls += 1;
       await gate;
@@ -261,7 +323,9 @@ describe("subagent model fallback chain", () => {
   test("reset clears timestamp, in-flight, and health state", async () => {
     resetSubagentModelFallbackStateForTests();
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     setSubagentQuotaPrimeForTests(async () => {
       await gate;
       throw new Error("cancelled after reset");
@@ -271,17 +335,32 @@ describe("subagent model fallback chain", () => {
     expect(isSubagentModelUnavailable("kimi/k3", cfg())).toBe(true);
     expect(getSubagentQuotaPrimeStateForTests().inFlight).toBe(true);
     resetSubagentModelFallbackStateForTests();
-    expect(getSubagentQuotaPrimeStateForTests()).toEqual({ primedAt: 0, inFlight: false });
+    expect(getSubagentQuotaPrimeStateForTests()).toEqual({
+      primedAt: 0,
+      inFlight: false,
+    });
     expect(isSubagentModelUnavailable("kimi/k3", cfg())).toBe(false);
     release();
     await priming;
-    expect(getSubagentQuotaPrimeStateForTests()).toEqual({ primedAt: 0, inFlight: false });
+    expect(getSubagentQuotaPrimeStateForTests()).toEqual({
+      primedAt: 0,
+      inFlight: false,
+    });
   });
 
   test("noteSubagentModelFailure records the configured fallback slug", () => {
     resetSubagentModelFallbackStateForTests();
-    noteSubagentModelFailure("alibaba-token-plan/qwen3.8-max-preview", "429", cfg());
-    expect(isSubagentModelUnavailable("alibaba-token-plan/qwen3.8-max-preview", cfg())).toBe(true);
+    noteSubagentModelFailure(
+      "alibaba-token-plan/qwen3.8-max-preview",
+      "429",
+      cfg(),
+    );
+    expect(
+      isSubagentModelUnavailable(
+        "alibaba-token-plan/qwen3.8-max-preview",
+        cfg(),
+      ),
+    ).toBe(true);
     expect(isSubagentModelUnavailable("kimi/k3", cfg())).toBe(false);
   });
 
@@ -299,7 +378,11 @@ describe("subagent model fallback chain", () => {
     expect(selected).toEqual({
       model: "gpt-5.6-sol",
       rewritten: false,
-      skipped: ["gpt-5.6-sol", "alibaba-token-plan/qwen3.8-max-preview", "kimi/k3"],
+      skipped: [
+        "gpt-5.6-sol",
+        "alibaba-token-plan/qwen3.8-max-preview",
+        "kimi/k3",
+      ],
     });
   });
 
@@ -317,7 +400,11 @@ describe("subagent model fallback chain", () => {
     expect(selected).toEqual({
       model: "gpt-5.6-sol",
       rewritten: false,
-      skipped: ["gpt-5.6-sol", "alibaba-token-plan/qwen3.8-max-preview", "kimi/k3"],
+      skipped: [
+        "gpt-5.6-sol",
+        "alibaba-token-plan/qwen3.8-max-preview",
+        "kimi/k3",
+      ],
     });
   });
 
@@ -334,11 +421,17 @@ describe("subagent model fallback chain", () => {
           authMode: "forward",
           codexAccountMode: "direct",
         },
-        kimi: { adapter: "openai-chat", apiKey: "test", baseUrl: "https://example.invalid" },
+        kimi: {
+          adapter: "openai-chat",
+          apiKey: "test",
+          baseUrl: "https://example.invalid",
+        },
       },
       subagentModelFallback: ["kimi/k3"],
     });
-    expect(isSubagentModelUnavailable("gpt-5.6-sol", config, "pool-a")).toBe(false);
+    expect(isSubagentModelUnavailable("gpt-5.6-sol", config, "pool-a")).toBe(
+      false,
+    );
     const selected = selectAvailableSubagentModel(
       "gpt-5.6-sol",
       config,
@@ -370,12 +463,20 @@ describe("subagent model fallback chain", () => {
           authMode: "forward",
           codexAccountMode: "pool",
         },
-        kimi: { adapter: "openai-chat", apiKey: "test", baseUrl: "https://example.invalid" },
+        kimi: {
+          adapter: "openai-chat",
+          apiKey: "test",
+          baseUrl: "https://example.invalid",
+        },
       },
       subagentModelFallback: ["kimi/k3"],
     });
-    expect(isNativeModelQuotaExhausted("gpt-5.6-sol", config, "pool-a")).toBe(false);
-    expect(isSubagentModelUnavailable("gpt-5.6-sol", config, "pool-a")).toBe(false);
+    expect(isNativeModelQuotaExhausted("gpt-5.6-sol", config, "pool-a")).toBe(
+      false,
+    );
+    expect(isSubagentModelUnavailable("gpt-5.6-sol", config, "pool-a")).toBe(
+      false,
+    );
   });
 
   test("openai-direct/gpt-5.5 is accepted as encrypted-task fallback when canonical", () => {
@@ -396,7 +497,11 @@ describe("subagent model fallback chain", () => {
           authMode: "forward",
           codexAccountMode: "direct",
         },
-        kimi: { adapter: "openai-chat", apiKey: "test", baseUrl: "https://example.invalid" },
+        kimi: {
+          adapter: "openai-chat",
+          apiKey: "test",
+          baseUrl: "https://example.invalid",
+        },
       },
       subagentModelFallback: ["openai-direct/gpt-5.5", "kimi/k3"],
     });
@@ -433,7 +538,11 @@ describe("subagent model fallback chain", () => {
           authMode: "key",
           apiKey: "sk-test",
         },
-        kimi: { adapter: "openai-chat", apiKey: "test", baseUrl: "https://example.invalid" },
+        kimi: {
+          adapter: "openai-chat",
+          apiKey: "test",
+          baseUrl: "https://example.invalid",
+        },
       },
       subagentModelFallback: ["openai-compat/gpt-5.5", "kimi/k3"],
     });
@@ -470,13 +579,23 @@ describe("subagent model fallback chain", () => {
           authMode: "forward",
           codexAccountMode: "direct",
         },
-        kimi: { adapter: "openai-chat", apiKey: "test", baseUrl: "https://example.invalid" },
+        kimi: {
+          adapter: "openai-chat",
+          apiKey: "test",
+          baseUrl: "https://example.invalid",
+        },
       },
       subagentModelFallback: ["openai-direct/gpt-5.5", "kimi/k3"],
     });
-    expect(isNativeModelQuotaExhausted("gpt-5.6-sol", config, "pool-a")).toBe(true);
-    expect(isNativeModelQuotaExhausted("openai-direct/gpt-5.5", config, "pool-a")).toBe(false);
-    expect(isNativeModelQuotaExhausted("kimi/k3", config, "pool-a")).toBe(false);
+    expect(isNativeModelQuotaExhausted("gpt-5.6-sol", config, "pool-a")).toBe(
+      true,
+    );
+    expect(
+      isNativeModelQuotaExhausted("openai-direct/gpt-5.5", config, "pool-a"),
+    ).toBe(false);
+    expect(isNativeModelQuotaExhausted("kimi/k3", config, "pool-a")).toBe(
+      false,
+    );
     const selected = selectAvailableSubagentModel(
       "gpt-5.6-sol",
       config,
@@ -512,7 +631,9 @@ describe("subagent model fallback chain", () => {
       "gpt-5.6-sol",
       cfg({
         activeCodexAccountId: undefined,
-        codexAccounts: [{ id: "main", email: "main@example.test", isMain: true }],
+        codexAccounts: [
+          { id: "main", email: "main@example.test", isMain: true },
+        ],
         subagentModelFallback: ["xai/grok-4.5"],
       }),
       [],
@@ -553,11 +674,20 @@ describe("subagent model fallback chain", () => {
           authMode: "forward",
           codexAccountMode: "direct",
         },
-        xai: { adapter: "openai-chat", apiKey: "test", baseUrl: "https://api.x.ai/v1" },
+        xai: {
+          adapter: "openai-chat",
+          apiKey: "test",
+          baseUrl: "https://api.x.ai/v1",
+        },
       },
       subagentModelFallback: ["xai/grok-4.5"],
     });
-    const selected = selectAvailableSubagentModel("gpt-5.6-sol", config, [], null);
+    const selected = selectAvailableSubagentModel(
+      "gpt-5.6-sol",
+      config,
+      [],
+      null,
+    );
     expect(selected).toEqual({
       model: "gpt-5.6-sol",
       rewritten: false,
@@ -567,22 +697,37 @@ describe("subagent model fallback chain", () => {
 
   test("noteSubagentModelFailure records failures under the configured fallback slug", () => {
     resetSubagentModelFallbackStateForTests();
-    noteSubagentModelFailure("alibaba-token-plan/qwen3.8-max-preview", "429", cfg(), "pool-a");
-    expect(isSubagentModelUnavailable("alibaba-token-plan/qwen3.8-max-preview", cfg(), "pool-a")).toBe(true);
+    noteSubagentModelFailure(
+      "alibaba-token-plan/qwen3.8-max-preview",
+      "429",
+      cfg(),
+      "pool-a",
+    );
+    expect(
+      isSubagentModelUnavailable(
+        "alibaba-token-plan/qwen3.8-max-preview",
+        cfg(),
+        "pool-a",
+      ),
+    ).toBe(true);
     expect(isSubagentModelUnavailable("kimi/k3", cfg(), "pool-a")).toBe(false);
   });
 
   test("readCodexAgentModelFallback parses multiline TOML arrays", () => {
     const dir = codexHomeFixture();
-    writeFileSync(join(dir, "agents", "executor.toml"), [
-      "name = \"executor\"",
-      "model = \"gpt-5.6-sol\"",
-      "model_fallback = [",
-      "  \"alibaba-token-plan/qwen3.8-max-preview\",",
-      "  \"kimi/k3\",",
-      "]",
-      "",
-    ].join("\n"), "utf8");
+    writeFileSync(
+      join(dir, "agents", "executor.toml"),
+      [
+        'name = "executor"',
+        'model = "gpt-5.6-sol"',
+        "model_fallback = [",
+        '  "alibaba-token-plan/qwen3.8-max-preview",',
+        '  "kimi/k3",',
+        "]",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
     expect(readCodexAgentModelFallback("executor", dir)).toEqual([
       "alibaba-token-plan/qwen3.8-max-preview",
       "kimi/k3",
@@ -591,15 +736,19 @@ describe("subagent model fallback chain", () => {
 
   test("readCodexAgentModelFallback stops at the model_fallback array terminator", () => {
     const dir = codexHomeFixture();
-    writeFileSync(join(dir, "agents", "executor.toml"), [
-      "name = \"executor\"",
-      "model = \"gpt-5.6-sol\"",
-      "model_fallback = [",
-      "  \"alibaba-token-plan/qwen3.8-max-preview\",",
-      "]",
-      "tools = [\"search\", \"edit\"]",
-      "",
-    ].join("\n"), "utf8");
+    writeFileSync(
+      join(dir, "agents", "executor.toml"),
+      [
+        'name = "executor"',
+        'model = "gpt-5.6-sol"',
+        "model_fallback = [",
+        '  "alibaba-token-plan/qwen3.8-max-preview",',
+        "]",
+        'tools = ["search", "edit"]',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
     expect(readCodexAgentModelFallback("executor", dir)).toEqual([
       "alibaba-token-plan/qwen3.8-max-preview",
     ]);
@@ -629,10 +778,7 @@ describe("subagent model fallback chain", () => {
     const selected = selectAvailableSubagentModel(
       "gpt-5.6-sol",
       cfg({
-        subagentModelFallback: [
-          "anthropic/claude-sonnet-4-6",
-          "kimi/k3",
-        ],
+        subagentModelFallback: ["anthropic/claude-sonnet-4-6", "kimi/k3"],
       }),
     );
     expect(selected).toEqual({
@@ -644,8 +790,19 @@ describe("subagent model fallback chain", () => {
 
   test("noteSubagentModelFailure scopes routed-provider health globally", () => {
     resetSubagentModelFallbackStateForTests();
-    noteSubagentModelFailure("alibaba-token-plan/qwen3.8-max-preview", "quota exhausted", cfg(), "account-a");
-    expect(isSubagentModelUnavailable("alibaba-token-plan/qwen3.8-max-preview", cfg(), "account-b")).toBe(true);
+    noteSubagentModelFailure(
+      "alibaba-token-plan/qwen3.8-max-preview",
+      "quota exhausted",
+      cfg(),
+      "account-a",
+    );
+    expect(
+      isSubagentModelUnavailable(
+        "alibaba-token-plan/qwen3.8-max-preview",
+        cfg(),
+        "account-b",
+      ),
+    ).toBe(true);
   });
 
   test("applySubagentModelFallback rewrites parsed request model", () => {
@@ -667,7 +824,9 @@ describe("subagent model fallback chain", () => {
       skipped: ["gpt-5.6-sol"],
     });
     expect(parsed.modelId).toBe("alibaba-token-plan/qwen3.8-max-preview");
-    expect((parsed._rawBody as { model?: string }).model).toBe("alibaba-token-plan/qwen3.8-max-preview");
+    expect((parsed._rawBody as { model?: string }).model).toBe(
+      "alibaba-token-plan/qwen3.8-max-preview",
+    );
   });
 
   test("applySubagentModelFallback is a no-op for main turns", () => {
@@ -678,18 +837,24 @@ describe("subagent model fallback chain", () => {
       context: { messages: [] },
       _rawBody: { model: "gpt-5.6-sol" },
     };
-    expect(applySubagentModelFallback(parsed as never, new Headers(), cfg())).toBeNull();
+    expect(
+      applySubagentModelFallback(parsed as never, new Headers(), cfg()),
+    ).toBeNull();
     expect(parsed.modelId).toBe("gpt-5.6-sol");
   });
 
   test("applySubagentModelFallback can use per-agent model_fallback without global config", () => {
     const dir = codexHomeFixture();
-    writeFileSync(join(dir, "agents", "executor.toml"), [
-      "name = \"executor\"",
-      "model = \"gpt-5.6-sol\"",
-      "model_fallback = [\"alibaba-token-plan/qwen3.8-max-preview\"]",
-      "",
-    ].join("\n"), "utf8");
+    writeFileSync(
+      join(dir, "agents", "executor.toml"),
+      [
+        'name = "executor"',
+        'model = "gpt-5.6-sol"',
+        'model_fallback = ["alibaba-token-plan/qwen3.8-max-preview"]',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
     updateAccountQuota("pool-a", 95);
     const parsed = {
       modelId: "gpt-5.6-sol",
@@ -713,6 +878,8 @@ describe("subagent model fallback chain", () => {
 
   test("subagentFallbackGuidanceText renders configured chain", () => {
     expect(subagentFallbackGuidanceText(cfg())).toContain("gpt-5.6-sol");
-    expect(subagentFallbackGuidanceText(cfg({ subagentModelFallback: undefined }))).toBe("");
+    expect(
+      subagentFallbackGuidanceText(cfg({ subagentModelFallback: undefined })),
+    ).toBe("");
   });
 });

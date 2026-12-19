@@ -16,7 +16,10 @@ import {
 } from "../src/codex/routing";
 import { saveConfig } from "../src/config";
 import { startServer } from "../src/server";
-import { clearRequestLogsForTests, getRequestLogEntries } from "../src/server/request-log";
+import {
+  clearRequestLogsForTests,
+  getRequestLogEntries,
+} from "../src/server/request-log";
 import type { OcxConfig } from "../src/types";
 import { fakeChatGptJwt } from "./helpers/fake-chatgpt-jwt";
 import {

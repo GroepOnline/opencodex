@@ -21,15 +21,13 @@ function attentionCopy(
   }
 }
 
-export function ComboOverviewHead({
-  onAdd,
-}: {
-  onAdd: () => void;
-}) {
+export function ComboOverviewHead({ onAdd }: { onAdd: () => void }) {
   const t = useT();
   return (
     <div className="combos-workspace-overview-head">
-      <h2 className="combos-workspace-overview-title">{t("cws.overviewTitle")}</h2>
+      <h2 className="combos-workspace-overview-title">
+        {t("cws.overviewTitle")}
+      </h2>
       <button type="button" className="btn btn-primary btn-sm" onClick={onAdd}>
         <IconPlus width={15} height={15} /> {t("cws.add")}
       </button>
@@ -49,9 +47,18 @@ export function ComboCountStrip({
   const t = useT();
   return (
     <div className="cwi-count-strip">
-      <div className="cwi-count-pill"><strong>{total}</strong><span>{t("cws.count.total")}</span></div>
-      <div className="cwi-count-pill"><strong>{failover}</strong><span>{t("cws.count.failover")}</span></div>
-      <div className="cwi-count-pill"><strong>{roundRobin}</strong><span>{t("cws.count.roundRobin")}</span></div>
+      <div className="cwi-count-pill">
+        <strong>{total}</strong>
+        <span>{t("cws.count.total")}</span>
+      </div>
+      <div className="cwi-count-pill">
+        <strong>{failover}</strong>
+        <span>{t("cws.count.failover")}</span>
+      </div>
+      <div className="cwi-count-pill">
+        <strong>{roundRobin}</strong>
+        <span>{t("cws.count.roundRobin")}</span>
+      </div>
     </div>
   );
 }
@@ -61,7 +68,9 @@ export function ComboHowSection() {
   return (
     <section className="pwi-section" aria-label={t("cws.howTitle")}>
       <h3 className="pwi-section-title">{t("cws.howTitle")}</h3>
-      <p className="muted" style={{ margin: 0 }}>{t("cws.howBody")}</p>
+      <p className="muted" style={{ margin: 0 }}>
+        {t("cws.howBody")}
+      </p>
     </section>
   );
 }
@@ -89,7 +98,12 @@ export function ComboAttentionSection({
             <IconAlert width={15} height={15} aria-hidden="true" />
             <code className="chip">{item.model}</code>
             <span className="muted">{attentionCopy(item.reason, t)}</span>
-            <IconChevron width={15} height={15} style={{ marginLeft: "auto" }} aria-hidden="true" />
+            <IconChevron
+              width={15}
+              height={15}
+              style={{ marginLeft: "auto" }}
+              aria-hidden="true"
+            />
           </button>
         ))}
       </div>
@@ -115,7 +129,9 @@ export function OverviewPanel({
   return (
     <div className="combos-workspace-overview">
       <ComboOverviewHead onAdd={onAdd} />
-      <p className="muted" style={{ marginTop: 0, maxWidth: "62ch" }}>{t("cws.overviewBlurb")}</p>
+      <p className="muted" style={{ marginTop: 0, maxWidth: "62ch" }}>
+        {t("cws.overviewBlurb")}
+      </p>
       <ComboCountStrip
         total={combos.length}
         failover={sections.failover.length}

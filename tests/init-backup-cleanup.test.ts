@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanupOpenAiTierBackupAfterInit } from "../src/cli/init";
@@ -27,7 +34,14 @@ describe("cleanupOpenAiTierBackupAfterInit", () => {
     const dir = makeDir();
     const configPath = join(dir, "config.json");
     const backup = `${configPath}.pre-openai-tiers-v2.bak`;
-    writeFileSync(backup, JSON.stringify({ openaiProviderTierVersion: 2, port: 10100, providers: {} }));
+    writeFileSync(
+      backup,
+      JSON.stringify({
+        openaiProviderTierVersion: 2,
+        port: 10100,
+        providers: {},
+      }),
+    );
     cleanupOpenAiTierBackupAfterInit(configPath);
     expect(existsSync(backup)).toBe(false);
     expect(readdirSync(dir)).toEqual([]);
@@ -46,11 +60,18 @@ describe("cleanupOpenAiTierBackupAfterInit", () => {
     const dir = makeDir();
     const configPath = join(dir, "config.json");
     const backup = `${configPath}.pre-openai-tiers-v2.bak`;
-    const v1 = JSON.stringify({ openaiProviderTierVersion: 1, port: 10100, defaultProvider: "openai", providers: {} });
+    const v1 = JSON.stringify({
+      openaiProviderTierVersion: 1,
+      port: 10100,
+      defaultProvider: "openai",
+      providers: {},
+    });
     writeFileSync(backup, v1);
     cleanupOpenAiTierBackupAfterInit(configPath);
     expect(existsSync(backup)).toBe(false);
-    const preserved = readdirSync(dir).filter(name => name.includes("pre-openai-tiers-v1-rollback"));
+    const preserved = readdirSync(dir).filter((name) =>
+      name.includes("pre-openai-tiers-v1-rollback"),
+    );
     expect(preserved).toHaveLength(1);
     expect(readFileSync(join(dir, preserved[0]!), "utf8")).toBe(v1);
   });
@@ -59,7 +80,12 @@ describe("cleanupOpenAiTierBackupAfterInit", () => {
     const dir = makeDir();
     const configPath = join(dir, "config.json");
     const backup = `${configPath}.pre-openai-tiers-v2.bak`;
-    const v1 = JSON.stringify({ openaiProviderTierVersion: 1, port: 10100, defaultProvider: "openai", providers: {} });
+    const v1 = JSON.stringify({
+      openaiProviderTierVersion: 1,
+      port: 10100,
+      defaultProvider: "openai",
+      providers: {},
+    });
     writeFileSync(backup, v1);
     // Pre-occupy the first-choice destination for the current clock tick(s).
     const now = Date.now();
@@ -75,17 +101,28 @@ describe("cleanupOpenAiTierBackupAfterInit", () => {
     // The pre-existing snapshot must be untouched, and the v1 backup preserved elsewhere.
     expect(readFileSync(existing, "utf8")).toBe("existing rollback");
     expect(existsSync(backup)).toBe(false);
-    const preserved = readdirSync(dir)
-      .filter(name => name.includes("pre-openai-tiers-v1-rollback") && join(dir, name) !== existing);
+    const preserved = readdirSync(dir).filter(
+      (name) =>
+        name.includes("pre-openai-tiers-v1-rollback") &&
+        join(dir, name) !== existing,
+    );
     expect(preserved).toHaveLength(1);
     expect(readFileSync(join(dir, preserved[0]!), "utf8")).toBe(v1);
   });
 
   test("classifyOpenAiTierBackup shares the migration policy", () => {
     const enc = (value: string) => new TextEncoder().encode(value);
-    expect(classifyOpenAiTierBackup(enc(JSON.stringify({ openaiProviderTierVersion: 2 })))).toBe("stale");
+    expect(
+      classifyOpenAiTierBackup(
+        enc(JSON.stringify({ openaiProviderTierVersion: 2 })),
+      ),
+    ).toBe("stale");
     expect(classifyOpenAiTierBackup(enc("garbage"))).toBe("stale");
-    expect(classifyOpenAiTierBackup(enc(JSON.stringify({ openaiProviderTierVersion: 1 })))).toBe("rollback");
+    expect(
+      classifyOpenAiTierBackup(
+        enc(JSON.stringify({ openaiProviderTierVersion: 1 })),
+      ),
+    ).toBe("rollback");
     expect(classifyOpenAiTierBackup(enc(JSON.stringify({})))).toBe("rollback");
   });
 });

@@ -27,7 +27,11 @@ export interface CodexAccountEntry {
   hasCredential: boolean;
   quota: AccountQuota | null;
   needsReauth?: boolean;
-  health?: { status: "healthy" | "cooldown" | "reauth_required" | "warning"; reason?: string; until?: string };
+  health?: {
+    status: "healthy" | "cooldown" | "reauth_required" | "warning";
+    reason?: string;
+    until?: string;
+  };
   healthLabel?: string;
   healthSummary?: string;
   healthAction?: string;
@@ -36,8 +40,7 @@ export interface CodexAccountEntry {
 export type CodexAccountLoadState = "loading" | "ready" | "error";
 
 export type CodexAccountActionResult<T extends object = Record<never, never>> =
-  | ({ ok: true } & T)
-  | { ok: false; reason: "busy" | "request" | "reload" };
+  ({ ok: true } & T) | { ok: false; reason: "busy" | "request" | "reload" };
 
 /**
  * The auto-switch threshold arrives on the same /active response as the account list.
@@ -64,9 +67,16 @@ export interface CodexAccountPoolController {
   activeNeedsReauth: boolean;
 
   load(refreshQuota?: boolean): Promise<boolean>;
-  switchAccount(id: string | null): Promise<CodexAccountActionResult<{ activeId: string | null }>>;
-  setAccountPaused(id: string, paused: boolean): Promise<CodexAccountActionResult>;
-  pauseExhaustedAccounts(): Promise<CodexAccountActionResult<{ pausedCount: number }>>;
+  switchAccount(
+    id: string | null,
+  ): Promise<CodexAccountActionResult<{ activeId: string | null }>>;
+  setAccountPaused(
+    id: string,
+    paused: boolean,
+  ): Promise<CodexAccountActionResult>;
+  pauseExhaustedAccounts(): Promise<
+    CodexAccountActionResult<{ pausedCount: number }>
+  >;
   saveAlias(id: string, alias: string): Promise<CodexAccountActionResult>;
   removeAccount(id: string): Promise<CodexAccountActionResult>;
   syncAfterAccountAdded(): Promise<CodexAccountActionResult>;
@@ -83,13 +93,25 @@ export interface CodexAccountPoolController {
 const REFRESH_INTERVAL_MS = 30_000;
 
 /** In-memory last-good snapshot (not sessionStorage — accounts carry emails/ids). */
-const lastGoodByBase = new Map<string, { accounts: CodexAccountEntry[]; activeId: string | null }>();
+const lastGoodByBase = new Map<
+  string,
+  { accounts: CodexAccountEntry[]; activeId: string | null }
+>();
 
-export function useCodexAccountPool(apiBase: string, enabled = true): CodexAccountPoolController {
+export function useCodexAccountPool(
+  apiBase: string,
+  enabled = true,
+): CodexAccountPoolController {
   const seed = lastGoodByBase.get(apiBase);
-  const [accounts, setAccounts] = useState<CodexAccountEntry[]>(() => seed?.accounts ?? []);
-  const [activeId, setActiveId] = useState<string | null>(() => seed?.activeId ?? null);
-  const [loadState, setLoadState] = useState<CodexAccountLoadState>(() => (seed != null ? "ready" : "loading"));
+  const [accounts, setAccounts] = useState<CodexAccountEntry[]>(
+    () => seed?.accounts ?? [],
+  );
+  const [activeId, setActiveId] = useState<string | null>(
+    () => seed?.activeId ?? null,
+  );
+  const [loadState, setLoadState] = useState<CodexAccountLoadState>(() =>
+    seed != null ? "ready" : "loading",
+  );
   const [switchingId, setSwitchingId] = useState<string | null>(null);
   const [pauseUpdatingId, setPauseUpdatingId] = useState<string | null>(null);
   const [pausingExhausted, setPausingExhausted] = useState(false);
@@ -112,15 +134,20 @@ export function useCodexAccountPool(apiBase: string, enabled = true): CodexAccou
   const hasLoadedRef = useRef(seed != null);
   const pauseMutationRef = useRef<"bulk" | { accountId: string } | null>(null);
 
-  const subscribeLoadObserver = useCallback((observer: CodexAccountLoadObserver) => {
-    observersRef.current.add(observer);
-    // Subscribing stays silent. `acceptActiveRead` means "a read that started at this
-    // revision came back", and useCodexAutoSwitch / CodexPoolStrategySetting decide their
-    // editing and saving disposition from that. Synthesising one on subscribe can overwrite
-    // an in-flight draft or arm a spurious post-save refresh. Late surfaces seed themselves
-    // from readLastThreshold()/readLastActive(), which apply only while uninitialized.
-    return () => { observersRef.current.delete(observer); };
-  }, []);
+  const subscribeLoadObserver = useCallback(
+    (observer: CodexAccountLoadObserver) => {
+      observersRef.current.add(observer);
+      // Subscribing stays silent. `acceptActiveRead` means "a read that started at this
+      // revision came back", and useCodexAutoSwitch / CodexPoolStrategySetting decide their
+      // editing and saving disposition from that. Synthesising one on subscribe can overwrite
+      // an in-flight draft or arm a spurious post-save refresh. Late surfaces seed themselves
+      // from readLastThreshold()/readLastActive(), which apply only while uninitialized.
+      return () => {
+        observersRef.current.delete(observer);
+      };
+    },
+    [],
+  );
 
   /** Last threshold an actual read returned, or undefined when none has succeeded yet. */
   const readLastThreshold = useCallback(
@@ -131,84 +158,96 @@ export function useCodexAccountPool(apiBase: string, enabled = true): CodexAccou
   /** Full last /active payload, or undefined when none has succeeded yet. */
   const readLastActive = useCallback(() => lastActiveRef.current?.value, []);
 
-  const load = useCallback(async (refreshQuota = false): Promise<boolean> => {
-    const generation = ++loadGenerationRef.current;
-    // Snapshot subscribers so an unsubscribe mid-flight cannot desync begin/accept pairs.
-    const observers = [...observersRef.current];
-    const revisions = new Map<CodexAccountLoadObserver, number>();
-    for (const observer of observers) revisions.set(observer, observer.beginActiveRead());
-    // Soft refresh when boxes are already on screen — avoid full-page loading flash.
-    if (!refreshQuota && !hasLoadedRef.current) setLoadState("loading");
+  const load = useCallback(
+    async (refreshQuota = false): Promise<boolean> => {
+      const generation = ++loadGenerationRef.current;
+      // Snapshot subscribers so an unsubscribe mid-flight cannot desync begin/accept pairs.
+      const observers = [...observersRef.current];
+      const revisions = new Map<CodexAccountLoadObserver, number>();
+      for (const observer of observers)
+        revisions.set(observer, observer.beginActiveRead());
+      // Soft refresh when boxes are already on screen — avoid full-page loading flash.
+      if (!refreshQuota && !hasLoadedRef.current) setLoadState("loading");
 
-    let nextAccounts: CodexAccountEntry[] | null = null;
-    let nextActiveId: string | null | undefined;
+      let nextAccounts: CodexAccountEntry[] | null = null;
+      let nextActiveId: string | null | undefined;
 
-    const accountsTask = (async (): Promise<boolean> => {
-      try {
-        const response = await fetch(`${apiBase}/api/codex-auth/accounts${refreshQuota ? "?refresh=1" : ""}`);
-        if (!response.ok) throw new Error("account load failed");
-        const payload = await response.json();
-        if (loadGenerationRef.current === generation) {
-          nextAccounts = (payload.accounts ?? []) as CodexAccountEntry[];
-          setAccounts(nextAccounts);
-          hasAccountsRef.current = nextAccounts.length > 0;
-          hasLoadedRef.current = true;
-          // Progressive: paint account/quota boxes as soon as /accounts returns.
-          setLoadState("ready");
-        }
-        return true;
-      } catch {
-        return false;
-      }
-    })();
-
-    const activeTask = (async (): Promise<boolean> => {
-      try {
-        const response = await fetch(`${apiBase}/api/codex-auth/active`);
-        if (!response.ok) throw new Error("active account load failed");
-        const active = await response.json();
-        if (loadGenerationRef.current === generation) {
-          const serverActiveId = active.activeCodexAccountId ?? null;
-          const pending = pendingActiveIdRef.current;
-          if (pending && serverActiveId !== pending.id) {
-            // Stale read: keep the accepted value and let the next load reconcile.
-          } else {
-            pendingActiveIdRef.current = null;
-            nextActiveId = serverActiveId;
-            setActiveId(serverActiveId);
+      const accountsTask = (async (): Promise<boolean> => {
+        try {
+          const response = await fetch(
+            `${apiBase}/api/codex-auth/accounts${refreshQuota ? "?refresh=1" : ""}`,
+          );
+          if (!response.ok) throw new Error("account load failed");
+          const payload = await response.json();
+          if (loadGenerationRef.current === generation) {
+            nextAccounts = (payload.accounts ?? []) as CodexAccountEntry[];
+            setAccounts(nextAccounts);
+            hasAccountsRef.current = nextAccounts.length > 0;
+            hasLoadedRef.current = true;
+            // Progressive: paint account/quota boxes as soon as /accounts returns.
+            setLoadState("ready");
           }
-          lastActiveRef.current = { value: active };
-          for (const observer of observers) {
-            observer.acceptActiveRead(active, revisions.get(observer)!);
-          }
+          return true;
+        } catch {
+          return false;
         }
-        return true;
-      } catch {
-        if (loadGenerationRef.current === generation) {
-          for (const observer of observers) observer.rejectActiveRead();
-        }
-        return false;
-      }
-    })();
+      })();
 
-    const [accountsOk, activeOk] = await Promise.all([accountsTask, activeTask]);
-    // A newer load already superseded this one; leave its state in place.
-    if (loadGenerationRef.current !== generation) return false;
-    if (accountsOk) {
-      setLoadState("ready");
-      hasLoadedRef.current = true;
-      const prior = lastGoodByBase.get(apiBase);
-      lastGoodByBase.set(apiBase, {
-        accounts: nextAccounts ?? prior?.accounts ?? [],
-        activeId: nextActiveId !== undefined ? nextActiveId : (prior?.activeId ?? null),
-      });
-      return activeOk;
-    }
-    // Cold failure only: after a successful load (including empty), keep rows and stay ready
-    // so a soft poll miss does not flash the skeleton / wipe the pool.
-    if (!hasLoadedRef.current) setLoadState("error");
-    return false;
-  }, [apiBase]);
+      const activeTask = (async (): Promise<boolean> => {
+        try {
+          const response = await fetch(`${apiBase}/api/codex-auth/active`);
+          if (!response.ok) throw new Error("active account load failed");
+          const active = await response.json();
+          if (loadGenerationRef.current === generation) {
+            const serverActiveId = active.activeCodexAccountId ?? null;
+            const pending = pendingActiveIdRef.current;
+            if (pending && serverActiveId !== pending.id) {
+              // Stale read: keep the accepted value and let the next load reconcile.
+            } else {
+              pendingActiveIdRef.current = null;
+              nextActiveId = serverActiveId;
+              setActiveId(serverActiveId);
+            }
+            lastActiveRef.current = { value: active };
+            for (const observer of observers) {
+              observer.acceptActiveRead(active, revisions.get(observer)!);
+            }
+          }
+          return true;
+        } catch {
+          if (loadGenerationRef.current === generation) {
+            for (const observer of observers) observer.rejectActiveRead();
+          }
+          return false;
+        }
+      })();
+
+      const [accountsOk, activeOk] = await Promise.all([
+        accountsTask,
+        activeTask,
+      ]);
+      // A newer load already superseded this one; leave its state in place.
+      if (loadGenerationRef.current !== generation) return false;
+      if (accountsOk) {
+        setLoadState("ready");
+        hasLoadedRef.current = true;
+        const prior = lastGoodByBase.get(apiBase);
+        lastGoodByBase.set(apiBase, {
+          accounts: nextAccounts ?? prior?.accounts ?? [],
+          activeId:
+            nextActiveId !== undefined
+              ? nextActiveId
+              : (prior?.activeId ?? null),
+        });
+        return activeOk;
+      }
+      // Cold failure only: after a successful load (including empty), keep rows and stay ready
+      // so a soft poll miss does not flash the skeleton / wipe the pool.
+      if (!hasLoadedRef.current) setLoadState("error");
+      return false;
+    },
+    [apiBase],
+  );
 
   // Initial load plus background refresh. Owned here so mounting or unmounting a surface
   // never changes the request count.
@@ -220,19 +259,25 @@ export function useCodexAccountPool(apiBase: string, enabled = true): CodexAccou
     // CodexAccountPool under a page that already owns a controller would start a second
     // poll loop and issue duplicate requests on every mount.
     if (!enabled) return;
-    const timeout = window.setTimeout(() => { void load(); }, 0);
+    const timeout = window.setTimeout(() => {
+      void load();
+    }, 0);
     return () => window.clearTimeout(timeout);
   }, [enabled, load]);
 
   // Soft /accounts returns before background WHAM finishes. Re-poll cheaply until
   // credentialed rows have quota (or the user navigates away). Keyed on the boolean so
   // intermediate paints don't reset the timer chain.
-  const needsQuotaFill = accounts.some((account) => account.hasCredential && !account.quota);
+  const needsQuotaFill = accounts.some(
+    (account) => account.hasCredential && !account.quota,
+  );
   useEffect(() => {
     if (!enabled || !needsQuotaFill || pauseCount > 0) return;
-    const timers = [350, 900, 2000].map((delayMs) => (
-      window.setTimeout(() => { void load(false); }, delayMs)
-    ));
+    const timers = [350, 900, 2000].map((delayMs) =>
+      window.setTimeout(() => {
+        void load(false);
+      }, delayMs),
+    );
     return () => {
       for (const timer of timers) window.clearTimeout(timer);
     };
@@ -241,7 +286,9 @@ export function useCodexAccountPool(apiBase: string, enabled = true): CodexAccou
   // Background refresh, suspended while any pause lease is held.
   useEffect(() => {
     if (!enabled || pauseCount > 0) return;
-    const interval = window.setInterval(() => { void load(); }, REFRESH_INTERVAL_MS);
+    const interval = window.setInterval(() => {
+      void load();
+    }, REFRESH_INTERVAL_MS);
     return () => window.clearInterval(interval);
   }, [enabled, load, pauseCount]);
 
@@ -257,87 +304,114 @@ export function useCodexAccountPool(apiBase: string, enabled = true): CodexAccou
     setPauseCount(pauseTokensRef.current.size);
   }, []);
 
-  const switchAccount = useCallback(async (id: string | null) => {
-    if (switchingRef.current) return { ok: false, reason: "busy" } as const;
-    switchingRef.current = id ?? "__main__";
-    setSwitchingId(id ?? "__main__");
-    try {
-      const response = await fetch(`${apiBase}/api/codex-auth/active`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accountId: id }),
-      });
-      if (!response.ok) throw new Error("account switch failed");
-      const result = await response.json().catch(() => ({})) as { activeCodexAccountId?: string | null };
-      const selectedId = result.activeCodexAccountId ?? id;
-      pendingActiveIdRef.current = { id: selectedId ?? null };
-      setActiveId(selectedId ?? null);
-      // Reconcile in the background: the switch is already accepted upstream, so a slow
-      // reload must not hold the caller's confirmation dialog open.
-      void load();
-      return { ok: true, activeId: selectedId ?? null } as const;
-    } catch {
-      return { ok: false, reason: "request" } as const;
-    } finally {
-      switchingRef.current = null;
-      setSwitchingId(null);
-    }
-  }, [apiBase, load]);
-
-  const saveAlias = useCallback(async (id: string, alias: string) => {
-    try {
-      const response = await fetch(`${apiBase}/api/codex-auth/accounts/alias`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, alias: alias.trim() }),
-      });
-      if (!response.ok) return { ok: false, reason: "request" } as const;
-      await load();
-      return { ok: true } as const;
-    } catch {
-      return { ok: false, reason: "request" } as const;
-    }
-  }, [apiBase, load]);
-
-  const setAccountPaused = useCallback(async (id: string, paused: boolean) => {
-    if (pauseMutationRef.current) return { ok: false, reason: "busy" } as const;
-    pauseMutationRef.current = { accountId: id };
-    setPauseUpdatingId(id);
-    try {
-      const response = await fetch(`${apiBase}/api/codex-auth/accounts/pause`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, paused }),
-      });
-      if (!response.ok) return { ok: false, reason: "request" } as const;
-      const raw = await response.json().catch(() => ({}));
-      const result = (raw && typeof raw === "object" ? raw : {}) as { activeCodexAccountId?: string | null };
-      setAccounts(current => current.map(account => (
-        account.id === id || (id === "__main__" && account.isMain)
-          ? { ...account, paused }
-          : account
-      )));
-      if (Object.prototype.hasOwnProperty.call(result, "activeCodexAccountId")) {
-        const nextActiveId = result.activeCodexAccountId ?? null;
-        pendingActiveIdRef.current = { id: nextActiveId };
-        setActiveId(nextActiveId);
+  const switchAccount = useCallback(
+    async (id: string | null) => {
+      if (switchingRef.current) return { ok: false, reason: "busy" } as const;
+      switchingRef.current = id ?? "__main__";
+      setSwitchingId(id ?? "__main__");
+      try {
+        const response = await fetch(`${apiBase}/api/codex-auth/active`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: id }),
+        });
+        if (!response.ok) throw new Error("account switch failed");
+        const result = (await response.json().catch(() => ({}))) as {
+          activeCodexAccountId?: string | null;
+        };
+        const selectedId = result.activeCodexAccountId ?? id;
+        pendingActiveIdRef.current = { id: selectedId ?? null };
+        setActiveId(selectedId ?? null);
+        // Reconcile in the background: the switch is already accepted upstream, so a slow
+        // reload must not hold the caller's confirmation dialog open.
+        void load();
+        return { ok: true, activeId: selectedId ?? null } as const;
+      } catch {
+        return { ok: false, reason: "request" } as const;
+      } finally {
+        switchingRef.current = null;
+        setSwitchingId(null);
       }
-      void load();
-      return { ok: true } as const;
-    } catch {
-      return { ok: false, reason: "request" } as const;
-    } finally {
-      pauseMutationRef.current = null;
-      setPauseUpdatingId(null);
-    }
-  }, [apiBase, load]);
+    },
+    [apiBase, load],
+  );
+
+  const saveAlias = useCallback(
+    async (id: string, alias: string) => {
+      try {
+        const response = await fetch(
+          `${apiBase}/api/codex-auth/accounts/alias`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id, alias: alias.trim() }),
+          },
+        );
+        if (!response.ok) return { ok: false, reason: "request" } as const;
+        await load();
+        return { ok: true } as const;
+      } catch {
+        return { ok: false, reason: "request" } as const;
+      }
+    },
+    [apiBase, load],
+  );
+
+  const setAccountPaused = useCallback(
+    async (id: string, paused: boolean) => {
+      if (pauseMutationRef.current)
+        return { ok: false, reason: "busy" } as const;
+      pauseMutationRef.current = { accountId: id };
+      setPauseUpdatingId(id);
+      try {
+        const response = await fetch(
+          `${apiBase}/api/codex-auth/accounts/pause`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id, paused }),
+          },
+        );
+        if (!response.ok) return { ok: false, reason: "request" } as const;
+        const raw = await response.json().catch(() => ({}));
+        const result = (raw && typeof raw === "object" ? raw : {}) as {
+          activeCodexAccountId?: string | null;
+        };
+        setAccounts((current) =>
+          current.map((account) =>
+            account.id === id || (id === "__main__" && account.isMain)
+              ? { ...account, paused }
+              : account,
+          ),
+        );
+        if (
+          Object.prototype.hasOwnProperty.call(result, "activeCodexAccountId")
+        ) {
+          const nextActiveId = result.activeCodexAccountId ?? null;
+          pendingActiveIdRef.current = { id: nextActiveId };
+          setActiveId(nextActiveId);
+        }
+        void load();
+        return { ok: true } as const;
+      } catch {
+        return { ok: false, reason: "request" } as const;
+      } finally {
+        pauseMutationRef.current = null;
+        setPauseUpdatingId(null);
+      }
+    },
+    [apiBase, load],
+  );
 
   const pauseExhaustedAccounts = useCallback(async () => {
     if (pauseMutationRef.current) return { ok: false, reason: "busy" } as const;
     pauseMutationRef.current = "bulk";
     setPausingExhausted(true);
     try {
-      const response = await fetch(`${apiBase}/api/codex-auth/accounts/pause-exhausted`, { method: "PUT" });
+      const response = await fetch(
+        `${apiBase}/api/codex-auth/accounts/pause-exhausted`,
+        { method: "PUT" },
+      );
       if (!response.ok) return { ok: false, reason: "request" } as const;
       const raw = await response.json().catch(() => ({}));
       const result = (raw && typeof raw === "object" ? raw : {}) as {
@@ -346,18 +420,26 @@ export function useCodexAccountPool(apiBase: string, enabled = true): CodexAccou
         activeCodexAccountId?: string | null;
       };
       const pausedIds = new Set(result.pausedAccountIds ?? []);
-      setAccounts(current => current.map(account => (
-        pausedIds.has(account.id) || (pausedIds.has("__main__") && account.isMain)
-          ? { ...account, paused: true }
-          : account
-      )));
-      if (Object.prototype.hasOwnProperty.call(result, "activeCodexAccountId")) {
+      setAccounts((current) =>
+        current.map((account) =>
+          pausedIds.has(account.id) ||
+          (pausedIds.has("__main__") && account.isMain)
+            ? { ...account, paused: true }
+            : account,
+        ),
+      );
+      if (
+        Object.prototype.hasOwnProperty.call(result, "activeCodexAccountId")
+      ) {
         const nextActiveId = result.activeCodexAccountId ?? null;
         pendingActiveIdRef.current = { id: nextActiveId };
         setActiveId(nextActiveId);
       }
       void load();
-      return { ok: true, pausedCount: result.pausedCount ?? pausedIds.size } as const;
+      return {
+        ok: true,
+        pausedCount: result.pausedCount ?? pausedIds.size,
+      } as const;
     } catch {
       return { ok: false, reason: "request" } as const;
     } finally {
@@ -366,32 +448,39 @@ export function useCodexAccountPool(apiBase: string, enabled = true): CodexAccou
     }
   }, [apiBase, load]);
 
-  const removeAccount = useCallback(async (id: string) => {
-    try {
-      const response = await fetch(
-        `${apiBase}/api/codex-auth/accounts?id=${encodeURIComponent(id)}`,
-        { method: "DELETE" },
-      );
-      if (!response.ok) return { ok: false, reason: "request" } as const;
-      await load();
-      return { ok: true } as const;
-    } catch {
-      return { ok: false, reason: "request" } as const;
-    }
-  }, [apiBase, load]);
+  const removeAccount = useCallback(
+    async (id: string) => {
+      try {
+        const response = await fetch(
+          `${apiBase}/api/codex-auth/accounts?id=${encodeURIComponent(id)}`,
+          { method: "DELETE" },
+        );
+        if (!response.ok) return { ok: false, reason: "request" } as const;
+        await load();
+        return { ok: true } as const;
+      } catch {
+        return { ok: false, reason: "request" } as const;
+      }
+    },
+    [apiBase, load],
+  );
 
   const syncAfterAccountAdded = useCallback(async () => {
     const ok = await load();
-    return ok ? ({ ok: true } as const) : ({ ok: false, reason: "reload" } as const);
+    return ok
+      ? ({ ok: true } as const)
+      : ({ ok: false, reason: "reload" } as const);
   }, [load]);
 
-  const activePoolAccount = activeId && activeId !== "__main__"
-    ? accounts.find(a => a.id === activeId)
-    : null;
-  const mainAccount = accounts.find(a => a.isMain);
+  const activePoolAccount =
+    activeId && activeId !== "__main__"
+      ? accounts.find((a) => a.id === activeId)
+      : null;
+  const mainAccount = accounts.find((a) => a.isMain);
   // Include health-only reauth so Providers overview attention matches row CTAs.
   const activeAccount = activePoolAccount ?? mainAccount;
-  const activeNeedsReauth = !activeAccount?.paused && accountNeedsReauth(activeAccount);
+  const activeNeedsReauth =
+    !activeAccount?.paused && accountNeedsReauth(activeAccount);
 
   return {
     accounts,

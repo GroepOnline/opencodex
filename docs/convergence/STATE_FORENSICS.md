@@ -12,7 +12,7 @@ For every candidate runtime, record:
 - exact OpenCodex version and source/package identity;
 - effective configuration root and state paths;
 - service manager ownership and the process actually holding the listen socket;
-- credential *references* and environment variable names, never credential values;
+- credential _references_ and environment variable names, never credential values;
 - config/session/provider state file names, sizes, mtimes and hashes;
 - backups and snapshots that can restore those files;
 - whether generated Codex/client artifacts are authoritative or reproducible.

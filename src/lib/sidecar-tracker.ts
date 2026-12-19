@@ -23,7 +23,11 @@ export function sidecarEnter(label: string): () => void {
   };
 }
 
-export function sidecarBreadcrumb(): { inFlight: number; lastLabel: string; sinceMs: number } {
+export function sidecarBreadcrumb(): {
+  inFlight: number;
+  lastLabel: string;
+  sinceMs: number;
+} {
   return {
     inFlight,
     lastLabel,
@@ -45,5 +49,8 @@ export function markActivity(note: string): void {
 }
 
 export function activityBreadcrumb(): { note: string; sinceMs: number } {
-  return { note: lastActivity, sinceMs: lastActivityAt ? Date.now() - lastActivityAt : 0 };
+  return {
+    note: lastActivity,
+    sinceMs: lastActivityAt ? Date.now() - lastActivityAt : 0,
+  };
 }

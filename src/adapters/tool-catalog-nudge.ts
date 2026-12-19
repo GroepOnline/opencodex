@@ -8,31 +8,47 @@ import {
   type OcxProviderConfig,
 } from "../types";
 
-const NEIGHBOR_AGENT_TOOL_NAMES = ["Read", "Grep", "Glob", "Bash", "LS", "apply_patch"] as const;
+const NEIGHBOR_AGENT_TOOL_NAMES = [
+  "Read",
+  "Grep",
+  "Glob",
+  "Bash",
+  "LS",
+  "apply_patch",
+] as const;
 
 function quoteNames(names: readonly string[]): string {
-  return names.map(name => `\`${name}\``).join(", ");
+  return names.map((name) => `\`${name}\``).join(", ");
 }
 
 function uniqueNames(names: readonly string[]): string[] {
-  return [...new Set(names.filter(name => name.trim().length > 0))];
+  return [...new Set(names.filter((name) => name.trim().length > 0))];
 }
 
-function toolChoiceAllows(tool: Pick<OcxTool, "namespace" | "name">, toolChoice: OcxRequestOptions["toolChoice"] | undefined): boolean {
-  if (!toolChoice || toolChoice === "auto" || toolChoice === "required") return true;
+function toolChoiceAllows(
+  tool: Pick<OcxTool, "namespace" | "name">,
+  toolChoice: OcxRequestOptions["toolChoice"] | undefined,
+): boolean {
+  if (!toolChoice || toolChoice === "auto" || toolChoice === "required")
+    return true;
   if (toolChoice === "none") return false;
-  if (isAllowedToolChoice(toolChoice)) return toolAllowedByChoice(tool, new Set(toolChoice.allowedTools));
+  if (isAllowedToolChoice(toolChoice))
+    return toolAllowedByChoice(tool, new Set(toolChoice.allowedTools));
   return toolChoiceAliases(tool).includes(toolChoice.name);
 }
 
 function isOpenAIOrChatGPTHost(hostname: string): boolean {
-  return hostname === "openai.com"
-    || hostname.endsWith(".openai.com")
-    || hostname === "chatgpt.com"
-    || hostname.endsWith(".chatgpt.com");
+  return (
+    hostname === "openai.com" ||
+    hostname.endsWith(".openai.com") ||
+    hostname === "chatgpt.com" ||
+    hostname.endsWith(".chatgpt.com")
+  );
 }
 
-export function shouldInjectNonOpenAIToolCatalogNudge(provider: Pick<OcxProviderConfig, "baseUrl">): boolean {
+export function shouldInjectNonOpenAIToolCatalogNudge(
+  provider: Pick<OcxProviderConfig, "baseUrl">,
+): boolean {
   try {
     return !isOpenAIOrChatGPTHost(new URL(provider.baseUrl).hostname);
   } catch {
@@ -40,12 +56,16 @@ export function shouldInjectNonOpenAIToolCatalogNudge(provider: Pick<OcxProvider
   }
 }
 
-export function buildNonOpenAIToolCatalogNudgeFromNames(wireNames: readonly string[] | undefined): string | undefined {
+export function buildNonOpenAIToolCatalogNudgeFromNames(
+  wireNames: readonly string[] | undefined,
+): string | undefined {
   const names = uniqueNames(wireNames ?? []);
   if (names.length === 0) return undefined;
 
   const advertised = new Set(names);
-  const unavailableNeighborNames = NEIGHBOR_AGENT_TOOL_NAMES.filter(name => !advertised.has(name));
+  const unavailableNeighborNames = NEIGHBOR_AGENT_TOOL_NAMES.filter(
+    (name) => !advertised.has(name),
+  );
 
   return [
     "Tool contract: use the current tool catalog as ground truth.",
@@ -56,16 +76,19 @@ export function buildNonOpenAIToolCatalogNudgeFromNames(wireNames: readonly stri
       : undefined,
     "If you need shell, file search, file read, edit, or discovery behavior, choose the listed tool that provides that capability.",
     "Count a tool call only after its tool result returns; batch independent read-only calls when the runtime supports it.",
-  ].filter((line): line is string => typeof line === "string").join(" ");
+  ]
+    .filter((line): line is string => typeof line === "string")
+    .join(" ");
 }
 
 export function buildNonOpenAIToolCatalogNudgeForTools(
   tools: readonly Pick<OcxTool, "namespace" | "name">[] | undefined,
   toolChoice?: OcxRequestOptions["toolChoice"],
-  toWireName: (tool: Pick<OcxTool, "namespace" | "name">) => string = tool => namespacedToolName(tool.namespace, tool.name),
+  toWireName: (tool: Pick<OcxTool, "namespace" | "name">) => string = (tool) =>
+    namespacedToolName(tool.namespace, tool.name),
 ): string | undefined {
   const visibleNames = tools
-    ?.filter(tool => toolChoiceAllows(tool, toolChoice))
+    ?.filter((tool) => toolChoiceAllows(tool, toolChoice))
     .map(toWireName);
   return buildNonOpenAIToolCatalogNudgeFromNames(visibleNames);
 }

@@ -220,10 +220,16 @@ describe("port selection", () => {
 describe("shouldWaitForPinnedPort", () => {
   test("waits when nothing answers: the holder may be our own draining proxy", () => {
     expect(
-      shouldWaitForPinnedPort({ hasUpstreamAnswer: false, isOwnPidAlive: false }),
+      shouldWaitForPinnedPort({
+        hasUpstreamAnswer: false,
+        isOwnPidAlive: false,
+      }),
     ).toBe(true);
     expect(
-      shouldWaitForPinnedPort({ hasUpstreamAnswer: false, isOwnPidAlive: true }),
+      shouldWaitForPinnedPort({
+        hasUpstreamAnswer: false,
+        isOwnPidAlive: true,
+      }),
     ).toBe(true);
   });
 
@@ -235,7 +241,10 @@ describe("shouldWaitForPinnedPort", () => {
 
   test("does not wait for a live gateway this host does not own", () => {
     expect(
-      shouldWaitForPinnedPort({ hasUpstreamAnswer: true, isOwnPidAlive: false }),
+      shouldWaitForPinnedPort({
+        hasUpstreamAnswer: true,
+        isOwnPidAlive: false,
+      }),
     ).toBe(false);
   });
 });

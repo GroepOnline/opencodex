@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { hasResponsesItemIdRepair, relaySseWithResponsesItemIdRepair } from "../src/server/responses-item-id-repair";
+import {
+  hasResponsesItemIdRepair,
+  relaySseWithResponsesItemIdRepair,
+} from "../src/server/responses-item-id-repair";
 
 function streamFromText(text: string): ReadableStream<Uint8Array> {
   const chunk = new TextEncoder().encode(text);
@@ -32,9 +35,15 @@ async function parseSse(text: string): Promise<Record<string, unknown>[]> {
   return text
     .trim()
     .split(/\r?\n\r?\n/)
-    .map(block => block.split(/\r?\n/).find(line => line.startsWith("data:"))?.slice(5).trim())
+    .map((block) =>
+      block
+        .split(/\r?\n/)
+        .find((line) => line.startsWith("data:"))
+        ?.slice(5)
+        .trim(),
+    )
     .filter((payload): payload is string => !!payload && payload !== "[DONE]")
-    .map(payload => JSON.parse(payload) as Record<string, unknown>);
+    .map((payload) => JSON.parse(payload) as Record<string, unknown>);
 }
 
 describe("Responses passthrough item-id repair", () => {
@@ -50,11 +59,13 @@ describe("Responses passthrough item-id repair", () => {
       "data: [DONE]\n\n",
     ].join("");
 
-    const repaired = await readAll(relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
-      reasoning: ["rs_0"],
-      message: ["msg_0"],
-      repairMissingTerminalIds: true,
-    }));
+    const repaired = await readAll(
+      relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
+        reasoning: ["rs_0"],
+        message: ["msg_0"],
+        repairMissingTerminalIds: true,
+      }),
+    );
     const events = await parseSse(repaired);
 
     const reasoningAdded = events[0].item as Record<string, unknown>;
@@ -63,7 +74,9 @@ describe("Responses passthrough item-id repair", () => {
     const messageAdded = events[3].item as Record<string, unknown>;
     const messageDelta = events[4];
     const messageDone = events[5].item as Record<string, unknown>;
-    const completed = events[6].response as { output: Record<string, unknown>[] };
+    const completed = events[6].response as {
+      output: Record<string, unknown>[];
+    };
 
     expect(reasoningAdded.id).toMatch(/^rs_ocx_[0-9a-f]+_0$/);
     expect(reasoningDelta.item_id).toBe(reasoningAdded.id);
@@ -89,12 +102,18 @@ describe("Responses passthrough item-id repair", () => {
       "data: [DONE]\n\n",
     ].join("");
 
-    const events = await parseSse(await readAll(relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
-      repairMissingTerminalIds: true,
-    })));
+    const events = await parseSse(
+      await readAll(
+        relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
+          repairMissingTerminalIds: true,
+        }),
+      ),
+    );
     const reasoningDone = events[0].item as Record<string, unknown>;
     const messageDone = events[2].item as Record<string, unknown>;
-    const completed = events[4].response as { output: Record<string, unknown>[] };
+    const completed = events[4].response as {
+      output: Record<string, unknown>[];
+    };
 
     expect(reasoningDone.id).toMatch(/^rs_ocx_[0-9a-f]+_0$/);
     expect(events[1].item_id).toBe(reasoningDone.id);
@@ -110,9 +129,11 @@ describe("Responses passthrough item-id repair", () => {
       'data: {"type":"response.completed","response":{"id":"resp_gateway","status":"completed","output":[{"type":"message","role":"assistant"}]}}\n\n',
     ].join("");
 
-    const repaired = await readAll(relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
-      message: ["msg_0"],
-    }));
+    const repaired = await readAll(
+      relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
+        message: ["msg_0"],
+      }),
+    );
 
     expect(repaired).toBe(upstream);
   });
@@ -124,18 +145,32 @@ describe("Responses passthrough item-id repair", () => {
       "data: [DONE]\n\n",
     ].join("");
 
-    const firstEvents = await parseSse(await readAll(relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
-      reasoning: ["rs_0"],
-    })));
-    const secondEvents = await parseSse(await readAll(relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
-      reasoning: ["rs_0"],
-    })));
+    const firstEvents = await parseSse(
+      await readAll(
+        relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
+          reasoning: ["rs_0"],
+        }),
+      ),
+    );
+    const secondEvents = await parseSse(
+      await readAll(
+        relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
+          reasoning: ["rs_0"],
+        }),
+      ),
+    );
 
     const firstId = (firstEvents[0].item as Record<string, unknown>).id;
     const secondId = (secondEvents[0].item as Record<string, unknown>).id;
     expect(firstId).not.toBe(secondId);
-    expect((firstEvents[1].response as { output: Record<string, unknown>[] }).output[0].id).toBe(firstId);
-    expect((secondEvents[1].response as { output: Record<string, unknown>[] }).output[0].id).toBe(secondId);
+    expect(
+      (firstEvents[1].response as { output: Record<string, unknown>[] })
+        .output[0].id,
+    ).toBe(firstId);
+    expect(
+      (secondEvents[1].response as { output: Record<string, unknown>[] })
+        .output[0].id,
+    ).toBe(secondId);
   });
 
   test("does not rewrite function_call fields when a malformed stream reuses a repaired output_index", async () => {
@@ -148,14 +183,20 @@ describe("Responses passthrough item-id repair", () => {
       "data: [DONE]\n\n",
     ].join("");
 
-    const events = await parseSse(await readAll(relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
-      reasoning: ["rs_0"],
-      repairMissingTerminalIds: true,
-    })));
+    const events = await parseSse(
+      await readAll(
+        relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
+          reasoning: ["rs_0"],
+          repairMissingTerminalIds: true,
+        }),
+      ),
+    );
     const reasoning = events[0].item as Record<string, unknown>;
     const functionDelta = events[2];
     const functionDone = events[3].item as Record<string, unknown>;
-    const completed = events[4].response as { output: Record<string, unknown>[] };
+    const completed = events[4].response as {
+      output: Record<string, unknown>[];
+    };
 
     expect(reasoning.id).toMatch(/^rs_ocx_[0-9a-f]+_0$/);
     expect(events[1].item_id).toBe(reasoning.id);
@@ -175,10 +216,14 @@ describe("Responses passthrough item-id repair", () => {
       'data: {"type":"response.output_text.delta","output_index":0,"item_id":"msg_0","delta":"m"}\n\n',
     ].join("");
 
-    const events = await parseSse(await readAll(relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
-      reasoning: ["rs_0"],
-      message: ["msg_0"],
-    })));
+    const events = await parseSse(
+      await readAll(
+        relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
+          reasoning: ["rs_0"],
+          message: ["msg_0"],
+        }),
+      ),
+    );
     const reasoningId = (events[0].item as Record<string, unknown>).id;
     const messageId = (events[1].item as Record<string, unknown>).id;
 
@@ -190,15 +235,17 @@ describe("Responses passthrough item-id repair", () => {
 
   test("preserves untouched SSE blocks byte-for-byte even when repair is enabled", async () => {
     const upstream = [
-      ': gateway heartbeat\r\n',
-      'event: response.function_call_arguments.delta\r\n',
+      ": gateway heartbeat\r\n",
+      "event: response.function_call_arguments.delta\r\n",
       'data:{"type":"response.function_call_arguments.delta","output_index":0,"item_id":"fc_1","call_id":"call_1","delta":"{}"}\r\n\r\n',
-      'data: [DONE]\r\n\r\n',
+      "data: [DONE]\r\n\r\n",
     ].join("");
 
-    const repaired = await readAll(relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
-      reasoning: ["rs_0"],
-    }));
+    const repaired = await readAll(
+      relaySseWithResponsesItemIdRepair(streamFromText(upstream), {
+        reasoning: ["rs_0"],
+      }),
+    );
 
     expect(repaired).toBe(upstream);
   });
@@ -206,7 +253,9 @@ describe("Responses passthrough item-id repair", () => {
   test("reports whether a provider actually opted into repair", () => {
     expect(hasResponsesItemIdRepair(undefined)).toBe(false);
     expect(hasResponsesItemIdRepair({})).toBe(false);
-    expect(hasResponsesItemIdRepair({ repairMissingTerminalIds: true })).toBe(true);
+    expect(hasResponsesItemIdRepair({ repairMissingTerminalIds: true })).toBe(
+      true,
+    );
     expect(hasResponsesItemIdRepair({ message: ["msg_0"] })).toBe(true);
   });
 });

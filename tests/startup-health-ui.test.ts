@@ -11,50 +11,125 @@ import {
 
 describe("startup health UI decisions", () => {
   test("selects the shared risk-detail message", () => {
-    expect(startupRiskDetailKey({ routingKind: "custom-local", shimCoverage: "none" }))
-      .toBe("startup.riskDetailCustomLocal");
-    expect(startupRiskDetailKey({ routingKind: "opencodex-local", shimCoverage: "cli-only" }))
-      .toBe("startup.riskDetailWindowsShim");
-    expect(startupRiskDetailKey({ routingKind: "unknown", shimCoverage: "none" }))
-      .toBe("startup.riskDetail");
+    expect(
+      startupRiskDetailKey({
+        routingKind: "custom-local",
+        shimCoverage: "none",
+      }),
+    ).toBe("startup.riskDetailCustomLocal");
+    expect(
+      startupRiskDetailKey({
+        routingKind: "opencodex-local",
+        shimCoverage: "cli-only",
+      }),
+    ).toBe("startup.riskDetailWindowsShim");
+    expect(
+      startupRiskDetailKey({ routingKind: "unknown", shimCoverage: "none" }),
+    ).toBe("startup.riskDetail");
   });
 
   test("does not suggest an OCX-managed command for externally owned gateways", () => {
-    expect(recommendedStartupCommand({
-      status: "at-risk", routingKind: "custom-local", recommendedCommand: "ocx restore",
-    })).toBeNull();
-    expect(recommendedStartupCommand({
-      status: "at-risk", routingKind: "custom-local", recommendedCommand: null,
-    })).toBeNull();
-    expect(recommendedStartupCommand({
-      status: "at-risk", routingKind: "opencodex-local", recommendedCommand: "ocx service install",
-    })).toBe("ocx service install");
-    expect(recommendedStartupCommand({
-      status: "protected", routingKind: "opencodex-local", recommendedCommand: "ocx service install",
-    })).toBeNull();
+    expect(
+      recommendedStartupCommand({
+        status: "at-risk",
+        routingKind: "custom-local",
+        recommendedCommand: "ocx restore",
+      }),
+    ).toBeNull();
+    expect(
+      recommendedStartupCommand({
+        status: "at-risk",
+        routingKind: "custom-local",
+        recommendedCommand: null,
+      }),
+    ).toBeNull();
+    expect(
+      recommendedStartupCommand({
+        status: "at-risk",
+        routingKind: "opencodex-local",
+        recommendedCommand: "ocx service install",
+      }),
+    ).toBe("ocx service install");
+    expect(
+      recommendedStartupCommand({
+        status: "protected",
+        routingKind: "opencodex-local",
+        recommendedCommand: "ocx service install",
+      }),
+    ).toBeNull();
   });
 
   test("rejects stale or mutation-racing settings polls", () => {
     const started = { request: 4, mutation: 2 };
-    expect(settingsPollMayCommit(started, { request: 4, mutation: 2, mutationInFlight: false })).toBe(true);
-    expect(settingsPollMayCommit(started, { request: 5, mutation: 2, mutationInFlight: false })).toBe(false);
-    expect(settingsPollMayCommit(started, { request: 4, mutation: 3, mutationInFlight: false })).toBe(false);
-    expect(settingsPollMayCommit(started, { request: 4, mutation: 2, mutationInFlight: true })).toBe(false);
+    expect(
+      settingsPollMayCommit(started, {
+        request: 4,
+        mutation: 2,
+        mutationInFlight: false,
+      }),
+    ).toBe(true);
+    expect(
+      settingsPollMayCommit(started, {
+        request: 5,
+        mutation: 2,
+        mutationInFlight: false,
+      }),
+    ).toBe(false);
+    expect(
+      settingsPollMayCommit(started, {
+        request: 4,
+        mutation: 3,
+        mutationInFlight: false,
+      }),
+    ).toBe(false);
+    expect(
+      settingsPollMayCommit(started, {
+        request: 4,
+        mutation: 2,
+        mutationInFlight: true,
+      }),
+    ).toBe(false);
   });
 
   test("keeps payload status when diagnostics are stale and rejects invalid payloads", () => {
     // diagnosticStale is SWR refresh, not a hard read failure — do not map to "error".
-    expect(mapStartupHealthProbe({ status: "protected", diagnosticStale: true })).toBe("protected");
-    expect(mapStartupHealthProbe({ status: "at-risk", diagnosticStale: true })).toBe("at-risk");
-    expect(mapStartupHealthProbe({ status: "native", diagnosticStale: false })).toBe("native");
+    expect(
+      mapStartupHealthProbe({ status: "protected", diagnosticStale: true }),
+    ).toBe("protected");
+    expect(
+      mapStartupHealthProbe({ status: "at-risk", diagnosticStale: true }),
+    ).toBe("at-risk");
+    expect(
+      mapStartupHealthProbe({ status: "native", diagnosticStale: false }),
+    ).toBe("native");
     expect(mapStartupHealthProbe({ status: "nope" })).toBeNull();
   });
 
   test("settings may seed while unknown or hard-error, but not overwrite a real status", () => {
-    expect(seedStartupHealthFromSettings(null, { status: "protected", diagnosticStale: false })).toBe("protected");
-    expect(seedStartupHealthFromSettings("error", { status: "protected", diagnosticStale: false })).toBe("protected");
-    expect(seedStartupHealthFromSettings(null, { status: "at-risk", diagnosticStale: true })).toBe("at-risk");
-    expect(seedStartupHealthFromSettings("at-risk", { status: "protected", diagnosticStale: false })).toBe("at-risk");
+    expect(
+      seedStartupHealthFromSettings(null, {
+        status: "protected",
+        diagnosticStale: false,
+      }),
+    ).toBe("protected");
+    expect(
+      seedStartupHealthFromSettings("error", {
+        status: "protected",
+        diagnosticStale: false,
+      }),
+    ).toBe("protected");
+    expect(
+      seedStartupHealthFromSettings(null, {
+        status: "at-risk",
+        diagnosticStale: true,
+      }),
+    ).toBe("at-risk");
+    expect(
+      seedStartupHealthFromSettings("at-risk", {
+        status: "protected",
+        diagnosticStale: false,
+      }),
+    ).toBe("at-risk");
   });
 });
 
@@ -81,16 +156,20 @@ describe("dashboard poll epochs", () => {
       shadowRequest: { current: 3 },
       shadowMutation: { current: 1 },
     });
-    expect(settingsPollMayCommit(started.settings, {
-      request: started.settings.request,
-      mutation: 2,
-      mutationInFlight: false,
-    })).toBe(false);
-    expect(settingsPollMayCommit(started.shadow, {
-      request: started.shadow.request,
-      mutation: 2,
-      mutationInFlight: false,
-    })).toBe(false);
+    expect(
+      settingsPollMayCommit(started.settings, {
+        request: started.settings.request,
+        mutation: 2,
+        mutationInFlight: false,
+      }),
+    ).toBe(false);
+    expect(
+      settingsPollMayCommit(started.shadow, {
+        request: started.shadow.request,
+        mutation: 2,
+        mutationInFlight: false,
+      }),
+    ).toBe(false);
   });
 
   test("overlapping polls resolving out of order keep only the latest request identity", () => {
@@ -102,16 +181,20 @@ describe("dashboard poll epochs", () => {
     };
     const older = beginPollEpochs(refs);
     const newer = beginPollEpochs(refs);
-    expect(settingsPollMayCommit(older.settings, {
-      request: refs.settingsRequest.current,
-      mutation: 0,
-      mutationInFlight: false,
-    })).toBe(false);
-    expect(settingsPollMayCommit(newer.settings, {
-      request: refs.settingsRequest.current,
-      mutation: 0,
-      mutationInFlight: false,
-    })).toBe(true);
+    expect(
+      settingsPollMayCommit(older.settings, {
+        request: refs.settingsRequest.current,
+        mutation: 0,
+        mutationInFlight: false,
+      }),
+    ).toBe(false);
+    expect(
+      settingsPollMayCommit(newer.settings, {
+        request: refs.settingsRequest.current,
+        mutation: 0,
+        mutationInFlight: false,
+      }),
+    ).toBe(true);
   });
 
   test("project-config diagnostics uses a single 30s owner cadence", () => {

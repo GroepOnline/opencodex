@@ -4,7 +4,9 @@ import type { TFn } from "../src/i18n";
 
 const t: TFn = ((key: string, vars?: Record<string, string | number>) => {
   if (!vars) return key;
-  return `${key}:${Object.entries(vars).map(([k, v]) => `${k}=${v}`).join(",")}`;
+  return `${key}:${Object.entries(vars)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(",")}`;
 }) as TFn;
 
 let originalFetch: typeof globalThis.fetch;
@@ -22,7 +24,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  Object.defineProperty(globalThis, "fetch", { configurable: true, value: originalFetch });
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: originalFetch,
+  });
 });
 
 test("balance changed after modal opened: toast uses authoritative remaining, not a stale snapshot", async () => {

@@ -47,30 +47,42 @@ describe("live provider model discovery (authority + fallback)", () => {
   test("successful live /models is authoritative and drops configured-only ids", async () => {
     const warning = spyOn(console, "warn").mockImplementation(() => {});
     let requested: { url: string; auth: string | undefined } | undefined;
-    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    globalThis.fetch = (async (
+      url: string | URL | Request,
+      init?: RequestInit,
+    ) => {
       requested = {
         url: String(url),
         auth: new Headers(init?.headers).get("authorization") ?? undefined,
       };
-      return new Response(JSON.stringify({
-        data: [
-          { id: "grok-4.5", context_length: 500_000 },
-          { id: "grok-5-preview", context_length: 1_000_000 },
-        ],
-      }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(
+        JSON.stringify({
+          data: [
+            { id: "grok-4.5", context_length: 500_000 },
+            { id: "grok-5-preview", context_length: 1_000_000 },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
     }) as typeof fetch;
 
     try {
       const models = await gatherRoutedModels(config());
-      const ids = models.filter(m => m.provider === PROVIDER).map(m => m.id);
+      const ids = models
+        .filter((m) => m.provider === PROVIDER)
+        .map((m) => m.id);
 
       expect(requested?.url).toBe("https://api.x.ai/v1/models");
       expect(requested?.auth).toBe("Bearer sk-test");
       expect(ids.sort()).toEqual(["grok-4.5", "grok-5-preview"]);
-      expect(models.find(m => m.provider === PROVIDER && m.id === "grok-5-preview")?.contextWindow)
-        .toBe(1_000_000);
-      expect(models.find(m => m.provider === PROVIDER && m.id === "grok-4.5")?.contextWindow)
-        .toBe(500_000);
+      expect(
+        models.find((m) => m.provider === PROVIDER && m.id === "grok-5-preview")
+          ?.contextWindow,
+      ).toBe(1_000_000);
+      expect(
+        models.find((m) => m.provider === PROVIDER && m.id === "grok-4.5")
+          ?.contextWindow,
+      ).toBe(500_000);
       const warningText = warning.mock.calls.flat().join(" ");
       expect(warningText).toContain(PROVIDER);
       expect(warningText).toContain("grok-4.3");
@@ -82,15 +94,18 @@ describe("live provider model discovery (authority + fallback)", () => {
   test("HY3 compatibility guard hides only opencode-go/hy3-preview from live discovery", async () => {
     globalThis.fetch = (async (url: string | URL | Request) => {
       const isOpenCodeGo = String(url).startsWith("https://opencode-go.test/");
-      return new Response(JSON.stringify({
-        data: isOpenCodeGo
-          ? [
-              { id: "glm-5.2" },
-              { id: "hy3-preview" },
-              { id: "future-live-model" },
-            ]
-          : [{ id: "hy3-preview" }],
-      }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(
+        JSON.stringify({
+          data: isOpenCodeGo
+            ? [
+                { id: "glm-5.2" },
+                { id: "hy3-preview" },
+                { id: "future-live-model" },
+              ]
+            : [{ id: "hy3-preview" }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
     }) as typeof fetch;
 
     const models = await gatherRoutedModels({
@@ -110,7 +125,7 @@ describe("live provider model discovery (authority + fallback)", () => {
         }),
       },
     } as unknown as OcxConfig);
-    const slugs = models.map(model => `${model.provider}/${model.id}`);
+    const slugs = models.map((model) => `${model.provider}/${model.id}`);
 
     expect(slugs).not.toContain("opencode-go/hy3-preview");
     expect(slugs).toContain("opencode-go/glm-5.2");
@@ -124,26 +139,31 @@ describe("live provider model discovery (authority + fallback)", () => {
     }) as typeof fetch;
 
     const models = await gatherRoutedModels(config());
-    const ids = models.filter(m => m.provider === PROVIDER).map(m => m.id);
+    const ids = models.filter((m) => m.provider === PROVIDER).map((m) => m.id);
 
     expect(ids.sort()).toEqual(["grok-4.3", "grok-4.5"]);
-    expect(models.find(m => m.provider === PROVIDER && m.id === "grok-4.5")?.contextWindow)
-      .toBe(500_000);
+    expect(
+      models.find((m) => m.provider === PROVIDER && m.id === "grok-4.5")
+        ?.contextWindow,
+    ).toBe(500_000);
   });
 
   test("opencode-free live discovery exposes big-pickle plus -free ids", async () => {
     globalThis.fetch = (async (url: string | URL | Request) => {
       expect(String(url)).toBe("https://opencode.ai/zen/v1/models");
-      return new Response(JSON.stringify({
-        data: [
-          { id: "big-pickle" },
-          { id: "kimi-k2.7-code" },
-          { id: "deepseek-v4-flash-free" },
-          { id: "hy3-free" },
-          { id: "mimo-v2.5-free" },
-          { id: "gpt-oss:120b" },
-        ],
-      }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(
+        JSON.stringify({
+          data: [
+            { id: "big-pickle" },
+            { id: "kimi-k2.7-code" },
+            { id: "deepseek-v4-flash-free" },
+            { id: "hy3-free" },
+            { id: "mimo-v2.5-free" },
+            { id: "gpt-oss:120b" },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
     }) as typeof fetch;
 
     const models = await gatherRoutedModels({
@@ -153,39 +173,59 @@ describe("live provider model discovery (authority + fallback)", () => {
           adapter: "openai-chat",
           authMode: "key",
           keyOptional: true,
-          models: ["big-pickle", "deepseek-v4-flash-free", "mimo-v2.5-free", "north-mini-code-free"],
+          models: [
+            "big-pickle",
+            "deepseek-v4-flash-free",
+            "mimo-v2.5-free",
+            "north-mini-code-free",
+          ],
           liveModels: true,
         }),
       },
     } as unknown as OcxConfig);
 
-    const ids = models.filter(m => m.provider === OPENCODE_FREE_PROVIDER).map(m => m.id).sort();
-    expect(ids).toEqual(["big-pickle", "deepseek-v4-flash-free", "hy3-free", "mimo-v2.5-free", "north-mini-code-free"]);
+    const ids = models
+      .filter((m) => m.provider === OPENCODE_FREE_PROVIDER)
+      .map((m) => m.id)
+      .sort();
+    expect(ids).toEqual([
+      "big-pickle",
+      "deepseek-v4-flash-free",
+      "hy3-free",
+      "mimo-v2.5-free",
+      "north-mini-code-free",
+    ]);
   });
 
   test("non-ok response also falls back to statics (and cooldown clears via clearModelCache)", async () => {
-    globalThis.fetch = (async () => new Response("nope", { status: 500 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response("nope", { status: 500 })) as typeof fetch;
 
     const models = await gatherRoutedModels(config());
-    const ids = models.filter(m => m.provider === PROVIDER).map(m => m.id);
+    const ids = models.filter((m) => m.provider === PROVIDER).map((m) => m.id);
     expect(ids.sort()).toEqual(["grok-4.3", "grok-4.5"]);
   });
 
   test("redirect responses log a credential-safe final-URL hint and fall back", async () => {
     const warning = spyOn(console, "warn").mockImplementation(() => {});
-    const redirectTarget = new URL("https://final.example/v1/models?token=secret#fragment");
+    const redirectTarget = new URL(
+      "https://final.example/v1/models?token=secret#fragment",
+    );
     redirectTarget.username = "user";
     redirectTarget.password = "password";
-    globalThis.fetch = (async () => new Response(null, {
-      status: 302,
-      headers: {
-        location: redirectTarget.toString(),
-      },
-    })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(null, {
+        status: 302,
+        headers: {
+          location: redirectTarget.toString(),
+        },
+      })) as typeof fetch;
 
     try {
       const models = await gatherRoutedModels(config());
-      const ids = models.filter(model => model.provider === PROVIDER).map(model => model.id);
+      const ids = models
+        .filter((model) => model.provider === PROVIDER)
+        .map((model) => model.id);
       const warningText = warning.mock.calls.flat().join(" ");
 
       expect(ids.sort()).toEqual(["grok-4.3", "grok-4.5"]);
@@ -203,7 +243,10 @@ describe("live provider model discovery (authority + fallback)", () => {
     let fetches = 0;
     globalThis.fetch = (async () => {
       fetches += 1;
-      return new Response(JSON.stringify({ data: [{ id: "should-not-load" }] }), { status: 200 });
+      return new Response(
+        JSON.stringify({ data: [{ id: "should-not-load" }] }),
+        { status: 200 },
+      );
     }) as typeof fetch;
 
     try {
@@ -219,8 +262,11 @@ describe("live provider model discovery (authority + fallback)", () => {
         },
       } as unknown as OcxConfig);
 
-      expect(models.filter(model => model.provider === providerName).map(model => model.id))
-        .toEqual(["configured-fallback"]);
+      expect(
+        models
+          .filter((model) => model.provider === providerName)
+          .map((model) => model.id),
+      ).toEqual(["configured-fallback"]);
       expect(fetches).toBe(0);
     } finally {
       clearModelCache(providerName);
@@ -250,7 +296,10 @@ describe("live provider model discovery (authority + fallback)", () => {
       },
     } as unknown as OcxConfig);
 
-    const ids = models.filter(m => m.provider === oauthProvider).map(m => m.id).sort();
+    const ids = models
+      .filter((m) => m.provider === oauthProvider)
+      .map((m) => m.id)
+      .sort();
     expect(ids).toEqual(["claude-opus-4-8", "claude-sonnet-5"]);
     expect(liveFetchCount).toBe(0);
     clearModelCache(oauthProvider);

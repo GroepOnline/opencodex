@@ -10,31 +10,33 @@ export interface ConcurrencyLimits {
  * Lives with the primitives so config validation can compare effective (default-resolved)
  * limits without importing server modules.
  */
-export const DEFAULT_RATE_LIMIT_WEBSOCKET_CONCURRENCY: Readonly<ConcurrencyLimits> = Object.freeze({
-  perPrincipal: 16,
-  global: 128,
-});
+export const DEFAULT_RATE_LIMIT_WEBSOCKET_CONCURRENCY: Readonly<ConcurrencyLimits> =
+  Object.freeze({
+    perPrincipal: 16,
+    global: 128,
+  });
 
 export interface ConcurrencyLimiterOptions {
   maxTrackedPrincipals?: number;
 }
 
-export type ConcurrencyDenyReason = "global_limit" | "principal_limit" | "principal_capacity";
+export type ConcurrencyDenyReason =
+  "global_limit" | "principal_limit" | "principal_capacity";
 
 export type ConcurrencyReservation =
   | {
-    accepted: true;
-    principalCount: number;
-    globalCount: number;
-    release(): void;
-  }
+      accepted: true;
+      principalCount: number;
+      globalCount: number;
+      release(): void;
+    }
   | {
-    accepted: false;
-    reason: ConcurrencyDenyReason;
-    principalCount: number;
-    globalCount: number;
-    retryAfterSeconds: number;
-  };
+      accepted: false;
+      reason: ConcurrencyDenyReason;
+      principalCount: number;
+      globalCount: number;
+      retryAfterSeconds: number;
+    };
 
 export interface ConcurrencyStats {
   accepted: number;
@@ -44,7 +46,8 @@ export interface ConcurrencyStats {
 }
 
 function validateLimit(value: number, name: string): number {
-  if (!Number.isInteger(value) || value < 1) throw new RangeError(`${name} must be a positive integer`);
+  if (!Number.isInteger(value) || value < 1)
+    throw new RangeError(`${name} must be a positive integer`);
   return value;
 }
 
@@ -77,7 +80,10 @@ export class WebSocketConcurrencyLimiter {
     );
   }
 
-  reserve(principal: RateLimitPrincipal, limitsInput: ConcurrencyLimits): ConcurrencyReservation {
+  reserve(
+    principal: RateLimitPrincipal,
+    limitsInput: ConcurrencyLimits,
+  ): ConcurrencyReservation {
     const limits = {
       perPrincipal: validateLimit(limitsInput.perPrincipal, "perPrincipal"),
       global: validateLimit(limitsInput.global, "global"),
@@ -104,8 +110,13 @@ export class WebSocketConcurrencyLimiter {
         retryAfterSeconds: 1,
       });
     }
-    if (currentPrincipal === 0 && this.counts.size >= this.maxTrackedPrincipals) {
-      this.stats.deniedPrincipalCapacity = increment(this.stats.deniedPrincipalCapacity);
+    if (
+      currentPrincipal === 0 &&
+      this.counts.size >= this.maxTrackedPrincipals
+    ) {
+      this.stats.deniedPrincipalCapacity = increment(
+        this.stats.deniedPrincipalCapacity,
+      );
       return Object.freeze({
         accepted: false,
         reason: "principal_capacity",

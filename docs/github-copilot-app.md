@@ -24,11 +24,11 @@ provider that uses a Copilot subscription as a backend.
 
 3. Configure:
 
-   | Field | Value |
-   | --- | --- |
-   | Name | `OpenCodex Gateway` (any label) |
-   | Base URL | `http://127.0.0.1:10100/v1` |
-   | API key | leave blank on loopback; for non-loopback binds use `OPENCODEX_API_AUTH_TOKEN` |
+   | Field    | Value                                                                          |
+   | -------- | ------------------------------------------------------------------------------ |
+   | Name     | `OpenCodex Gateway` (any label)                                                |
+   | Base URL | `http://127.0.0.1:10100/v1`                                                    |
+   | API key  | leave blank on loopback; for non-loopback binds use `OPENCODEX_API_AUTH_TOKEN` |
 
 4. Sync models from the endpoint, or add a model by id (`provider/model`, e.g.
    `anthropic/claude-sonnet-4-6`).
@@ -37,10 +37,10 @@ provider that uses a Copilot subscription as a backend.
 
 ## Endpoints used
 
-| Method | Path | Role |
-| --- | --- | --- |
-| `GET` | `/v1/models` | Model discovery (OpenAI list shape) |
-| `POST` | `/v1/chat/completions` | Chat turns (stream + non-stream) |
+| Method | Path                   | Role                                |
+| ------ | ---------------------- | ----------------------------------- |
+| `GET`  | `/v1/models`           | Model discovery (OpenAI list shape) |
+| `POST` | `/v1/chat/completions` | Chat turns (stream + non-stream)    |
 
 OpenCodex translates Chat Completions into its internal Responses path, so all
 existing providers, routing, OAuth, and sidecars apply.

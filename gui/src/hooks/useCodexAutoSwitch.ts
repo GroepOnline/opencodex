@@ -41,7 +41,9 @@ export function useCodexAutoSwitch(
 ): CodexAutoSwitchController {
   // Seed immediately — paint chrome with the default, but block writes until /active confirms.
   const [threshold, setThreshold] = useState(DEFAULT_AUTO_SWITCH_THRESHOLD);
-  const [draft, setDraftState] = useState(String(DEFAULT_AUTO_SWITCH_THRESHOLD));
+  const [draft, setDraftState] = useState(
+    String(DEFAULT_AUTO_SWITCH_THRESHOLD),
+  );
   const [hydrated, setHydrated] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -65,14 +67,17 @@ export function useCodexAutoSwitch(
     setDraftState(String(next > 0 ? next : lastEnabledRef.current));
   }, []);
 
-  const queueOrApply = useCallback((next: number) => {
-    if (editingRef.current || savingRef.current) {
-      deferredServerValueRef.current = next;
-      return;
-    }
-    deferredServerValueRef.current = null;
-    apply(next);
-  }, [apply]);
+  const queueOrApply = useCallback(
+    (next: number) => {
+      if (editingRef.current || savingRef.current) {
+        deferredServerValueRef.current = next;
+        return;
+      }
+      deferredServerValueRef.current = null;
+      apply(next);
+    },
+    [apply],
+  );
 
   const reconcileDeferred = useCallback((): boolean => {
     const deferred = deferredServerValueRef.current;
@@ -101,76 +106,99 @@ export function useCodexAutoSwitch(
     }, 5000);
   }, []);
 
-  useEffect(() => () => {
-    if (feedbackTimeoutRef.current !== null) {
-      window.clearTimeout(feedbackTimeoutRef.current);
-    }
-  }, []);
+  useEffect(
+    () => () => {
+      if (feedbackTimeoutRef.current !== null) {
+        window.clearTimeout(feedbackTimeoutRef.current);
+      }
+    },
+    [],
+  );
 
   const beginServerRead = useCallback((): number => {
     if (!hydratedRef.current) setLoadError(false);
     return revisionRef.current;
   }, []);
 
-  const acceptServerRead = useCallback((value: unknown, startedRevision: number) => {
-    setLoadError(false);
-    const thresholdValue = extractAutoSwitchThresholdPayload(value);
-    const disposition = autoSwitchThresholdReadDisposition(
-      editingRef.current,
-      savingRef.current,
-      startedRevision,
-      revisionRef.current,
-    );
-    if (disposition === "defer") {
-      deferredServerValueRef.current = normalizeAutoSwitchThreshold(thresholdValue);
-    } else if (disposition === "apply") {
-      queueOrApply(normalizeAutoSwitchThreshold(thresholdValue));
-    }
-  }, [queueOrApply]);
+  const acceptServerRead = useCallback(
+    (value: unknown, startedRevision: number) => {
+      setLoadError(false);
+      const thresholdValue = extractAutoSwitchThresholdPayload(value);
+      const disposition = autoSwitchThresholdReadDisposition(
+        editingRef.current,
+        savingRef.current,
+        startedRevision,
+        revisionRef.current,
+      );
+      if (disposition === "defer") {
+        deferredServerValueRef.current =
+          normalizeAutoSwitchThreshold(thresholdValue);
+      } else if (disposition === "apply") {
+        queueOrApply(normalizeAutoSwitchThreshold(thresholdValue));
+      }
+    },
+    [queueOrApply],
+  );
 
   /**
    * Seed from a value another surface already fetched. Applies ONLY while
    * uninitialized, so it can never disturb a draft, a pending save, or a newer read.
    */
-  const hydrateServerValue = useCallback((value: unknown) => {
-    if (hydratedRef.current) return;
-    if (editingRef.current || savingRef.current) return;
-    setLoadError(false);
-    apply(normalizeAutoSwitchThreshold(extractAutoSwitchThresholdPayload(value)));
-  }, [apply]);
+  const hydrateServerValue = useCallback(
+    (value: unknown) => {
+      if (hydratedRef.current) return;
+      if (editingRef.current || savingRef.current) return;
+      setLoadError(false);
+      apply(
+        normalizeAutoSwitchThreshold(extractAutoSwitchThresholdPayload(value)),
+      );
+    },
+    [apply],
+  );
 
   const rejectServerRead = useCallback(() => {
     if (!hydratedRef.current) setLoadError(true);
   }, []);
 
-  const save = useCallback(async (
-    next: number,
-    previous: number,
-    showSuccess = true,
-  ): Promise<boolean> => {
-    if (savingRef.current) return false;
-    savingRef.current = true;
-    editingRef.current = false;
-    clearFeedback();
-    setSaving(true);
-    revisionRef.current += 1;
-    try {
-      const ok = await putAutoSwitchThreshold(apiBase, next);
+  const save = useCallback(
+    async (
+      next: number,
+      previous: number,
+      showSuccess = true,
+    ): Promise<boolean> => {
+      if (savingRef.current) return false;
+      savingRef.current = true;
+      editingRef.current = false;
+      clearFeedback();
+      setSaving(true);
       revisionRef.current += 1;
-      if (ok) {
-        deferredServerValueRef.current = null;
-        apply(next);
-        if (showSuccess) showFeedback(messages.updated, false);
-      } else {
-        if (!reconcileDeferred()) apply(previous);
-        showFeedback(messages.updateFailed, true);
+      try {
+        const ok = await putAutoSwitchThreshold(apiBase, next);
+        revisionRef.current += 1;
+        if (ok) {
+          deferredServerValueRef.current = null;
+          apply(next);
+          if (showSuccess) showFeedback(messages.updated, false);
+        } else {
+          if (!reconcileDeferred()) apply(previous);
+          showFeedback(messages.updateFailed, true);
+        }
+        return ok;
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
       }
-      return ok;
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
-  }, [apiBase, apply, clearFeedback, messages.updateFailed, messages.updated, reconcileDeferred, showFeedback]);
+    },
+    [
+      apiBase,
+      apply,
+      clearFeedback,
+      messages.updateFailed,
+      messages.updated,
+      reconcileDeferred,
+      showFeedback,
+    ],
+  );
 
   const rejectDraft = useCallback(() => {
     editingRef.current = false;
@@ -216,7 +244,11 @@ export function useCodexAutoSwitch(
     if (!hydratedRef.current || savingRef.current) return false;
     const current = thresholdRef.current;
     editingRef.current = false;
-    const plan = planAutoSwitchToggleWrite(current, draft, lastEnabledRef.current);
+    const plan = planAutoSwitchToggleWrite(
+      current,
+      draft,
+      lastEnabledRef.current,
+    );
     const ok = await save(plan.threshold, current);
     if (!ok) return false;
     lastEnabledRef.current = plan.lastEnabled;
@@ -224,13 +256,16 @@ export function useCodexAutoSwitch(
     return ok;
   }, [draft, save]);
 
-  const setDraft = useCallback((value: string) => {
-    if (!hydratedRef.current) return;
-    editingRef.current = true;
-    cancelledDraftRef.current = false;
-    clearFeedback();
-    setDraftState(value);
-  }, [clearFeedback]);
+  const setDraft = useCallback(
+    (value: string) => {
+      if (!hydratedRef.current) return;
+      editingRef.current = true;
+      cancelledDraftRef.current = false;
+      clearFeedback();
+      setDraftState(value);
+    },
+    [clearFeedback],
+  );
 
   const setEditing = useCallback((editing: boolean) => {
     editingRef.current = editing;

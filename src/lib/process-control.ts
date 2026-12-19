@@ -38,7 +38,14 @@ export interface GracefulStopIo {
 export function gracefulStopHost(hostname: string | undefined): string {
   const trimmed = (hostname ?? "").trim();
   const lower = trimmed.toLowerCase();
-  if (!trimmed || lower === "localhost" || trimmed === "127.0.0.1" || trimmed === "0.0.0.0" || trimmed === "::" || trimmed === "[::]") {
+  if (
+    !trimmed ||
+    lower === "localhost" ||
+    trimmed === "127.0.0.1" ||
+    trimmed === "0.0.0.0" ||
+    trimmed === "::" ||
+    trimmed === "[::]"
+  ) {
     return "127.0.0.1";
   }
   if (lower === "::1" || lower === "[::1]") return "[::1]";
@@ -61,23 +68,34 @@ export type GracefulStopResult = boolean | "refused";
  * or doesn't exit in time — callers fall back to {@link killProxy}. Returns `"refused"`
  * when the proxy declines the stop (HTTP 409), which callers must NOT force past.
  */
-export async function stopProxyGracefully(pid: number, io: GracefulStopIo = {}): Promise<GracefulStopResult> {
+export async function stopProxyGracefully(
+  pid: number,
+  io: GracefulStopIo = {},
+): Promise<GracefulStopResult> {
   const readRuntime = io.readRuntime ?? readRuntimePort;
   const runtime = readRuntime(pid);
   if (!runtime?.port) return false;
   const env = io.env ?? process.env;
   const headers: Record<string, string> = {};
-  const token = configuredAdminToken(env.OPENCODEX_HOME?.trim() || undefined, env as NodeJS.ProcessEnv);
+  const token = configuredAdminToken(
+    env.OPENCODEX_HOME?.trim() || undefined,
+    env as NodeJS.ProcessEnv,
+  );
   if (token) headers["x-opencodex-api-key"] = token;
   const fetchFn = io.fetchFn ?? fetch;
   try {
-    const res = await fetchFn(`http://${gracefulStopHost(runtime.hostname)}:${runtime.port}/api/stop`, {
-      method: "POST",
-      headers,
-      // Hung proxies with many CLOSE_WAIT clients can be slow to accept; give them
-      // longer than a health poll so we prefer drain over taskkill /F.
-      signal: AbortSignal.timeout(io.exitTimeoutMs ? Math.min(io.exitTimeoutMs, 10_000) : 10_000),
-    });
+    const res = await fetchFn(
+      `http://${gracefulStopHost(runtime.hostname)}:${runtime.port}/api/stop`,
+      {
+        method: "POST",
+        headers,
+        // Hung proxies with many CLOSE_WAIT clients can be slow to accept; give them
+        // longer than a health poll so we prefer drain over taskkill /F.
+        signal: AbortSignal.timeout(
+          io.exitTimeoutMs ? Math.min(io.exitTimeoutMs, 10_000) : 10_000,
+        ),
+      },
+    );
     // 409 is the proxy REFUSING to stop (a service installed under another home owns it and
     // would respawn it anyway). That is a policy answer, not a dead endpoint — escalating to
     // SIGTERM here would run the daemon's cleanup and strip shared config out from under the
@@ -111,8 +129,8 @@ export async function stopProxy(pid: number): Promise<void> {
     // The proxy refused on purpose (foreign service owns it). Forcing would strip shared
     // config while that service keeps the proxy alive.
     throw new Error(
-      "The running proxy refused to stop: a service installed under a different "
-      + "CODEX_HOME/OPENCODEX_HOME owns it. Run the stop from that home.",
+      "The running proxy refused to stop: a service installed under a different " +
+        "CODEX_HOME/OPENCODEX_HOME owns it. Run the stop from that home.",
     );
   }
   if (graceful) {
@@ -153,7 +171,10 @@ export function killProxy(pid: number): void {
     // CLOSE_WAIT are then cleared by reclaimListenPort / SetTcpEntry).
     const taskkill = `${process.env.SystemRoot ?? "C:\\Windows"}\\System32\\taskkill.exe`;
     try {
-      execFileSync(taskkill, ["/PID", String(pid), "/T", "/F"], { stdio: "pipe", windowsHide: true });
+      execFileSync(taskkill, ["/PID", String(pid), "/T", "/F"], {
+        stdio: "pipe",
+        windowsHide: true,
+      });
     } catch (err) {
       if (isProcessAlive(pid)) throw err;
     }

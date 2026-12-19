@@ -1551,9 +1551,13 @@ describe("server combo failover 030 activation matrix", () => {
     Date.now = () => now;
     let azureHits = 0;
     let recoveryStarted!: () => void;
-    const started = new Promise<void>(resolve => { recoveryStarted = resolve; });
+    const started = new Promise<void>((resolve) => {
+      recoveryStarted = resolve;
+    });
     let releaseRecovery!: () => void;
-    const recoveryGate = new Promise<void>(resolve => { releaseRecovery = resolve; });
+    const recoveryGate = new Promise<void>((resolve) => {
+      releaseRecovery = resolve;
+    });
     const azure = serve(async () => {
       azureHits += 1;
       if (azureHits === 1) {
@@ -1571,13 +1575,16 @@ describe("server combo failover 030 activation matrix", () => {
       backupHits += 1;
       return chatSuccess("non-Azure backup", "m2");
     });
-    const config = comboConfig({
-      "azure-a": provider("openai-chat", baseUrl(azure), "key-a"),
-      backup: provider("openai-chat", baseUrl(backup), "key-b"),
-    }, [
-      { provider: "azure-a", model: "m1" },
-      { provider: "backup", model: "m2" },
-    ]);
+    const config = comboConfig(
+      {
+        "azure-a": provider("openai-chat", baseUrl(azure), "key-a"),
+        backup: provider("openai-chat", baseUrl(backup), "key-b"),
+      },
+      [
+        { provider: "azure-a", model: "m1" },
+        { provider: "backup", model: "m2" },
+      ],
+    );
 
     expect((await post(config)).status).toBe(200);
     expect(azureHits).toBe(1);
@@ -1590,14 +1597,18 @@ describe("server combo failover 030 activation matrix", () => {
     await started;
     const concurrent = await post(config);
     expect(concurrent.status).toBe(200);
-    expect(JSON.stringify(await concurrent.json())).toContain("non-Azure backup");
+    expect(JSON.stringify(await concurrent.json())).toContain(
+      "non-Azure backup",
+    );
     expect(azureHits).toBe(2);
     expect(backupHits).toBe(2);
 
     releaseRecovery();
     const recoveryResponse = await recovery;
     expect(recoveryResponse.status).toBe(200);
-    expect(JSON.stringify(await recoveryResponse.json())).toContain("azure recovered");
+    expect(JSON.stringify(await recoveryResponse.json())).toContain(
+      "azure recovered",
+    );
     expect(backupHits).toBe(2);
   });
 

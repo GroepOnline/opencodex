@@ -59,10 +59,15 @@ export function sanitizeApiKeyValue(value: unknown): string | undefined {
 }
 
 /** Seed the pool from a legacy bare `apiKey`, and keep `apiKey` mirrored to the active entry. */
-function ensurePool(provider: OcxProviderConfig): NonNullable<OcxProviderConfig["apiKeyPool"]> {
+function ensurePool(
+  provider: OcxProviderConfig,
+): NonNullable<OcxProviderConfig["apiKeyPool"]> {
   if (!provider.apiKeyPool) provider.apiKeyPool = [];
   if (provider.apiKeyPool.length === 0 && provider.apiKey) {
-    provider.apiKeyPool.push({ id: apiKeyPoolEntryId(provider.apiKey), key: provider.apiKey });
+    provider.apiKeyPool.push({
+      id: apiKeyPoolEntryId(provider.apiKey),
+      key: provider.apiKey,
+    });
   }
   return provider.apiKeyPool;
 }
@@ -70,7 +75,7 @@ function ensurePool(provider: OcxProviderConfig): NonNullable<OcxProviderConfig[
 function activeEntryId(provider: OcxProviderConfig): string | null {
   const pool = provider.apiKeyPool ?? [];
   if (pool.length === 0) return null;
-  return (pool.find(e => e.key === provider.apiKey) ?? pool[0]!).id;
+  return (pool.find((e) => e.key === provider.apiKey) ?? pool[0]!).id;
 }
 
 /**
@@ -81,28 +86,33 @@ export function findKeyPoolEntryId(
   provider: Pick<OcxProviderConfig, "authMode" | "apiKey" | "apiKeyPool">,
   liveApiKey?: string,
 ): string | undefined {
-  if (provider.authMode === "oauth" || provider.authMode === "forward") return undefined;
+  if (provider.authMode === "oauth" || provider.authMode === "forward")
+    return undefined;
   const pool = provider.apiKeyPool;
   if (!pool || pool.length === 0) return undefined;
   const live = liveApiKey ?? provider.apiKey;
   if (!live) return undefined;
-  const direct = pool.find(entry => entry.key === live);
+  const direct = pool.find((entry) => entry.key === live);
   if (direct) return direct.id;
-  const resolved = pool.find(entry => {
+  const resolved = pool.find((entry) => {
     const value = resolveEnvValue(entry.key);
     return Boolean(value) && value === live;
   });
   return resolved?.id;
 }
 
-export function listProviderApiKeys(config: OcxConfig, name: string): { activeId: string | null; keys: ProviderApiKeyInfo[] } {
+export function listProviderApiKeys(
+  config: OcxConfig,
+  name: string,
+): { activeId: string | null; keys: ProviderApiKeyInfo[] } {
   const provider = config.providers[name];
-  if (!provider || !isKeyAuthProvider(provider)) return { activeId: null, keys: [] };
+  if (!provider || !isKeyAuthProvider(provider))
+    return { activeId: null, keys: [] };
   const pool = ensurePool(provider);
   const activeId = activeEntryId(provider);
   return {
     activeId,
-    keys: pool.map(entry => ({
+    keys: pool.map((entry) => ({
       id: entry.id,
       ...(entry.label ? { label: entry.label } : {}),
       masked: maskApiKey(entry.key),
@@ -113,19 +123,31 @@ export function listProviderApiKeys(config: OcxConfig, name: string): { activeId
 }
 
 /** Add (or upsert) a key and make it ACTIVE. Persists config. */
-export function addProviderApiKey(config: OcxConfig, name: string, key: string, label?: string): { id: string } | { error: string } {
+export function addProviderApiKey(
+  config: OcxConfig,
+  name: string,
+  key: string,
+  label?: string,
+): { id: string } | { error: string } {
   const provider = config.providers[name];
-  if (!provider || !isKeyAuthProvider(provider)) return { error: "provider does not use API-key auth" };
-  if (typeof key !== "string" || !key.trim()) return { error: "key is required" };
+  if (!provider || !isKeyAuthProvider(provider))
+    return { error: "provider does not use API-key auth" };
+  if (typeof key !== "string" || !key.trim())
+    return { error: "key is required" };
   const trimmed = sanitizeApiKeyValue(key);
   if (!trimmed) return { error: "key must not include line breaks" };
   const pool = ensurePool(provider);
   const id = apiKeyPoolEntryId(trimmed);
-  const existing = pool.find(e => e.id === id);
+  const existing = pool.find((e) => e.id === id);
   if (existing) {
     if (label?.trim()) existing.label = label.trim();
   } else {
-    pool.push({ id, key: trimmed, ...(label?.trim() ? { label: label.trim() } : {}), addedAt: Date.now() });
+    pool.push({
+      id,
+      key: trimmed,
+      ...(label?.trim() ? { label: label.trim() } : {}),
+      addedAt: Date.now(),
+    });
   }
   provider.apiKey = trimmed;
   saveConfigPreservingClaudeCode(config);
@@ -133,10 +155,14 @@ export function addProviderApiKey(config: OcxConfig, name: string, key: string, 
 }
 
 /** Switch the ACTIVE key (mirrors into `provider.apiKey`). Persists config. */
-export function setActiveProviderApiKey(config: OcxConfig, name: string, id: string): boolean {
+export function setActiveProviderApiKey(
+  config: OcxConfig,
+  name: string,
+  id: string,
+): boolean {
   const provider = config.providers[name];
   if (!provider || !isKeyAuthProvider(provider)) return false;
-  const entry = ensurePool(provider).find(e => e.id === id);
+  const entry = ensurePool(provider).find((e) => e.id === id);
   if (!entry) return false;
   provider.apiKey = entry.key;
   saveConfigPreservingClaudeCode(config);
@@ -144,10 +170,15 @@ export function setActiveProviderApiKey(config: OcxConfig, name: string, id: str
 }
 
 /** Rename a key slot without changing its id, secret, or active routing state. */
-export function setProviderApiKeyLabel(config: OcxConfig, name: string, id: string, label: string | undefined): boolean {
+export function setProviderApiKeyLabel(
+  config: OcxConfig,
+  name: string,
+  id: string,
+  label: string | undefined,
+): boolean {
   const provider = config.providers[name];
   if (!provider || !isKeyAuthProvider(provider)) return false;
-  const entry = ensurePool(provider).find(e => e.id === id);
+  const entry = ensurePool(provider).find((e) => e.id === id);
   if (!entry) return false;
   if (label) entry.label = label;
   else delete entry.label;
@@ -156,13 +187,17 @@ export function setProviderApiKeyLabel(config: OcxConfig, name: string, id: stri
 }
 
 /** Remove one key; removing the active one promotes the first remaining. Persists config. */
-export function removeProviderApiKey(config: OcxConfig, name: string, id: string): boolean {
+export function removeProviderApiKey(
+  config: OcxConfig,
+  name: string,
+  id: string,
+): boolean {
   const provider = config.providers[name];
   if (!provider || !isKeyAuthProvider(provider)) return false;
   const pool = ensurePool(provider);
-  const entry = pool.find(e => e.id === id);
+  const entry = pool.find((e) => e.id === id);
   if (!entry) return false;
-  provider.apiKeyPool = pool.filter(e => e.id !== id);
+  provider.apiKeyPool = pool.filter((e) => e.id !== id);
   if (provider.apiKey === entry.key) {
     const next = provider.apiKeyPool[0];
     if (next) provider.apiKey = next.key;

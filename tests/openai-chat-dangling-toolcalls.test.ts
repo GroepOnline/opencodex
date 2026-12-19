@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { createOpenAIChatAdapter } from "../src/adapters/openai-chat";
-import type { OcxMessage, OcxParsedRequest, OcxProviderConfig } from "../src/types";
+import type {
+  OcxMessage,
+  OcxParsedRequest,
+  OcxProviderConfig,
+} from "../src/types";
 
 // 260718 dangling tool_calls hardening (devlog/_plan/260718_dangling_toolcall_hardening):
 // strict chat providers (Kimi/Moonshot) 400 unless every assistant tool_call is answered
@@ -28,7 +32,9 @@ function wire(messages: OcxMessage[]): ChatMsg[] {
     stream: false,
     options: {},
   };
-  const req = createOpenAIChatAdapter(provider).buildRequest(parsed) as { body: string };
+  const req = createOpenAIChatAdapter(provider).buildRequest(parsed) as {
+    body: string;
+  };
   return (JSON.parse(req.body) as { messages: ChatMsg[] }).messages;
 }
 
@@ -40,19 +46,34 @@ function developer(text: string): OcxMessage {
   return { role: "developer", content: text, timestamp: 0 };
 }
 
-function assistantWithCalls(calls: { id: string; name: string }[], text = ""): OcxMessage {
+function assistantWithCalls(
+  calls: { id: string; name: string }[],
+  text = "",
+): OcxMessage {
   return {
     role: "assistant",
     content: [
       ...(text ? [{ type: "text" as const, text }] : []),
-      ...calls.map(c => ({ type: "toolCall" as const, id: c.id, name: c.name, arguments: {} })),
+      ...calls.map((c) => ({
+        type: "toolCall" as const,
+        id: c.id,
+        name: c.name,
+        arguments: {},
+      })),
     ],
     timestamp: 0,
   };
 }
 
 function toolResult(callId: string, name: string, output = "ok"): OcxMessage {
-  return { role: "toolResult", toolCallId: callId, toolName: name, content: output, isError: false, timestamp: 0 };
+  return {
+    role: "toolResult",
+    toolCallId: callId,
+    toolName: name,
+    content: output,
+    isError: false,
+    timestamp: 0,
+  };
 }
 
 /** Wire invariant (T9): every assistant tool_call block is answered immediately and
@@ -67,11 +88,11 @@ function assertWireInvariants(messages: ChatMsg[]): void {
       while (j >= 0 && messages[j].role === "tool") j--;
       expect(j).toBeGreaterThanOrEqual(0);
       expect(messages[j].role).toBe("assistant");
-      const ids = (messages[j].tool_calls ?? []).map(tc => tc.id);
+      const ids = (messages[j].tool_calls ?? []).map((tc) => tc.id);
       expect(ids).toContain(m.tool_call_id);
     }
     if (m.role === "assistant" && m.tool_calls && m.tool_calls.length > 0) {
-      const ids = m.tool_calls.map(tc => tc.id);
+      const ids = m.tool_calls.map((tc) => tc.id);
       for (const id of ids) {
         expect(typeof id).toBe("string");
         expect(id.length).toBeGreaterThan(0);
@@ -80,8 +101,10 @@ function assertWireInvariants(messages: ChatMsg[]): void {
       }
       // exactly the next ids.length messages must be tool answers with the same multiset
       const answers = messages.slice(i + 1, i + 1 + ids.length);
-      expect(answers.every(a => a.role === "tool")).toBe(true);
-      expect(answers.map(a => a.tool_call_id).sort()).toEqual([...ids].sort());
+      expect(answers.every((a) => a.role === "tool")).toBe(true);
+      expect(answers.map((a) => a.tool_call_id).sort()).toEqual(
+        [...ids].sort(),
+      );
       // no other role inside the block
       const barrier = messages[i + 1 + ids.length];
       if (barrier) expect(barrier.role).not.toBe("tool");
@@ -99,17 +122,26 @@ describe("openai-chat dangling tool_calls hardening", () => {
       user("next"),
     ]);
     assertWireInvariants(messages);
-    const roles = messages.map(m => m.role);
-    expect(messages[0]).toEqual({ role: "system", content: "[injected guidance]" });
+    const roles = messages.map((m) => m.role);
+    expect(messages[0]).toEqual({
+      role: "system",
+      content: "[injected guidance]",
+    });
     // canonical history order: assistant, tool(real), user; no in-history system barrier
     const aIdx = roles.indexOf("assistant");
     expect(roles[aIdx + 1]).toBe("tool");
     expect(messages[aIdx + 1].tool_call_id).toBe("call_x");
     expect(messages[aIdx + 1].content).toBe('{"answers":{}}');
     expect(roles[aIdx + 2]).toBe("user");
-    expect(messages.slice(1).some(m => m.role === "system")).toBe(false);
+    expect(messages.slice(1).some((m) => m.role === "system")).toBe(false);
     // no synthetic result fabricated for an answered call
-    expect(messages.some(m => typeof m.content === "string" && m.content.includes("no tool result was recorded"))).toBe(false);
+    expect(
+      messages.some(
+        (m) =>
+          typeof m.content === "string" &&
+          m.content.includes("no tool result was recorded"),
+      ),
+    ).toBe(false);
   });
 
   test("T2 trailing dangle: unanswered call closes with a synthetic result at the end", () => {
@@ -134,8 +166,12 @@ describe("openai-chat dangling tool_calls hardening", () => {
       assistantWithCalls([], "done"),
     ]);
     assertWireInvariants(messages);
-    expect(messages.filter(m => m.role === "tool")).toHaveLength(1);
-    expect(messages.some(m => String(m.content).includes("no tool result was recorded"))).toBe(false);
+    expect(messages.filter((m) => m.role === "tool")).toHaveLength(1);
+    expect(
+      messages.some((m) =>
+        String(m.content).includes("no tool result was recorded"),
+      ),
+    ).toBe(false);
   });
 
   test("T4 orphan result with no call anywhere keeps the fake-assistant repair", () => {
@@ -144,7 +180,7 @@ describe("openai-chat dangling tool_calls hardening", () => {
       toolResult("call_ghost", "exec_command"),
     ]);
     assertWireInvariants(messages);
-    const aIdx = messages.findIndex(m => m.role === "assistant");
+    const aIdx = messages.findIndex((m) => m.role === "assistant");
     expect(messages[aIdx].tool_calls?.[0].id).toBe("call_ghost");
     expect(messages[aIdx + 1].role).toBe("tool");
     expect(messages[aIdx + 1].tool_call_id).toBe("call_ghost");
@@ -153,22 +189,31 @@ describe("openai-chat dangling tool_calls hardening", () => {
   test("T5 parallel calls with partial results: matched attach, remainder synthesized at round close", () => {
     const messages = wire([
       user("hi"),
-      assistantWithCalls([{ id: "call_1", name: "exec_command" }, { id: "call_2", name: "view_image" }]),
+      assistantWithCalls([
+        { id: "call_1", name: "exec_command" },
+        { id: "call_2", name: "view_image" },
+      ]),
       toolResult("call_2", "view_image", "img-ok"),
       developer("barrier while call_1 pending"),
       assistantWithCalls([], "next turn"),
     ]);
     assertWireInvariants(messages);
-    const aIdx = messages.findIndex(m => m.role === "assistant");
+    const aIdx = messages.findIndex((m) => m.role === "assistant");
     const block = messages.slice(aIdx + 1, aIdx + 3);
-    expect(block.map(m => m.tool_call_id).sort()).toEqual(["call_1", "call_2"]);
-    const synth = block.find(m => m.tool_call_id === "call_1");
+    expect(block.map((m) => m.tool_call_id).sort()).toEqual([
+      "call_1",
+      "call_2",
+    ]);
+    const synth = block.find((m) => m.tool_call_id === "call_1");
     expect(String(synth?.content)).toContain("no tool result was recorded");
-    const real = block.find(m => m.tool_call_id === "call_2");
+    const real = block.find((m) => m.tool_call_id === "call_2");
     expect(real?.content).toBe("img-ok");
-    expect(messages[0]).toEqual({ role: "system", content: "barrier while call_1 pending" });
+    expect(messages[0]).toEqual({
+      role: "system",
+      content: "barrier while call_1 pending",
+    });
     expect(messages[aIdx + 3].role).toBe("assistant");
-    expect(messages.slice(1).some(m => m.role === "system")).toBe(false);
+    expect(messages.slice(1).some((m) => m.role === "system")).toBe(false);
   });
 
   test("T6 mismatched result while calls pending: round closes synthetically, then orphan pair", () => {
@@ -179,14 +224,21 @@ describe("openai-chat dangling tool_calls hardening", () => {
       toolResult("call_unknown", "exec_command", "mystery"),
     ]);
     assertWireInvariants(messages);
-    const aIdx = messages.findIndex(m => m.role === "assistant");
+    const aIdx = messages.findIndex((m) => m.role === "assistant");
     expect(messages[aIdx + 1].role).toBe("tool");
     expect(messages[aIdx + 1].tool_call_id).toBe("call_p");
-    expect(String(messages[aIdx + 1].content)).toContain("no tool result was recorded");
-    expect(messages[0]).toEqual({ role: "system", content: "deferred barrier" });
+    expect(String(messages[aIdx + 1].content)).toContain(
+      "no tool result was recorded",
+    );
+    expect(messages[0]).toEqual({
+      role: "system",
+      content: "deferred barrier",
+    });
     expect(messages[aIdx + 2].role).toBe("assistant");
-    expect(messages.slice(1).some(m => m.role === "system")).toBe(false);
-    const orphanIdx = messages.findIndex((m, i) => i > aIdx && m.role === "assistant");
+    expect(messages.slice(1).some((m) => m.role === "system")).toBe(false);
+    const orphanIdx = messages.findIndex(
+      (m, i) => i > aIdx && m.role === "assistant",
+    );
     expect(messages[orphanIdx].tool_calls?.[0].id).toBe("call_unknown");
     expect(messages[orphanIdx + 1].tool_call_id).toBe("call_unknown");
   });
@@ -209,7 +261,7 @@ describe("openai-chat dangling tool_calls hardening", () => {
       assistantWithCalls([{ id: "", name: "exec_command" }]),
     ]);
     assertWireInvariants(messages);
-    const aIdx = messages.findIndex(m => m.role === "assistant");
+    const aIdx = messages.findIndex((m) => m.role === "assistant");
     const minted = messages[aIdx].tool_calls?.[0].id ?? "";
     expect(minted).toMatch(/^call_ocx_minted_\d+$/);
     expect(messages[aIdx + 1].tool_call_id).toBe(minted);

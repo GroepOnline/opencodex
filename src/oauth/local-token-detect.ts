@@ -17,14 +17,21 @@ export function detectGrokCliToken(): OAuthCredentials | null {
   if (!existsSync(authPath)) return null;
 
   try {
-    const raw = JSON.parse(readFileSync(authPath, "utf8")) as Record<string, Record<string, unknown>>;
+    const raw = JSON.parse(readFileSync(authPath, "utf8")) as Record<
+      string,
+      Record<string, unknown>
+    >;
 
-    const entry = Object.entries(raw).find(([key]) => key.startsWith(XAI_AUTH_KEY_PREFIX))?.[1];
+    const entry = Object.entries(raw).find(([key]) =>
+      key.startsWith(XAI_AUTH_KEY_PREFIX),
+    )?.[1];
     if (!entry?.key || !entry?.refresh_token) return null;
 
     const accessToken = entry.key as string;
     const refreshToken = entry.refresh_token as string;
-    const expiresAt = entry.expires_at ? new Date(entry.expires_at as string).getTime() : 0;
+    const expiresAt = entry.expires_at
+      ? new Date(entry.expires_at as string).getTime()
+      : 0;
 
     return {
       refresh: refreshToken,
@@ -39,13 +46,23 @@ export function detectGrokCliToken(): OAuthCredentials | null {
   }
 }
 
-export function hasComparableGrokIdentity(stored: OAuthCredentials, disk: OAuthCredentials): boolean {
-  return Boolean((stored.accountId && disk.accountId) || (stored.email && disk.email));
+export function hasComparableGrokIdentity(
+  stored: OAuthCredentials,
+  disk: OAuthCredentials,
+): boolean {
+  return Boolean(
+    (stored.accountId && disk.accountId) || (stored.email && disk.email),
+  );
 }
 
-export function isSameGrokIdentity(stored: OAuthCredentials, disk: OAuthCredentials): boolean {
-  if (stored.accountId && disk.accountId) return stored.accountId === disk.accountId;
-  if (stored.email && disk.email) return stored.email.toLowerCase() === disk.email.toLowerCase();
+export function isSameGrokIdentity(
+  stored: OAuthCredentials,
+  disk: OAuthCredentials,
+): boolean {
+  if (stored.accountId && disk.accountId)
+    return stored.accountId === disk.accountId;
+  if (stored.email && disk.email)
+    return stored.email.toLowerCase() === disk.email.toLowerCase();
   return false;
 }
 
@@ -71,9 +88,14 @@ function claudeConfigDir(): string {
 function readClaudeKeychain(): string | null {
   if (process.platform !== "darwin") return null;
   try {
-    return execSync(`security find-generic-password -s "${CLAUDE_KEYCHAIN_SERVICE}" -w`, {
-      encoding: "utf8", timeout: 5000, stdio: ["pipe", "pipe", "pipe"],
-    }).trim();
+    return execSync(
+      `security find-generic-password -s "${CLAUDE_KEYCHAIN_SERVICE}" -w`,
+      {
+        encoding: "utf8",
+        timeout: 5000,
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    ).trim();
   } catch {
     return null;
   }
@@ -99,16 +121,28 @@ export function readClaudeCredentialsFile(): string | null {
 function readClaudeSecureStorage(): string | null {
   // An explicit config-dir override identifies a separate Claude installation/profile.
   // Do not let the default macOS Keychain entry shadow that requested credential file.
-  if (process.env.CLAUDE_CONFIG_DIR?.trim()) return readClaudeCredentialsFile() ?? readClaudeKeychain();
+  if (process.env.CLAUDE_CONFIG_DIR?.trim())
+    return readClaudeCredentialsFile() ?? readClaudeKeychain();
   return readClaudeKeychain() ?? readClaudeCredentialsFile();
 }
 
 export function parseClaudeOauthPayload(raw: string): OAuthCredentials | null {
   try {
-    const data = JSON.parse(raw) as { claudeAiOauth?: { accessToken?: string; refreshToken?: string; expiresAt?: number } };
+    const data = JSON.parse(raw) as {
+      claudeAiOauth?: {
+        accessToken?: string;
+        refreshToken?: string;
+        expiresAt?: number;
+      };
+    };
     const o = data.claudeAiOauth;
     if (!o?.accessToken || !o?.refreshToken) return null;
-    return { access: o.accessToken, refresh: o.refreshToken, expires: o.expiresAt ?? 0, source: "local-cli" };
+    return {
+      access: o.accessToken,
+      refresh: o.refreshToken,
+      expires: o.expiresAt ?? 0,
+      source: "local-cli",
+    };
   } catch {
     return null;
   }

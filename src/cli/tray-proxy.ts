@@ -1,4 +1,6 @@
-export interface TrayProxyLive { port: number }
+export interface TrayProxyLive {
+  port: number;
+}
 
 export interface TrayProxyServiceState {
   installed: boolean;
@@ -17,7 +19,9 @@ export interface TrayProxyStartIo {
 }
 
 /** Side-effect coordinator for the tray's fixed proxy-start action. */
-export async function runTrayProxyStart(io: TrayProxyStartIo): Promise<boolean> {
+export async function runTrayProxyStart(
+  io: TrayProxyStartIo,
+): Promise<boolean> {
   const live = await io.findLive();
   if (live) {
     io.info(`Proxy already running on port ${live.port}.`);
@@ -26,7 +30,9 @@ export async function runTrayProxyStart(io: TrayProxyStartIo): Promise<boolean> 
 
   const service = io.diagnoseService();
   if (service.installed && !service.startable) {
-    io.error(`Cannot start from the tray because the installed service is not viable: ${service.summary}`);
+    io.error(
+      `Cannot start from the tray because the installed service is not viable: ${service.summary}`,
+    );
     io.error("Repair or remove the service before starting a direct proxy.");
     return false;
   }
@@ -47,6 +53,6 @@ export async function runTrayProxyRestart(io: {
   stop: () => boolean | Promise<boolean>;
   start: () => boolean | Promise<boolean>;
 }): Promise<boolean> {
-  if (!await io.stop()) return false;
+  if (!(await io.stop())) return false;
   return io.start();
 }

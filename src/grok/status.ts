@@ -14,7 +14,8 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const BEGIN_MARKER = "# >>> opencodex managed block — do not edit (removed by `ocx stop`) >>>";
+const BEGIN_MARKER =
+  "# >>> opencodex managed block — do not edit (removed by `ocx stop`) >>>";
 const END_MARKER = "# <<< opencodex managed block <<<";
 
 export interface GrokStatusModel {
@@ -58,7 +59,8 @@ export function readGrokStatus(opts: { grokHome?: string } = {}): GrokStatus {
 
   const begin = content.indexOf(BEGIN_MARKER);
   const end = content.indexOf(END_MARKER, begin + 1);
-  if (begin < 0 || end < 0) return { configPath, present: false, baseUrl: null, models: [] };
+  if (begin < 0 || end < 0)
+    return { configPath, present: false, baseUrl: null, models: [] };
 
   const region = content.slice(begin + BEGIN_MARKER.length, end);
   const models: GrokStatusModel[] = [];
@@ -84,7 +86,12 @@ export function readGrokStatus(opts: { grokHome?: string } = {}): GrokStatus {
     }
   }
 
-  return { configPath, present: true, baseUrl, models: models.filter(model => model.id) };
+  return {
+    configPath,
+    present: true,
+    baseUrl,
+    models: models.filter((model) => model.id),
+  };
 }
 
 /**
@@ -105,7 +112,12 @@ export function grokFenceEndpointDrift(
   livePort: number | undefined,
 ): { fencePort: number; livePort: number } | null {
   if (!status.present || !status.baseUrl) return null;
-  if (typeof livePort !== "number" || !Number.isFinite(livePort) || livePort <= 0) return null;
+  if (
+    typeof livePort !== "number" ||
+    !Number.isFinite(livePort) ||
+    livePort <= 0
+  )
+    return null;
   let fencePort: number;
   try {
     const url = new URL(status.baseUrl);

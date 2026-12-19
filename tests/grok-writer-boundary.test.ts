@@ -30,8 +30,9 @@ test("only src/grok/inject.ts writes a grok config.toml", () => {
     // A GROK TOML writer: touches a grok-home-resolved config.toml AND a write
     // primitive. Codex's own ~/.codex/config.toml writers (codex/inject.ts, journal,
     // service) match neither side of the grok-home pattern and must not trip this.
-    const mentionsGrokToml = content.includes("config.toml")
-      && (content.includes("grokHome") || content.includes("GROK_HOME"));
+    const mentionsGrokToml =
+      content.includes("config.toml") &&
+      (content.includes("grokHome") || content.includes("GROK_HOME"));
     const writes = /atomicWriteFile|writeFileSync|writeFile\(/.test(content);
     if (mentionsGrokToml && writes) writers.push(path);
   }
@@ -39,8 +40,14 @@ test("only src/grok/inject.ts writes a grok config.toml", () => {
 });
 
 test("the management routes reach the writer only through syncGrokConfig", () => {
-  const parent = readFileSync(join(SRC, "server/management/agent-settings-routes.ts"), "utf8");
-  const routes = readFileSync(join(SRC, "server/management/grok-routes.ts"), "utf8");
+  const parent = readFileSync(
+    join(SRC, "server/management/agent-settings-routes.ts"),
+    "utf8",
+  );
+  const routes = readFileSync(
+    join(SRC, "server/management/grok-routes.ts"),
+    "utf8",
+  );
   expect(parent).toContain("await handleGrokRoutes(ctx)");
   expect(parent).not.toContain("syncGrokConfig");
   expect(routes).toContain("syncGrokConfig");

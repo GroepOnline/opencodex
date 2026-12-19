@@ -50,7 +50,9 @@ export default function HeroCanvas() {
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
   const isPhone = useMedia("(max-width: 767px)");
   const [visible, setVisible] = useState(
-    typeof document === "undefined" ? true : document.visibilityState === "visible",
+    typeof document === "undefined"
+      ? true
+      : document.visibilityState === "visible",
   );
 
   useEffect(() => {

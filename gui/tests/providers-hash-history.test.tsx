@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, expect, test, describe } from "bun:test";
 import { Window } from "happy-dom";
-import { normalizeHashPath, replaceHash, navigateHash } from "../src/hash-routing";
-import { canonicalHashFor, readRouteFromHash, resolveAppHashChange } from "../src/app-routing";
+import {
+  normalizeHashPath,
+  replaceHash,
+  navigateHash,
+} from "../src/hash-routing";
+import {
+  canonicalHashFor,
+  readRouteFromHash,
+  resolveAppHashChange,
+} from "../src/app-routing";
 
 /**
  * Hash routing contract after WP5 removed the Classic/Workspace split.
@@ -18,7 +26,9 @@ describe("hash helpers", () => {
   const keys = ["window", "document"] as const;
 
   beforeEach(() => {
-    previous = Object.fromEntries(keys.map((k) => [k, Reflect.get(globalThis, k)]));
+    previous = Object.fromEntries(
+      keys.map((k) => [k, Reflect.get(globalThis, k)]),
+    );
     win = new Window({ url: "http://localhost/#providers" });
     Object.defineProperties(globalThis, {
       window: { configurable: true, value: win },
@@ -27,7 +37,11 @@ describe("hash helpers", () => {
   });
 
   afterEach(() => {
-    for (const k of keys) Object.defineProperty(globalThis, k, { configurable: true, value: previous[k] });
+    for (const k of keys)
+      Object.defineProperty(globalThis, k, {
+        configurable: true,
+        value: previous[k],
+      });
   });
 
   test("normalizeHashPath strips the leading marker in both forms", () => {
@@ -53,10 +67,21 @@ describe("hash helpers", () => {
 
 describe("route resolution", () => {
   test("bare view hashes and valid subs resolve without a rewrite", () => {
-    for (const view of ["leveranciers", "modellen", "verkeer", "verbruik", "systeem"]) {
+    for (const view of [
+      "leveranciers",
+      "modellen",
+      "verkeer",
+      "verbruik",
+      "systeem",
+    ]) {
       expect(resolveAppHashChange(view).replaceTo).toBeNull();
     }
-    for (const sub of ["leveranciers/claude", "modellen/combos", "verkeer/debug", "systeem/storage"]) {
+    for (const sub of [
+      "leveranciers/claude",
+      "modellen/combos",
+      "verkeer/debug",
+      "systeem/storage",
+    ]) {
       expect(resolveAppHashChange(sub).replaceTo).toBeNull();
     }
   });
@@ -114,20 +139,35 @@ describe("route resolution", () => {
   });
 
   test("legacy heads with unknown tails collapse to the head's new home", () => {
-    expect(resolveAppHashChange("codex-auth/accounts").replaceTo).toBe("leveranciers");
-    expect(resolveAppHashChange("providers/nope").replaceTo).toBe("leveranciers");
+    expect(resolveAppHashChange("codex-auth/accounts").replaceTo).toBe(
+      "leveranciers",
+    );
+    expect(resolveAppHashChange("providers/nope").replaceTo).toBe(
+      "leveranciers",
+    );
     expect(resolveAppHashChange("models/nope").replaceTo).toBe("modellen");
   });
 
   test("unknown view subs normalise to the bare view", () => {
-    expect(resolveAppHashChange("leveranciers/nope").replaceTo).toBe("leveranciers");
+    expect(resolveAppHashChange("leveranciers/nope").replaceTo).toBe(
+      "leveranciers",
+    );
     expect(resolveAppHashChange("systeem/nope").replaceTo).toBe("systeem");
   });
 
   test("landing only accepts the exact canonical hash", () => {
-    expect(readRouteFromHash("#landing")).toEqual({ view: "landing", sub: null });
-    expect(readRouteFromHash("#landing/")).toEqual({ view: "dashboard", sub: null });
-    expect(readRouteFromHash("#landing/pricing")).toEqual({ view: "dashboard", sub: null });
+    expect(readRouteFromHash("#landing")).toEqual({
+      view: "landing",
+      sub: null,
+    });
+    expect(readRouteFromHash("#landing/")).toEqual({
+      view: "dashboard",
+      sub: null,
+    });
+    expect(readRouteFromHash("#landing/pricing")).toEqual({
+      view: "dashboard",
+      sub: null,
+    });
   });
 
   test("an unknown hash falls back to Dashboard", () => {
@@ -136,9 +176,14 @@ describe("route resolution", () => {
   });
 });
 
-
 describe("useAppRouteState (real hook)", () => {
-  const globals = ["document", "window", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT"] as const;
+  const globals = [
+    "document",
+    "window",
+    "navigator",
+    "localStorage",
+    "IS_REACT_ACT_ENVIRONMENT",
+  ] as const;
   let previous: Record<(typeof globals)[number], unknown>;
   let win: Window;
   let host: HTMLElement;
@@ -152,7 +197,9 @@ describe("useAppRouteState (real hook)", () => {
       navigator: { configurable: true, value: win.navigator },
       localStorage: { configurable: true, value: storage ?? win.localStorage },
     });
-    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    (
+      globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true;
     host = win.document.createElement("div") as unknown as HTMLElement;
     win.document.body.appendChild(host as never);
 
@@ -163,7 +210,9 @@ describe("useAppRouteState (real hook)", () => {
       import("react-dom/client"),
       import("../src/use-app-route-state"),
     ]);
-    const seen: { current: ReturnType<typeof useAppRouteState> | null } = { current: null };
+    const seen: { current: ReturnType<typeof useAppRouteState> | null } = {
+      current: null,
+    };
     function Probe() {
       seen.current = useAppRouteState();
       return null;
@@ -172,23 +221,32 @@ describe("useAppRouteState (real hook)", () => {
       root = createRoot(host);
       root.render(<Probe />);
     });
-    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
     return { seen, act };
   }
 
   beforeEach(() => {
-    previous = Object.fromEntries(globals.map((k) => [k, Reflect.get(globalThis, k)])) as typeof previous;
+    previous = Object.fromEntries(
+      globals.map((k) => [k, Reflect.get(globalThis, k)]),
+    ) as typeof previous;
   });
 
   afterEach(async () => {
     if (root) {
       const current = root;
       const { act } = await import("react");
-      await act(async () => { current.unmount(); });
+      await act(async () => {
+        current.unmount();
+      });
       root = null;
     }
     for (const key of globals) {
-      Object.defineProperty(globalThis, key, { configurable: true, value: previous[key] });
+      Object.defineProperty(globalThis, key, {
+        configurable: true,
+        value: previous[key],
+      });
     }
   });
 
@@ -198,7 +256,9 @@ describe("useAppRouteState (real hook)", () => {
     // Build a real prior entry, then navigate onto the legacy hash the way a bookmark
     // or a pasted link would.
     const baseline = win.history.length;
-    await act(async () => { seen.current!.navigateTo({ view: "modellen", sub: null }); });
+    await act(async () => {
+      seen.current!.navigateTo({ view: "modellen", sub: null });
+    });
     expect(win.history.length).toBeGreaterThan(baseline);
 
     const beforeLegacy = win.history.length;
@@ -263,9 +323,15 @@ describe("useAppRouteState (real hook)", () => {
 
   test("a throwing storage does not break routing", async () => {
     const throwing = {
-      getItem: () => { throw new Error("blocked"); },
-      setItem: () => { throw new Error("blocked"); },
-      removeItem: () => { throw new Error("blocked"); },
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+      removeItem: () => {
+        throw new Error("blocked");
+      },
     } as unknown as Storage;
 
     const { seen } = await mountAt("#providers/workspace", throwing);

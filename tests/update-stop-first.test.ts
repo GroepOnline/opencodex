@@ -2,25 +2,45 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const updateSource = readFileSync(join(import.meta.dir, "..", "src", "update", "index.ts"), "utf8");
-const launcherSource = readFileSync(join(import.meta.dir, "..", "bin", "ocx.mjs"), "utf8");
-const serverSource = readFileSync(join(import.meta.dir, "..", "src", "server", "index.ts"), "utf8");
-const cliSource = readFileSync(join(import.meta.dir, "..", "src", "cli", "index.ts"), "utf8");
+const updateSource = readFileSync(
+  join(import.meta.dir, "..", "src", "update", "index.ts"),
+  "utf8",
+);
+const launcherSource = readFileSync(
+  join(import.meta.dir, "..", "bin", "ocx.mjs"),
+  "utf8",
+);
+const serverSource = readFileSync(
+  join(import.meta.dir, "..", "src", "server", "index.ts"),
+  "utf8",
+);
+const cliSource = readFileSync(
+  join(import.meta.dir, "..", "src", "cli", "index.ts"),
+  "utf8",
+);
 
 describe("update stops the running proxy before replacing files", () => {
   test("bun/source update path gates on the pid file and spawns 'stop' before the package manager", () => {
-    expect(updateSource).toContain('spawnSync(process.execPath, [process.argv[1], "stop"]');
+    expect(updateSource).toContain(
+      'spawnSync(process.execPath, [process.argv[1], "stop"]',
+    );
     const stopAt = updateSource.indexOf('[process.argv[1], "stop"]');
     const updateAt = updateSource.indexOf("spawnSync(target.bin, target.args");
     expect(stopAt).toBeGreaterThan(-1);
     expect(updateAt).toBeGreaterThan(-1);
     expect(stopAt).toBeLessThan(updateAt);
-    expect(updateSource).toContain("if (serviceWasInstalled || readPid() || readRuntimePort())");
+    expect(updateSource).toContain(
+      "if (serviceWasInstalled || readPid() || readRuntimePort())",
+    );
   });
 
   test("integrity pre-flight runs BEFORE the stop so anomalous metadata never unloads the proxy", () => {
-    const gateAt = updateSource.indexOf("const integrity = checkUpdatePackageIntegrity(latest);");
-    const abortAt = updateSource.indexOf("aborting the update before stopping the proxy");
+    const gateAt = updateSource.indexOf(
+      "const integrity = checkUpdatePackageIntegrity(latest);",
+    );
+    const abortAt = updateSource.indexOf(
+      "aborting the update before stopping the proxy",
+    );
     const stopAt = updateSource.indexOf('[process.argv[1], "stop"]');
     expect(gateAt).toBeGreaterThan(-1);
     expect(abortAt).toBeGreaterThan(-1);
@@ -29,20 +49,32 @@ describe("update stops the running proxy before replacing files", () => {
   });
 
   test("npm launcher update path stops via its own launcher path before npm install", () => {
-    expect(launcherSource).toContain('spawnSync(process.execPath, [launcher, "stop"]');
+    expect(launcherSource).toContain(
+      'spawnSync(process.execPath, [launcher, "stop"]',
+    );
     const stopAt = launcherSource.indexOf('[launcher, "stop"]');
-    const installAt = launcherSource.indexOf("spawnSync(installInvocation.file, installInvocation.args");
+    const installAt = launcherSource.indexOf(
+      "spawnSync(installInvocation.file, installInvocation.args",
+    );
     expect(stopAt).toBeGreaterThan(-1);
     expect(installAt).toBeGreaterThan(-1);
     expect(stopAt).toBeLessThan(installAt);
-    expect(launcherSource).toContain('existsSync(join(configDir(), "ocx.pid"))');
-    expect(launcherSource).toContain('existsSync(join(configDir(), "runtime-port.json"))');
+    expect(launcherSource).toContain(
+      'existsSync(join(configDir(), "ocx.pid"))',
+    );
+    expect(launcherSource).toContain(
+      'existsSync(join(configDir(), "runtime-port.json"))',
+    );
   });
 
   test("Windows npm paths resolve safely before stop and never use shell:true", () => {
-    const updateResolveAt = updateSource.indexOf("const target = updateSpawnTarget(bin, cmdArgs);");
+    const updateResolveAt = updateSource.indexOf(
+      "const target = updateSpawnTarget(bin, cmdArgs);",
+    );
     const updateStopAt = updateSource.indexOf('[process.argv[1], "stop"]');
-    const launcherResolveAt = launcherSource.indexOf("const installInvocation = npmInvocation(");
+    const launcherResolveAt = launcherSource.indexOf(
+      "const installInvocation = npmInvocation(",
+    );
     const launcherStopAt = launcherSource.indexOf('[launcher, "stop"]');
 
     expect(updateResolveAt).toBeGreaterThan(-1);
@@ -72,12 +104,24 @@ describe("update stops the running proxy before replacing files", () => {
   });
 
   test("source updates repair only owned Desktop handlers through fresh CLI and preserve proxy-only mode", () => {
-    expect(updateSource).toContain('[process.argv[1], "claude", "desktop", "protocol", "__repair"]');
-    expect(updateSource).toContain('process.platform === "linux" && existsSync(join(getConfigDir(), "claude-desktop-protocol.json"))');
-    expect(updateSource.indexOf('"protocol", "__repair"')).toBeGreaterThan(updateSource.indexOf("spawnSync(target.bin, target.args"));
-    expect(updateSource).toContain("proxyOnly: runtimeTrusted && preUpdateRt.proxyOnly === true");
-    expect(updateSource).toContain('...(capturedListen.proxyOnly ? ["--proxy-only"] : [])');
-    expect(updateSource).toContain("!capturedListen.proxyOnly && isCodexShimInstalled()");
+    expect(updateSource).toContain(
+      '[process.argv[1], "claude", "desktop", "protocol", "__repair"]',
+    );
+    expect(updateSource).toMatch(
+      /process\.platform === "linux"\s*&&\s*existsSync\(join\(getConfigDir\(\), "claude-desktop-protocol\.json"\)\)/,
+    );
+    expect(updateSource.indexOf('"protocol", "__repair"')).toBeGreaterThan(
+      updateSource.indexOf("spawnSync(target.bin, target.args"),
+    );
+    expect(updateSource).toContain(
+      "proxyOnly: runtimeTrusted && preUpdateRt.proxyOnly === true",
+    );
+    expect(updateSource).toContain(
+      '...(capturedListen.proxyOnly ? ["--proxy-only"] : [])',
+    );
+    expect(updateSource).toContain(
+      "!capturedListen.proxyOnly && isCodexShimInstalled()",
+    );
   });
 
   test("both update paths surface a skipped history restore after the stop", () => {
@@ -85,22 +129,36 @@ describe("update stops the running proxy before replacing files", () => {
     // was skipped (locked state DB) — users must be told or their threads silently stay
     // hidden in the Codex app.
     expect(updateSource).toContain("export function historyRestoreIncomplete(");
-    expect(updateSource).toContain('name.startsWith("codex-history-backup-") && name.endsWith(".json")');
+    expect(updateSource).toContain(
+      'name.startsWith("codex-history-backup-") && name.endsWith(".json")',
+    );
     expect(updateSource).toContain("if (historyRestoreIncomplete())");
     expect(launcherSource).toContain("function historyRestoreIncomplete()");
-    expect(launcherSource).toContain('name.startsWith("codex-history-backup-") && name.endsWith(".json")');
+    expect(launcherSource).toContain(
+      'name.startsWith("codex-history-backup-") && name.endsWith(".json")',
+    );
     expect(launcherSource).toContain("if (historyRestoreIncomplete())");
-    const warnAt = launcherSource.indexOf("Codex resume history was NOT restored");
-    const installAt = launcherSource.indexOf("spawnSync(installInvocation.file, installInvocation.args");
+    const warnAt = launcherSource.indexOf(
+      "Codex resume history was NOT restored",
+    );
+    const installAt = launcherSource.indexOf(
+      "spawnSync(installInvocation.file, installInvocation.args",
+    );
     expect(warnAt).toBeGreaterThan(-1);
     expect(installAt).toBeGreaterThan(-1);
     expect(warnAt).toBeLessThan(installAt);
   });
 
   test("the stop gate covers service-managed and orphaned proxies whose pid file is stale/missing", () => {
-    expect(updateSource).toContain("if (serviceWasInstalled || readPid() || readRuntimePort())");
-    expect(launcherSource).toContain("if (serviceWasInstalled || hasRuntimeState)");
-    expect(launcherSource).toContain("stopRes.status !== 0 || stillHasRuntimeState");
+    expect(updateSource).toContain(
+      "if (serviceWasInstalled || readPid() || readRuntimePort())",
+    );
+    expect(launcherSource).toContain(
+      "if (serviceWasInstalled || hasRuntimeState)",
+    );
+    expect(launcherSource).toContain(
+      "stopRes.status !== 0 || stillHasRuntimeState",
+    );
   });
 
   test("GUI worker update children use pipe stdio so background updates do not open consoles", () => {
@@ -131,7 +189,9 @@ describe("ocx update --help has no side effects (#168)", () => {
     expect(helpAt).toBeGreaterThan(-1);
     expect(launcherSource).toContain('process.argv[2] === "update" &&');
     // The guard that CALLS the self-update must come after the help exit.
-    const guardAt = launcherSource.lastIndexOf('process.argv[2] === "update" && isNodeModulesInstall()');
+    const guardAt = launcherSource.lastIndexOf(
+      'process.argv[2] === "update" && isNodeModulesInstall()',
+    );
     expect(helpAt).toBeLessThan(guardAt);
     expect(updateAt).toBeGreaterThan(guardAt);
   });

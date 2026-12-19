@@ -18,12 +18,21 @@ import {
 } from "../codex/auth-context";
 import { formatCodexProviderForLog } from "../codex/routing";
 import { signalWithTimeout } from "../lib/abort";
-import { readCappedResponseArrayBuffer, UpstreamBodyTooLargeError } from "../lib/bounded-body";
+import {
+  readCappedResponseArrayBuffer,
+  UpstreamBodyTooLargeError,
+} from "../lib/bounded-body";
 import { sidecarEnter } from "../lib/sidecar-tracker";
 import type { OcxConfig } from "../types";
-import { listOpenAiForwardSidecarCandidates, resolveFirstUsableOpenAiSidecar } from "../providers/openai-sidecar";
+import {
+  listOpenAiForwardSidecarCandidates,
+  resolveFirstUsableOpenAiSidecar,
+} from "../providers/openai-sidecar";
 import { readJsonRequestBody } from "./request-decompress";
-import { ForwardAdmissionCredentialError, validateForwardAdmissionCredential } from "./auth-cors";
+import {
+  ForwardAdmissionCredentialError,
+  validateForwardAdmissionCredential,
+} from "./auth-cors";
 import type { RequestLogContext } from "./request-log";
 import { codexLogAccountId, decodeRequestErrorResponse } from "./responses";
 
@@ -42,9 +51,11 @@ export async function handleSearch(
   config: OcxConfig,
   logCtx: RequestLogContext,
 ): Promise<Response> {
-  try { validateForwardAdmissionCredential(req.headers, config); }
-  catch (err) {
-    if (err instanceof ForwardAdmissionCredentialError) return formatErrorResponse(401, "authentication_error", err.message);
+  try {
+    validateForwardAdmissionCredential(req.headers, config);
+  } catch (err) {
+    if (err instanceof ForwardAdmissionCredentialError)
+      return formatErrorResponse(401, "authentication_error", err.message);
     throw err;
   }
   let body: unknown;
@@ -61,14 +72,18 @@ export async function handleSearch(
     return formatErrorResponse(
       400,
       "invalid_request_error",
-      "Built-in web search needs a ChatGPT forward provider, but none is configured in opencodex. "
-      + "Routed and OpenAI API-key providers cannot serve /v1/alpha/search.",
+      "Built-in web search needs a ChatGPT forward provider, but none is configured in opencodex. " +
+        "Routed and OpenAI API-key providers cannot serve /v1/alpha/search.",
     );
   }
 
   let upstream: Awaited<ReturnType<typeof resolveFirstUsableOpenAiSidecar>>;
   try {
-    upstream = await resolveFirstUsableOpenAiSidecar(candidates, req.headers, config);
+    upstream = await resolveFirstUsableOpenAiSidecar(
+      candidates,
+      req.headers,
+      config,
+    );
     if (!upstream) {
       return formatErrorResponse(
         401,
@@ -76,25 +91,47 @@ export async function handleSearch(
         "web search relay needs ChatGPT auth (Authorization header)",
       );
     }
-    logCtx.provider = formatCodexProviderForLog(upstream.providerName, codexLogAccountId(upstream.authContext), config);
+    logCtx.provider = formatCodexProviderForLog(
+      upstream.providerName,
+      codexLogAccountId(upstream.authContext),
+      config,
+    );
   } catch (err) {
     if (err instanceof CodexAccountCooldownError) {
       return cooldownErrorResponse(err);
     }
     if (err instanceof CodexThreadAffinityExpiredError) {
-      return formatErrorResponse(409, "invalid_request_error", "Codex thread account affinity expired; start a new session");
+      return formatErrorResponse(
+        409,
+        "invalid_request_error",
+        "Codex thread account affinity expired; start a new session",
+      );
     }
     if (err instanceof CodexAuthContextError) {
-      const safeAccountLabel = formatCodexProviderForLog("openai", err.accountId, config);
-      console.error(`[search] Pool account ${safeAccountLabel} token failed; reauthentication required`);
-      return formatErrorResponse(401, "authentication_error", "Selected Codex account needs reauthentication");
+      const safeAccountLabel = formatCodexProviderForLog(
+        "openai",
+        err.accountId,
+        config,
+      );
+      console.error(
+        `[search] Pool account ${safeAccountLabel} token failed; reauthentication required`,
+      );
+      return formatErrorResponse(
+        401,
+        "authentication_error",
+        "Selected Codex account needs reauthentication",
+      );
     }
-    if (err instanceof CodexPoolAuthenticationError) return formatErrorResponse(401, "authentication_error", err.message);
+    if (err instanceof CodexPoolAuthenticationError)
+      return formatErrorResponse(401, "authentication_error", err.message);
     throw err;
   }
 
-  const headers: Record<string, string> = { "content-type": "application/json" };
-  if (upstream.provider.headers) Object.assign(headers, upstream.provider.headers);
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  if (upstream.provider.headers)
+    Object.assign(headers, upstream.provider.headers);
   for (const [name, value] of upstream.headers) headers[name] = value;
   const url = `${upstream.provider.baseUrl}/alpha/search`;
   const timeoutMs = config.search?.timeoutMs ?? SEARCH_UPSTREAM_TIMEOUT_MS;
@@ -115,20 +152,35 @@ export async function handleSearch(
       });
     } catch (error) {
       if (!(error instanceof UpstreamBodyTooLargeError)) throw error;
-      return formatErrorResponse(502, "upstream_error", `search response too large (over ${SEARCH_RESPONSE_MAX_BYTES} bytes)`);
+      return formatErrorResponse(
+        502,
+        "upstream_error",
+        `search response too large (over ${SEARCH_RESPONSE_MAX_BYTES} bytes)`,
+      );
     }
     upstream.recordOutcome?.(upstreamResponse.status);
     const relayHeaders: Record<string, string> = {};
     const contentType = upstreamResponse.headers.get("content-type");
     if (contentType) relayHeaders["content-type"] = contentType;
-    return new Response(payload, { status: upstreamResponse.status, headers: relayHeaders });
+    return new Response(payload, {
+      status: upstreamResponse.status,
+      headers: relayHeaders,
+    });
   } catch (err) {
     if (req.signal.aborted) {
-      return formatErrorResponse(499, "client_closed_request", "search request canceled by client");
+      return formatErrorResponse(
+        499,
+        "client_closed_request",
+        "search request canceled by client",
+      );
     }
     if (err instanceof Error && err.name === "TimeoutError") {
       upstream.recordOutcome?.("timeout");
-      return formatErrorResponse(504, "upstream_error", "search upstream timed out");
+      return formatErrorResponse(
+        504,
+        "upstream_error",
+        "search upstream timed out",
+      );
     }
     upstream.recordOutcome?.("connect_error");
     return formatErrorResponse(

@@ -16,7 +16,11 @@ export type ProviderBaseUrlChoice = {
 };
 
 export const QWEN_CLOUD_BASE_URL_CHOICES: readonly ProviderBaseUrlChoice[] = [
-  { id: "token-plan", label: "Token plan", baseUrl: QWEN_CLOUD_TOKEN_PLAN_BASE_URL },
+  {
+    id: "token-plan",
+    label: "Token plan",
+    baseUrl: QWEN_CLOUD_TOKEN_PLAN_BASE_URL,
+  },
   { id: "payg", label: "Pay as you go", baseUrl: QWEN_CLOUD_PAYG_BASE_URL },
   { id: "custom", label: "Custom" },
 ];
@@ -34,7 +38,11 @@ export const ALIBABA_INTL_PAYG_BASE_URL =
   "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
 
 export const ALIBABA_INTL_BASE_URL_CHOICES: readonly ProviderBaseUrlChoice[] = [
-  { id: "token-plan", label: "Token plan", baseUrl: ALIBABA_INTL_TOKEN_PLAN_BASE_URL },
+  {
+    id: "token-plan",
+    label: "Token plan",
+    baseUrl: ALIBABA_INTL_TOKEN_PLAN_BASE_URL,
+  },
   { id: "payg", label: "Pay as you go", baseUrl: ALIBABA_INTL_PAYG_BASE_URL },
   { id: "custom", label: "Custom" },
 ];
@@ -48,7 +56,8 @@ export function matchBaseUrlChoice(
   const normalized = baseUrl.trim().replace(/\/+$/, "");
   for (const choice of choices) {
     if (!choice.baseUrl) continue;
-    if (choice.baseUrl.trim().replace(/\/+$/, "") === normalized) return choice.id;
+    if (choice.baseUrl.trim().replace(/\/+$/, "") === normalized)
+      return choice.id;
   }
-  return choices.some(c => c.id === "custom") ? "custom" : choices[0]!.id;
+  return choices.some((c) => c.id === "custom") ? "custom" : choices[0]!.id;
 }

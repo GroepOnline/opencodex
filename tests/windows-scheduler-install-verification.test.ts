@@ -28,11 +28,13 @@ describe("decodeSchtasksOutput", () => {
     const utf16 = Buffer.from(`\uFEFF${xml}`, "utf16le");
     const decoded = decodeSchtasksOutput(utf16);
     expect(decoded.startsWith("<?xml")).toBe(true);
-    expect(windowsTaskRegistrationHealthy(
-      decoded,
-      wscript,
-      "C:\\Users\\x\\.opencodex\\opencodex-service-launcher.vbs",
-    )).toBe(true);
+    expect(
+      windowsTaskRegistrationHealthy(
+        decoded,
+        wscript,
+        "C:\\Users\\x\\.opencodex\\opencodex-service-launcher.vbs",
+      ),
+    ).toBe(true);
     // Sanity: the historical utf8 mis-decode is unhealthy.
     expect(windowsTaskRegistrationHealthy(utf16.toString("utf8"))).toBe(false);
   });
@@ -60,22 +62,34 @@ describe("probeWindowsSchedulerTask", () => {
   const originalPlatform = process.platform;
 
   afterEach(() => {
-    Object.defineProperty(process, "platform", { configurable: true, value: originalPlatform });
+    Object.defineProperty(process, "platform", {
+      configurable: true,
+      value: originalPlatform,
+    });
     setQuerySchtasksForTests(null);
   });
 
   test("returns present when the specific /tn query includes the task", () => {
-    Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
+    Object.defineProperty(process, "platform", {
+      configurable: true,
+      value: "win32",
+    });
     setQuerySchtasksForTests((args) => {
-      if (args[0] === "/query" && args[1] === "/tn") return "Folder: \\\nTaskName: opencodex-proxy";
+      if (args[0] === "/query" && args[1] === "/tn")
+        return "Folder: \\\nTaskName: opencodex-proxy";
       throw new Error("unexpected query");
     });
-    expect(probeWindowsSchedulerTask("opencodex-proxy")).toEqual({ status: "present" });
+    expect(probeWindowsSchedulerTask("opencodex-proxy")).toEqual({
+      status: "present",
+    });
     expect(windowsSchedulerTaskInstalled("opencodex-proxy")).toBe(true);
   });
 
   test("falls back to CSV listing when the specific query fails", () => {
-    Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
+    Object.defineProperty(process, "platform", {
+      configurable: true,
+      value: "win32",
+    });
     setQuerySchtasksForTests((args) => {
       if (args.includes("/tn")) throw new Error("Access is denied.");
       if (args.includes("CSV")) {
@@ -83,22 +97,33 @@ describe("probeWindowsSchedulerTask", () => {
       }
       throw new Error("unexpected query");
     });
-    expect(probeWindowsSchedulerTask("opencodex-proxy")).toEqual({ status: "present" });
+    expect(probeWindowsSchedulerTask("opencodex-proxy")).toEqual({
+      status: "present",
+    });
   });
 
   test("returns absent when specific query fails and CSV succeeds without the task", () => {
-    Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
+    Object.defineProperty(process, "platform", {
+      configurable: true,
+      value: "win32",
+    });
     setQuerySchtasksForTests((args) => {
-      if (args.includes("/tn")) throw new Error("ERROR: The system cannot find the file specified.");
+      if (args.includes("/tn"))
+        throw new Error("ERROR: The system cannot find the file specified.");
       if (args.includes("CSV")) return `"TaskName"\n"\\other-task"\n`;
       throw new Error("unexpected query");
     });
-    expect(probeWindowsSchedulerTask("opencodex-proxy")).toEqual({ status: "absent" });
+    expect(probeWindowsSchedulerTask("opencodex-proxy")).toEqual({
+      status: "absent",
+    });
     expect(windowsSchedulerTaskInstalled("opencodex-proxy")).toBe(false);
   });
 
   test("returns unknown with both details when specific query and CSV listing fail", () => {
-    Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
+    Object.defineProperty(process, "platform", {
+      configurable: true,
+      value: "win32",
+    });
     setQuerySchtasksForTests((args) => {
       if (args.includes("/tn")) throw new Error("Access is denied.");
       if (args.includes("CSV")) throw new Error("RPC server is unavailable.");
@@ -115,12 +140,17 @@ describe("probeWindowsSchedulerTask", () => {
 
 describe("evaluateWindowsSchedulerInstallVerification", () => {
   const wscript = "C:\\Windows\\System32\\wscript.exe";
-  const launcher = "C:\\Users\\Test\\.opencodex\\opencodex-service-launcher.vbs";
-  const healthyXml = buildWindowsTaskXml("ignored.cmd", launcher)
-    .replace(/<Command>.*?<\/Command>/, `<Command>${wscript}</Command>`);
+  const launcher =
+    "C:\\Users\\Test\\.opencodex\\opencodex-service-launcher.vbs";
+  const healthyXml = buildWindowsTaskXml("ignored.cmd", launcher).replace(
+    /<Command>.*?<\/Command>/,
+    `<Command>${wscript}</Command>`,
+  );
 
   test("succeeds when task, registration, assets, and absent WinSW all hold", () => {
-    expect(windowsTaskRegistrationHealthy(healthyXml, wscript, launcher)).toBe(true);
+    expect(windowsTaskRegistrationHealthy(healthyXml, wscript, launcher)).toBe(
+      true,
+    );
     const result = evaluateWindowsSchedulerInstallVerification({
       taskInstalled: true,
       xml: healthyXml,

@@ -49,18 +49,10 @@ export function AddCodexAccountPickStep({
         </div>
       </button>
 
-      {error && (
-        <div className="notice notice-err">
-          {error}
-        </div>
-      )}
+      {error && <div className="notice notice-err">{error}</div>}
 
       <ModalActions>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          onClick={onClose}
-        >
+        <button type="button" className="btn btn-ghost" onClick={onClose}>
           {t("codexAuth.cancel")}
         </button>
       </ModalActions>

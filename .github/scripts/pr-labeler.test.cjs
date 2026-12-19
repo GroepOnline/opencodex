@@ -13,9 +13,18 @@ const {
 
 describe("detectTypeLabelFromTitle", () => {
   it("maps conventional prefixes to type labels", () => {
-    assert.equal(detectTypeLabelFromTitle("fix(codex): warn after sync"), "bug");
-    assert.equal(detectTypeLabelFromTitle("feat(images): add bridge"), "enhancement");
-    assert.equal(detectTypeLabelFromTitle("docs: update guide"), "documentation");
+    assert.equal(
+      detectTypeLabelFromTitle("fix(codex): warn after sync"),
+      "bug",
+    );
+    assert.equal(
+      detectTypeLabelFromTitle("feat(images): add bridge"),
+      "enhancement",
+    );
+    assert.equal(
+      detectTypeLabelFromTitle("docs: update guide"),
+      "documentation",
+    );
     assert.equal(detectTypeLabelFromTitle("chore!: drop legacy"), "chore");
   });
 
@@ -24,15 +33,27 @@ describe("detectTypeLabelFromTitle", () => {
       detectTypeLabelFromTitle("Fix Console Go tool schema sanitization"),
       "bug",
     );
-    assert.equal(detectTypeLabelFromTitle("Feat add Grok image bridge"), "enhancement");
-    assert.equal(detectTypeLabelFromTitle("Docs update setup guide"), "documentation");
+    assert.equal(
+      detectTypeLabelFromTitle("Feat add Grok image bridge"),
+      "enhancement",
+    );
+    assert.equal(
+      detectTypeLabelFromTitle("Docs update setup guide"),
+      "documentation",
+    );
   });
 
   it("returns null without a recognized prefix", () => {
-    assert.equal(detectTypeLabelFromTitle("Warn or restart stale app-server"), null);
+    assert.equal(
+      detectTypeLabelFromTitle("Warn or restart stale app-server"),
+      null,
+    );
     assert.equal(detectTypeLabelFromTitle(""), null);
     assert.equal(detectTypeLabelFromTitle("constructor: drop legacy"), null);
-    assert.equal(detectTypeLabelFromTitle("Fixed Console Go tool schema"), null);
+    assert.equal(
+      detectTypeLabelFromTitle("Fixed Console Go tool schema"),
+      null,
+    );
     assert.equal(detectTypeLabelFromTitle("Fix"), null);
   });
 });
@@ -40,35 +61,79 @@ describe("detectTypeLabelFromTitle", () => {
 describe("hasHumanTypeLabelOverride", () => {
   it("is false when only the Actions bot touched type labels", () => {
     const events = [
-      { event: "labeled", label: { name: "bug" }, actor: { login: "github-actions[bot]" } },
+      {
+        event: "labeled",
+        label: { name: "bug" },
+        actor: { login: "github-actions[bot]" },
+      },
     ];
     assert.equal(hasHumanTypeLabelOverride(events), false);
   });
 
   it("is true after a human replaces the bot type label (PR #518)", () => {
     const events = [
-      { event: "labeled", label: { name: "bug" }, actor: { login: "github-actions[bot]" } },
-      { event: "unlabeled", label: { name: "bug" }, actor: { login: "Wibias" } },
-      { event: "labeled", label: { name: "enhancement" }, actor: { login: "Wibias" } },
+      {
+        event: "labeled",
+        label: { name: "bug" },
+        actor: { login: "github-actions[bot]" },
+      },
+      {
+        event: "unlabeled",
+        label: { name: "bug" },
+        actor: { login: "Wibias" },
+      },
+      {
+        event: "labeled",
+        label: { name: "enhancement" },
+        actor: { login: "Wibias" },
+      },
     ];
     assert.equal(hasHumanTypeLabelOverride(events), true);
   });
 
   it("stays true even if the bot later reverts the human choice", () => {
     const events = [
-      { event: "labeled", label: { name: "bug" }, actor: { login: "github-actions[bot]" } },
-      { event: "unlabeled", label: { name: "bug" }, actor: { login: "Wibias" } },
-      { event: "labeled", label: { name: "enhancement" }, actor: { login: "Wibias" } },
-      { event: "unlabeled", label: { name: "enhancement" }, actor: { login: "github-actions[bot]" } },
-      { event: "labeled", label: { name: "bug" }, actor: { login: "github-actions[bot]" } },
+      {
+        event: "labeled",
+        label: { name: "bug" },
+        actor: { login: "github-actions[bot]" },
+      },
+      {
+        event: "unlabeled",
+        label: { name: "bug" },
+        actor: { login: "Wibias" },
+      },
+      {
+        event: "labeled",
+        label: { name: "enhancement" },
+        actor: { login: "Wibias" },
+      },
+      {
+        event: "unlabeled",
+        label: { name: "enhancement" },
+        actor: { login: "github-actions[bot]" },
+      },
+      {
+        event: "labeled",
+        label: { name: "bug" },
+        actor: { login: "github-actions[bot]" },
+      },
     ];
     assert.equal(hasHumanTypeLabelOverride(events), true);
   });
 
   it("ignores non-type labels from humans", () => {
     const events = [
-      { event: "labeled", label: { name: "bug" }, actor: { login: "github-actions[bot]" } },
-      { event: "labeled", label: { name: "needs-triage" }, actor: { login: "Wibias" } },
+      {
+        event: "labeled",
+        label: { name: "bug" },
+        actor: { login: "github-actions[bot]" },
+      },
+      {
+        event: "labeled",
+        label: { name: "needs-triage" },
+        actor: { login: "Wibias" },
+      },
     ];
     assert.equal(hasHumanTypeLabelOverride(events), false);
   });
@@ -80,7 +145,11 @@ describe("planTypeLabelSync", () => {
       title: "fix(codex): warn after sync",
       currentLabels: ["enhancement", "needs-triage"],
       events: [
-        { event: "labeled", label: { name: "enhancement" }, actor: { login: "github-actions[bot]" } },
+        {
+          event: "labeled",
+          label: { name: "enhancement" },
+          actor: { login: "github-actions[bot]" },
+        },
       ],
     });
     assert.deepEqual(plan, {
@@ -97,7 +166,11 @@ describe("planTypeLabelSync", () => {
       title: "fix(codex): warn after sync",
       currentLabels: ["bug"],
       events: [
-        { event: "labeled", label: { name: "bug" }, actor: { login: "github-actions[bot]" } },
+        {
+          event: "labeled",
+          label: { name: "bug" },
+          actor: { login: "github-actions[bot]" },
+        },
       ],
     });
     assert.deepEqual(plan, {
@@ -113,9 +186,21 @@ describe("planTypeLabelSync", () => {
       title: "fix(codex): warn after sync",
       currentLabels: ["enhancement"],
       events: [
-        { event: "labeled", label: { name: "bug" }, actor: { login: "github-actions[bot]" } },
-        { event: "unlabeled", label: { name: "bug" }, actor: { login: "Wibias" } },
-        { event: "labeled", label: { name: "enhancement" }, actor: { login: "Wibias" } },
+        {
+          event: "labeled",
+          label: { name: "bug" },
+          actor: { login: "github-actions[bot]" },
+        },
+        {
+          event: "unlabeled",
+          label: { name: "bug" },
+          actor: { login: "Wibias" },
+        },
+        {
+          event: "labeled",
+          label: { name: "enhancement" },
+          actor: { login: "Wibias" },
+        },
       ],
     });
     assert.deepEqual(plan, { skip: true, reason: "human-override" });
@@ -150,7 +235,9 @@ describe("pr-labeler workflow", () => {
   const workflow = fs.readFileSync(workflowPath, "utf8");
 
   function pullRequestTypes() {
-    const match = workflow.match(/pull_request:\s*\n(?:[ \t].*\n)*?[ \t]+types:\s*\[([^\]]+)\]/);
+    const match = workflow.match(
+      /pull_request:\s*\n(?:[ \t].*\n)*?[ \t]+types:\s*\[([^\]]+)\]/,
+    );
     assert.ok(match, "expected pull_request types array in pr-labeler.yml");
     return match[1].split(",").map((type) => type.trim());
   }
@@ -158,14 +245,23 @@ describe("pr-labeler workflow", () => {
   it("listens for labeled and unlabeled so human overrides cancel stale sync runs", () => {
     const types = pullRequestTypes();
     assert.ok(types.includes("labeled"), "missing pull_request type: labeled");
-    assert.ok(types.includes("unlabeled"), "missing pull_request type: unlabeled");
-    assert.ok(types.includes("synchronize"), "missing pull_request type: synchronize");
+    assert.ok(
+      types.includes("unlabeled"),
+      "missing pull_request type: unlabeled",
+    );
+    assert.ok(
+      types.includes("synchronize"),
+      "missing pull_request type: synchronize",
+    );
   });
 
   it("uses a GitHub-hosted runner while keeping trusted default-branch checkout and minimal permissions", () => {
     assert.match(workflow, /runs-on:\s*ubuntu-latest/);
     assert.doesNotMatch(workflow, /runs-on:\s*\[\s*self-hosted\b/);
-    assert.match(workflow, /ref:\s*\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}/);
+    assert.match(
+      workflow,
+      /ref:\s*\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}/,
+    );
     assert.match(workflow, /persist-credentials:\s*false/);
     assert.match(workflow, /cancel-in-progress:\s*true/);
     assert.match(workflow, /issues:\s*write/);
@@ -179,6 +275,9 @@ describe("pr-labeler workflow", () => {
     assert.match(workflow, /contents:\s*read/);
     assert.doesNotMatch(workflow, /contents:\s*write/);
     // Fork PRs receive a read-only token under pull_request; skip writes cleanly.
-    assert.match(workflow, /livePr\.head\?\.repo\?\.full_name\s*!==\s*livePr\.base\?\.repo\?\.full_name/);
+    assert.match(
+      workflow,
+      /livePr\.head\?\.repo\?\.full_name\s*!==\s*livePr\.base\?\.repo\?\.full_name/,
+    );
   });
 });

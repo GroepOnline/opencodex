@@ -1,7 +1,14 @@
 import type { AdapterFetchContext, AdapterRequest } from "./base";
-import { isQuotaExhaustedBody, retryableGoogleStatus, safeGoogleHttpErrorMessage } from "./google-errors";
+import {
+  isQuotaExhaustedBody,
+  retryableGoogleStatus,
+  safeGoogleHttpErrorMessage,
+} from "./google-errors";
 import { repairGoogleInvalidRequestBody } from "./google-wire-compiler";
-import { normalizeUpstreamHttpErrorResponse, readDisplaySafeErrorPayloadText } from "./upstream-http-error";
+import {
+  normalizeUpstreamHttpErrorResponse,
+  readDisplaySafeErrorPayloadText,
+} from "./upstream-http-error";
 import {
   abortError,
   cancelResponseBodyBestEffort,
@@ -10,16 +17,24 @@ import {
   retryAfterExceedsInternalLimit,
   sleepWithAbort,
 } from "../lib/upstream-retry";
-import { classifyUpstreamResponse, upstreamOutcomePolicy } from "../lib/upstream-outcome";
+import {
+  classifyUpstreamResponse,
+  upstreamOutcomePolicy,
+} from "../lib/upstream-outcome";
 
 const GOOGLE_RETRY_ATTEMPTS = 3;
 const GOOGLE_RETRY_BASE_MS = 250;
 const GOOGLE_RETRY_MAX_MS = 2_000;
 
-async function normalizeFinalGoogleError(label: string, res: Response, signal?: AbortSignal): Promise<Response> {
+async function normalizeFinalGoogleError(
+  label: string,
+  res: Response,
+  signal?: AbortSignal,
+): Promise<Response> {
   return normalizeUpstreamHttpErrorResponse(res, {
     signal,
-    formatMessage: payloadText => safeGoogleHttpErrorMessage(label, res.status, payloadText),
+    formatMessage: (payloadText) =>
+      safeGoogleHttpErrorMessage(label, res.status, payloadText),
   });
 }
 
@@ -29,7 +44,11 @@ async function normalizeFinalGoogleError(label: string, res: Response, signal?: 
  * errors, `Retry-After` honoring, jittered exponential backoff, and a classified + redacted final
  * error body. `label` is the provider-facing prefix used in error messages.
  */
-export async function fetchGoogleWithRetry(label: string, request: AdapterRequest, ctx: AdapterFetchContext = {}): Promise<Response> {
+export async function fetchGoogleWithRetry(
+  label: string,
+  request: AdapterRequest,
+  ctx: AdapterFetchContext = {},
+): Promise<Response> {
   const timeoutMs = ctx.timeoutMs ?? 200_000;
   let lastError: unknown;
   let activeRequest = request;
@@ -40,19 +59,31 @@ export async function fetchGoogleWithRetry(label: string, request: AdapterReques
       throw lastError ?? new Error("OCX upstream attempt budget exhausted");
     }
     try {
-      const res = await fetchWithAttemptDeadline(activeRequest.url, {
-        method: activeRequest.method,
-        headers: activeRequest.headers,
-        body: activeRequest.body,
-      }, timeoutMs, ctx.abortSignal, ctx.stream);
+      const res = await fetchWithAttemptDeadline(
+        activeRequest.url,
+        {
+          method: activeRequest.method,
+          headers: activeRequest.headers,
+          body: activeRequest.body,
+        },
+        timeoutMs,
+        ctx.abortSignal,
+        ctx.stream,
+      );
       if (res.status === 400 && !compatibilityReplayUsed) {
         let payloadText = "";
         try {
-          payloadText = await readDisplaySafeErrorPayloadText(res.clone(), ctx.abortSignal);
+          payloadText = await readDisplaySafeErrorPayloadText(
+            res.clone(),
+            ctx.abortSignal,
+          );
         } catch (error) {
           if (ctx.abortSignal?.aborted) throw error;
         }
-        const repairedBody = repairGoogleInvalidRequestBody(activeRequest.body, payloadText);
+        const repairedBody = repairGoogleInvalidRequestBody(
+          activeRequest.body,
+          payloadText,
+        );
         if (repairedBody !== undefined) {
           compatibilityReplayUsed = true;
           activeRequest = { ...activeRequest, body: repairedBody };
@@ -66,18 +97,32 @@ export async function fetchGoogleWithRetry(label: string, request: AdapterReques
           ? res
           : normalizeFinalGoogleError(label, res, ctx.abortSignal);
       }
-      if (!retryableGoogleStatus(res.status) || attempt === GOOGLE_RETRY_ATTEMPTS - 1) {
-        return ctx.returnRawErrors ? res : normalizeFinalGoogleError(label, res, ctx.abortSignal);
+      if (
+        !retryableGoogleStatus(res.status) ||
+        attempt === GOOGLE_RETRY_ATTEMPTS - 1
+      ) {
+        return ctx.returnRawErrors
+          ? res
+          : normalizeFinalGoogleError(label, res, ctx.abortSignal);
       }
       // The shared attempt budget and `Retry-After` are header-only signals, so they gate raw
       // mode too. The outcome classifier has to read the body, which raw mode must not do — the
       // caller gets the untouched upstream response — so it sits behind the same
       // `returnRawErrors` guard as the quota peek below.
-      if (ctx.attemptBudget?.remaining === 0 || retryAfterExceedsInternalLimit(res.headers)) {
-        return ctx.returnRawErrors ? res : normalizeFinalGoogleError(label, res, ctx.abortSignal);
+      if (
+        ctx.attemptBudget?.remaining === 0 ||
+        retryAfterExceedsInternalLimit(res.headers)
+      ) {
+        return ctx.returnRawErrors
+          ? res
+          : normalizeFinalGoogleError(label, res, ctx.abortSignal);
       }
       if (!ctx.returnRawErrors) {
-        const outcome = await classifyUpstreamResponse("google", res, ctx.abortSignal);
+        const outcome = await classifyUpstreamResponse(
+          "google",
+          res,
+          ctx.abortSignal,
+        );
         if (!upstreamOutcomePolicy(outcome).sameAccountRetry) {
           return normalizeFinalGoogleError(label, res, ctx.abortSignal);
         }
@@ -85,39 +130,59 @@ export async function fetchGoogleWithRetry(label: string, request: AdapterReques
       // A 429 may be a transient rate limit (retry) or hard quota exhaustion (do NOT retry —
       // it won't recover for hours and burns retries). Peek the body to tell them apart.
       if (res.status === 429 && !ctx.returnRawErrors) {
-        const peek = await readDisplaySafeErrorPayloadText(res, ctx.abortSignal);
+        const peek = await readDisplaySafeErrorPayloadText(
+          res,
+          ctx.abortSignal,
+        );
         if (isQuotaExhaustedBody(peek)) {
           return normalizeUpstreamHttpErrorResponse(res, {
             signal: ctx.abortSignal,
-            formatMessage: payloadText => safeGoogleHttpErrorMessage(label, res.status, payloadText || peek),
+            formatMessage: (payloadText) =>
+              safeGoogleHttpErrorMessage(
+                label,
+                res.status,
+                payloadText || peek,
+              ),
           });
         }
       }
       cancelResponseBodyBestEffort(res);
-      await sleepWithAbort(retryBackoffDelayMs(attempt, {
-        baseDelayMs: GOOGLE_RETRY_BASE_MS,
-        maxDelayMs: GOOGLE_RETRY_MAX_MS,
-        headers: res.headers,
-      }), ctx.abortSignal);
+      await sleepWithAbort(
+        retryBackoffDelayMs(attempt, {
+          baseDelayMs: GOOGLE_RETRY_BASE_MS,
+          maxDelayMs: GOOGLE_RETRY_MAX_MS,
+          headers: res.headers,
+        }),
+        ctx.abortSignal,
+      );
     } catch (err) {
       if (ctx.abortSignal?.aborted) throw err;
       lastError = err;
       if (attempt === GOOGLE_RETRY_ATTEMPTS - 1) throw err;
-      await sleepWithAbort(retryBackoffDelayMs(attempt, {
-        baseDelayMs: GOOGLE_RETRY_BASE_MS,
-        maxDelayMs: GOOGLE_RETRY_MAX_MS,
-      }), ctx.abortSignal);
+      await sleepWithAbort(
+        retryBackoffDelayMs(attempt, {
+          baseDelayMs: GOOGLE_RETRY_BASE_MS,
+          maxDelayMs: GOOGLE_RETRY_MAX_MS,
+        }),
+        ctx.abortSignal,
+      );
     }
   }
   throw lastError ?? new Error(`${label} fetch failed`);
 }
 
 /** Vertex AI retry wrapper. */
-export function fetchVertexWithRetry(request: AdapterRequest, ctx: AdapterFetchContext = {}): Promise<Response> {
+export function fetchVertexWithRetry(
+  request: AdapterRequest,
+  ctx: AdapterFetchContext = {},
+): Promise<Response> {
   return fetchGoogleWithRetry("Vertex AI", request, ctx);
 }
 
 /** Antigravity (Cloud Code Assist) retry wrapper. */
-export function fetchAntigravityWithRetry(request: AdapterRequest, ctx: AdapterFetchContext = {}): Promise<Response> {
+export function fetchAntigravityWithRetry(
+  request: AdapterRequest,
+  ctx: AdapterFetchContext = {},
+): Promise<Response> {
   return fetchGoogleWithRetry("Antigravity", request, ctx);
 }

@@ -41,13 +41,23 @@ interface SystemMemory {
   arrayBuffers?: number;
   observedBytes?: number;
   observedMetric?: MemoryMetric;
-  jscHeap: { heapSize: number; heapCapacity: number; objectCount: number } | null;
+  jscHeap: {
+    heapSize: number;
+    heapCapacity: number;
+    objectCount: number;
+  } | null;
   /** Absent on older proxies whose /api/system/memory predates the continuation-store metrics. */
   responseState?: ResponseState;
   /** Absent on older proxies predating the drain-and-restart action (#563). */
   activeTurnCount?: number;
   isDraining?: boolean;
-  watchdog: { warnThresholdBytes: number; lastWarnAt: number | null; observedBytes?: number; observedMetric?: MemoryMetric; samples: MemorySample[] } | null;
+  watchdog: {
+    warnThresholdBytes: number;
+    lastWarnAt: number | null;
+    observedBytes?: number;
+    observedMetric?: MemoryMetric;
+    samples: MemorySample[];
+  } | null;
 }
 
 type RestartPhase = "idle" | "draining" | "reconnecting" | "error";
@@ -60,7 +70,10 @@ type RestartPhase = "idle" | "draining" | "reconnecting" | "error";
  * matches every other figure on this dashboard.
  */
 const byteNumberFormats = new Map<string, Intl.NumberFormat>();
-function byteNumberFormat(locale: Locale, fractionDigits: number): Intl.NumberFormat {
+function byteNumberFormat(
+  locale: Locale,
+  fractionDigits: number,
+): Intl.NumberFormat {
   const key = `${locale}:${fractionDigits}`;
   let fmt = byteNumberFormats.get(key);
   if (!fmt) {
@@ -85,7 +98,10 @@ function plainNumberFormat(locale: Locale): Intl.NumberFormat {
 function formatBytes(bytes: number, locale: Locale): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-  const exp = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const exp = Math.min(
+    Math.floor(Math.log(bytes) / Math.log(1024)),
+    units.length - 1,
+  );
   const value = bytes / 1024 ** exp;
   const formatted = byteNumberFormat(locale, exp === 0 ? 0 : 1).format(value);
   return `${formatted} ${units[exp]}`;
@@ -97,7 +113,12 @@ function formatAge(ms: number, locale: Locale): string {
   return formatUptime(ms / 1000, locale);
 }
 
-function observedMemory(sample: Pick<MemorySample, "rss" | "external" | "arrayBuffers" | "observedBytes">): number {
+function observedMemory(
+  sample: Pick<
+    MemorySample,
+    "rss" | "external" | "arrayBuffers" | "observedBytes"
+  >,
+): number {
   if (typeof sample.observedBytes === "number") return sample.observedBytes;
   return Math.max(sample.rss, sample.external ?? 0, sample.arrayBuffers ?? 0);
 }
@@ -110,7 +131,10 @@ function observedMetric(data: SystemMemory): MemoryMetric {
     { metric: "external", bytes: data.external ?? 0 },
     { metric: "arrayBuffers", bytes: data.arrayBuffers ?? 0 },
   ];
-  return values.reduce((best, next) => next.bytes > best.bytes ? next : best, values[0]).metric;
+  return values.reduce(
+    (best, next) => (next.bytes > best.bytes ? next : best),
+    values[0],
+  ).metric;
 }
 
 /** Derive observed-memory drift per hour from the bounded watchdog ring (never mutates it). */
@@ -137,7 +161,11 @@ const DRAIN_TIMEOUT_S = 60;
 const RECONNECT_POLL_MS = 1500;
 const RECONNECT_GIVE_UP_MS = 120_000;
 
-export default function MemoryObservabilityCard({ apiBase }: { apiBase: string }) {
+export default function MemoryObservabilityCard({
+  apiBase,
+}: {
+  apiBase: string;
+}) {
   const { locale, t } = useI18n();
   const [data, setData] = useState<SystemMemory | null>(null);
   const [unavailable, setUnavailable] = useState(false);
@@ -153,13 +181,15 @@ export default function MemoryObservabilityCard({ apiBase }: { apiBase: string }
       try {
         const res = await fetch(`${apiBase}/api/startup-health`);
         if (!res.ok || cancelled) return;
-        const json = await res.json() as { protection?: string };
+        const json = (await res.json()) as { protection?: string };
         if (!cancelled) setNoSupervisor(json.protection === "none");
       } catch {
         /* older proxies / offline — leave warning off */
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [apiBase]);
 
   useEffect(() => {
@@ -175,21 +205,24 @@ export default function MemoryObservabilityCard({ apiBase }: { apiBase: string }
       const bounded = createBoundedFetch(10_000);
       active = bounded;
       try {
-        const res = await fetch(`${apiBase}/api/system/memory`, { signal: bounded.signal });
+        const res = await fetch(`${apiBase}/api/system/memory`, {
+          signal: bounded.signal,
+        });
         if (!res.ok) throw new Error("memory unavailable");
-        const json = await res.json() as SystemMemory;
+        const json = (await res.json()) as SystemMemory;
         if (cancelled) return;
         setData(json);
         setUnavailable(false);
         setSupportsRestart(typeof json.activeTurnCount === "number");
-        if (json.isDraining && restartPhase === "idle") setRestartPhase("draining");
+        if (json.isDraining && restartPhase === "idle")
+          setRestartPhase("draining");
         // Fast recycle can finish between polls with no observed outage — detect pid change.
         if (
-          (restartPhase === "draining" || restartPhase === "reconnecting")
-          && restartFromPid != null
-          && typeof json.pid === "number"
-          && json.pid !== restartFromPid
-          && !json.isDraining
+          (restartPhase === "draining" || restartPhase === "reconnecting") &&
+          restartFromPid != null &&
+          typeof json.pid === "number" &&
+          json.pid !== restartFromPid &&
+          !json.isDraining
         ) {
           setRestartPhase("idle");
           setRestartFromPid(null);
@@ -231,7 +264,10 @@ export default function MemoryObservabilityCard({ apiBase }: { apiBase: string }
       inFlight = true;
       const bounded = createBoundedFetch(5_000);
       active = bounded;
-      void fetch(`${apiBase}/healthz`, { cache: "no-store", signal: bounded.signal })
+      void fetch(`${apiBase}/healthz`, {
+        cache: "no-store",
+        signal: bounded.signal,
+      })
         .then(async (res) => {
           if (cancelled) return;
           if (!res.ok) {
@@ -244,8 +280,9 @@ export default function MemoryObservabilityCard({ apiBase }: { apiBase: string }
           let replaced = restartFromPid == null;
           if (restartFromPid != null) {
             try {
-              const health = await res.json() as { pid?: number };
-              replaced = typeof health.pid === "number" && health.pid !== restartFromPid;
+              const health = (await res.json()) as { pid?: number };
+              replaced =
+                typeof health.pid === "number" && health.pid !== restartFromPid;
             } catch {
               replaced = true;
             }
@@ -297,7 +334,9 @@ export default function MemoryObservabilityCard({ apiBase }: { apiBase: string }
       setRestartFromPid(typeof data?.pid === "number" ? data.pid : null);
       setRestartPhase("draining");
       try {
-        const res = await fetch(`${apiBase}/api/system/restart`, { method: "POST" });
+        const res = await fetch(`${apiBase}/api/system/restart`, {
+          method: "POST",
+        });
         if (!res.ok) throw new Error("restart_failed");
         // Proxy will drain then exit; memory poll will trip reconnecting or pid change.
       } catch {
@@ -326,8 +365,14 @@ export default function MemoryObservabilityCard({ apiBase }: { apiBase: string }
     );
   }
 
-  const growth = data?.watchdog ? observedGrowthPerHour(data.watchdog.samples) : null;
-  const observedBytes = data ? data.observedBytes ?? data.watchdog?.observedBytes ?? observedMemory(data) : null;
+  const growth = data?.watchdog
+    ? observedGrowthPerHour(data.watchdog.samples)
+    : null;
+  const observedBytes = data
+    ? (data.observedBytes ??
+      data.watchdog?.observedBytes ??
+      observedMemory(data))
+    : null;
   const observedBy = data ? observedMetric(data) : null;
   // Optional on purpose: a 200 from an older proxy may lack the responseState field.
   const responseState = data?.responseState;
@@ -348,51 +393,134 @@ export default function MemoryObservabilityCard({ apiBase }: { apiBase: string }
       />
 
       <div className="stat-row">
-        <Stat label={t("dash.mem.rss")} value={data ? formatBytes(data.rss, locale) : "—"} />
-        <Stat label={t("dash.mem.jsHeap")} value={data ? `${formatBytes(data.heapUsed, locale)} / ${formatBytes(data.heapTotal, locale)}` : "—"} />
-        <Stat label={t("dash.mem.jscHeap")} value={data?.jscHeap ? formatBytes(data.jscHeap.heapSize, locale) : "—"} />
+        <Stat
+          label={t("dash.mem.rss")}
+          value={data ? formatBytes(data.rss, locale) : "—"}
+        />
+        <Stat
+          label={t("dash.mem.jsHeap")}
+          value={
+            data
+              ? `${formatBytes(data.heapUsed, locale)} / ${formatBytes(data.heapTotal, locale)}`
+              : "—"
+          }
+        />
+        <Stat
+          label={t("dash.mem.jscHeap")}
+          value={
+            data?.jscHeap ? formatBytes(data.jscHeap.heapSize, locale) : "—"
+          }
+        />
         <Stat
           label={t("dash.mem.growth")}
-          value={growth === null ? "—" : `${growth >= 0 ? "+" : "-"}${formatBytes(Math.abs(growth), locale)}${t("dash.mem.perHour")}`}
+          value={
+            growth === null
+              ? "—"
+              : `${growth >= 0 ? "+" : "-"}${formatBytes(Math.abs(growth), locale)}${t("dash.mem.perHour")}`
+          }
         />
       </div>
 
       <details className="mem-card-details">
         <summary className="muted text-label">
-          <IconChevron className="ocx-chevron" width={15} height={15} aria-hidden="true" />
+          <IconChevron
+            className="ocx-chevron"
+            width={15}
+            height={15}
+            aria-hidden="true"
+          />
           {t("dash.mem.details")}
         </summary>
         <div className="mem-card-details-body">
-        <div className="muted text-control">{t("dash.mem.hint")}</div>
+          <div className="muted text-control">{t("dash.mem.hint")}</div>
 
-        <div className="muted text-label mem-card-subhead">{t("dash.mem.runtime")}</div>
-        <div className="stat-row">
-          <Stat label={t("dash.mem.observed")} value={observedBytes === null ? "—" : `${formatBytes(observedBytes, locale)} (${observedBy})`} />
-          <Stat label={t("dash.mem.external")} value={data?.external === undefined ? "—" : formatBytes(data.external, locale)} />
-          <Stat label={t("dash.mem.arrayBuffers")} value={data?.arrayBuffers === undefined ? "—" : formatBytes(data.arrayBuffers, locale)} />
-        </div>
-
-        <div className="muted text-label mem-card-subhead">{t("dash.mem.store")}</div>
-        <div className="muted text-control">{t("dash.mem.storeHint")}</div>
-        <div className="stat-row">
-          <Stat label={t("dash.mem.storeEntries")} value={responseState ? plainNumberFormat(locale).format(responseState.count) : "—"} />
-          <Stat label={t("dash.mem.storeTotal")} value={responseState ? formatBytes(responseState.totalBytes, locale) : "—"} />
-          <Stat label={t("dash.mem.storeLargest")} value={responseState ? formatBytes(responseState.largestBytes, locale) : "—"} />
-          <Stat
-            label={t("dash.mem.storeOldest")}
-            value={responseState ? (responseState.count === 0 ? "—" : formatAge(responseState.oldestAgeMs, locale)) : "—"}
-          />
-        </div>
-
-        {data?.watchdog && (
-          <div className="stat-row mem-card-watchdog">
-            <Stat label={t("dash.mem.threshold")} value={formatBytes(data.watchdog.warnThresholdBytes, locale)} />
+          <div className="muted text-label mem-card-subhead">
+            {t("dash.mem.runtime")}
+          </div>
+          <div className="stat-row">
             <Stat
-              label={t("dash.mem.lastWarn")}
-              value={data.watchdog.lastWarnAt ? new Date(data.watchdog.lastWarnAt).toLocaleString(locale) : t("dash.mem.never")}
+              label={t("dash.mem.observed")}
+              value={
+                observedBytes === null
+                  ? "—"
+                  : `${formatBytes(observedBytes, locale)} (${observedBy})`
+              }
+            />
+            <Stat
+              label={t("dash.mem.external")}
+              value={
+                data?.external === undefined
+                  ? "—"
+                  : formatBytes(data.external, locale)
+              }
+            />
+            <Stat
+              label={t("dash.mem.arrayBuffers")}
+              value={
+                data?.arrayBuffers === undefined
+                  ? "—"
+                  : formatBytes(data.arrayBuffers, locale)
+              }
             />
           </div>
-        )}
+
+          <div className="muted text-label mem-card-subhead">
+            {t("dash.mem.store")}
+          </div>
+          <div className="muted text-control">{t("dash.mem.storeHint")}</div>
+          <div className="stat-row">
+            <Stat
+              label={t("dash.mem.storeEntries")}
+              value={
+                responseState
+                  ? plainNumberFormat(locale).format(responseState.count)
+                  : "—"
+              }
+            />
+            <Stat
+              label={t("dash.mem.storeTotal")}
+              value={
+                responseState
+                  ? formatBytes(responseState.totalBytes, locale)
+                  : "—"
+              }
+            />
+            <Stat
+              label={t("dash.mem.storeLargest")}
+              value={
+                responseState
+                  ? formatBytes(responseState.largestBytes, locale)
+                  : "—"
+              }
+            />
+            <Stat
+              label={t("dash.mem.storeOldest")}
+              value={
+                responseState
+                  ? responseState.count === 0
+                    ? "—"
+                    : formatAge(responseState.oldestAgeMs, locale)
+                  : "—"
+              }
+            />
+          </div>
+
+          {data?.watchdog && (
+            <div className="stat-row mem-card-watchdog">
+              <Stat
+                label={t("dash.mem.threshold")}
+                value={formatBytes(data.watchdog.warnThresholdBytes, locale)}
+              />
+              <Stat
+                label={t("dash.mem.lastWarn")}
+                value={
+                  data.watchdog.lastWarnAt
+                    ? new Date(data.watchdog.lastWarnAt).toLocaleString(locale)
+                    : t("dash.mem.never")
+                }
+              />
+            </div>
+          )}
         </div>
       </details>
 
@@ -400,7 +528,11 @@ export default function MemoryObservabilityCard({ apiBase }: { apiBase: string }
         <div className="mem-card-restart" aria-live="polite">
           <Stat
             label={t("dash.mem.inFlight")}
-            value={typeof activeTurns === "number" ? plainNumberFormat(locale).format(activeTurns) : "—"}
+            value={
+              typeof activeTurns === "number"
+                ? plainNumberFormat(locale).format(activeTurns)
+                : "—"
+            }
           />
           <button
             type="button"
@@ -412,17 +544,23 @@ export default function MemoryObservabilityCard({ apiBase }: { apiBase: string }
           </button>
           {restartPhase === "draining" && (
             <span className="muted text-control">
-              {t("dash.mem.draining", { count: typeof activeTurns === "number" ? activeTurns : 0 })}
+              {t("dash.mem.draining", {
+                count: typeof activeTurns === "number" ? activeTurns : 0,
+              })}
             </span>
           )}
           {restartPhase === "reconnecting" && (
-            <span className="muted text-control">{t("dash.mem.reconnecting")}</span>
+            <span className="muted text-control">
+              {t("dash.mem.reconnecting")}
+            </span>
           )}
           {restartPhase === "error" && restartError && (
             <span className="text-control mem-card-error">{restartError}</span>
           )}
           {noSupervisor && restartPhase === "idle" && (
-            <span className="muted text-control">{t("dash.mem.restartNoSupervisor")}</span>
+            <span className="muted text-control">
+              {t("dash.mem.restartNoSupervisor")}
+            </span>
           )}
         </div>
       )}

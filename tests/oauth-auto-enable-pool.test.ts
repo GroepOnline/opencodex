@@ -33,18 +33,32 @@ describe("autoEnableOAuthAccountPoolOnSecondAccount", () => {
     const config = emptyConfig();
     const expires = Date.now() + 60 * 60_000;
     await saveCredential("cursor", {
-      access: "a1", refresh: "r1", expires, accountId: "cursor-a", email: "a@cursor.test",
+      access: "a1",
+      refresh: "r1",
+      expires,
+      accountId: "cursor-a",
+      email: "a@cursor.test",
     });
-    expect(autoEnableOAuthAccountPoolOnSecondAccount(config, "cursor", 0)).toBe(false);
+    expect(autoEnableOAuthAccountPoolOnSecondAccount(config, "cursor", 0)).toBe(
+      false,
+    );
     expect(config.cursorAccountPool).toBeUndefined();
 
     await saveCredential("cursor", {
-      access: "b1", refresh: "r2", expires, accountId: "cursor-b", email: "b@cursor.test",
+      access: "b1",
+      refresh: "r2",
+      expires,
+      accountId: "cursor-b",
+      email: "b@cursor.test",
     });
-    expect(autoEnableOAuthAccountPoolOnSecondAccount(config, "cursor", 1)).toBe(true);
+    expect(autoEnableOAuthAccountPoolOnSecondAccount(config, "cursor", 1)).toBe(
+      true,
+    );
     expect(config.cursorAccountPool?.enabled).toBe(true);
 
-    expect(autoEnableOAuthAccountPoolOnSecondAccount(config, "cursor", 2)).toBe(false);
+    expect(autoEnableOAuthAccountPoolOnSecondAccount(config, "cursor", 2)).toBe(
+      false,
+    );
   });
 
   test("does not re-enable a pool the operator already turned off", async () => {
@@ -54,18 +68,30 @@ describe("autoEnableOAuthAccountPoolOnSecondAccount", () => {
     };
     const expires = Date.now() + 60 * 60_000;
     await saveCredential("cursor", {
-      access: "a1", refresh: "r1", expires, accountId: "cursor-a", email: "a@cursor.test",
+      access: "a1",
+      refresh: "r1",
+      expires,
+      accountId: "cursor-a",
+      email: "a@cursor.test",
     });
     await saveCredential("cursor", {
-      access: "b1", refresh: "r2", expires, accountId: "cursor-b", email: "b@cursor.test",
+      access: "b1",
+      refresh: "r2",
+      expires,
+      accountId: "cursor-b",
+      email: "b@cursor.test",
     });
     // Two accounts already exist; this write is a duplicate identity, not 1→2.
-    expect(autoEnableOAuthAccountPoolOnSecondAccount(config, "cursor", 2)).toBe(false);
+    expect(autoEnableOAuthAccountPoolOnSecondAccount(config, "cursor", 2)).toBe(
+      false,
+    );
     expect(config.cursorAccountPool?.enabled).toBe(false);
   });
 
   test("ignores providers without an OAuth account pool", async () => {
     const config = emptyConfig();
-    expect(autoEnableOAuthAccountPoolOnSecondAccount(config, "kiro", 1)).toBe(false);
+    expect(autoEnableOAuthAccountPoolOnSecondAccount(config, "kiro", 1)).toBe(
+      false,
+    );
   });
 });

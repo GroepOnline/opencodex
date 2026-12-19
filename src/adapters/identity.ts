@@ -15,10 +15,12 @@
  */
 
 /** Historical exact identity line Codex injected for every model. */
-export const CODEX_GPT5_IDENTITY_LINE = "You are Codex, a coding agent based on GPT-5.";
+export const CODEX_GPT5_IDENTITY_LINE =
+  "You are Codex, a coding agent based on GPT-5.";
 
 /** Codex CLI 0.145.0+ wording (#622) — still GPT-5 identity, slightly different phrasing. */
-export const CODEX_GPT5_IDENTITY_LINE_AGENT = "You are Codex, an agent based on GPT-5.";
+export const CODEX_GPT5_IDENTITY_LINE_AGENT =
+  "You are Codex, an agent based on GPT-5.";
 
 /**
  * Known Codex GPT-5 identity sentences. Narrow: only "coding agent" / "an agent" + GPT-5(.x)?
@@ -28,7 +30,8 @@ const CODEX_GPT5_IDENTITY_RE =
   /You are Codex, (?:a coding agent|an agent) based on GPT-5(?:\.[0-9]+)*\./g;
 
 /** Proxy-neutral replacement: no "opencodex proxy" mention, just the GPT-5/OpenAI disclaimer. */
-export const NEUTRAL_IDENTITY_LINE = "You are a coding agent. Do not claim to be GPT-5 or to be made by OpenAI.";
+export const NEUTRAL_IDENTITY_LINE =
+  "You are a coding agent. Do not claim to be GPT-5 or to be made by OpenAI.";
 
 /**
  * Replace Codex's hardcoded GPT-5 identity line with the proxy-neutral line. Safe to call on any

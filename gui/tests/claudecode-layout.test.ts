@@ -1,11 +1,17 @@
 import { expect, test } from "bun:test";
 
 test("ClaudeCode renders the denser workspace rail layout", async () => {
-  const page = await Bun.file(new URL("../src/pages/ClaudeCode.tsx", import.meta.url)).text();
-  const app = await Bun.file(new URL("../src/app/RouteOutlet.tsx", import.meta.url)).text();
+  const page = await Bun.file(
+    new URL("../src/pages/ClaudeCode.tsx", import.meta.url),
+  ).text();
+  const app = await Bun.file(
+    new URL("../src/app/RouteOutlet.tsx", import.meta.url),
+  ).text();
   // The Claude nav entry mounts a Code/Desktop tab wrapper; ClaudeCode itself is
   // the Code tab body with a section rail to cut scroll.
-  const claude = await Bun.file(new URL("../src/pages/Claude.tsx", import.meta.url)).text();
+  const claude = await Bun.file(
+    new URL("../src/pages/Claude.tsx", import.meta.url),
+  ).text();
 
   expect(page).toContain("claudecode-workspace");
   expect(page).toContain("ccw-body");
@@ -14,11 +20,15 @@ test("ClaudeCode renders the denser workspace rail layout", async () => {
 
   expect(app).toContain("<Claude apiBase={API_BASE} />");
   expect(claude).toContain("<ClaudeCode key={apiBase} apiBase={apiBase} />");
-  expect(claude).toMatch(/<ClaudeDesktop\s+key=\{apiBase\}\s+apiBase=\{apiBase\}\s+active=\{tab === "desktop"\}\s*\/>/);
+  expect(claude).toMatch(
+    /<ClaudeDesktop\s+key=\{apiBase\}\s+apiBase=\{apiBase\}\s+active=\{tab === "desktop"\}\s*\/>/,
+  );
 });
 
 test("ClaudeCode workspace sections remain available in source order", async () => {
-  const src = await Bun.file(new URL("../src/pages/ClaudeCode.tsx", import.meta.url)).text();
+  const src = await Bun.file(
+    new URL("../src/pages/ClaudeCode.tsx", import.meta.url),
+  ).text();
 
   const order = [
     "<ClaudeCodeSettingsCard",

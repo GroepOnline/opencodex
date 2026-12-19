@@ -19,9 +19,7 @@ import type { CatalogModel } from "./catalog/parsing";
 export const DEFAULT_HIDE_AFTER_DISCOVERY_FAILS = 3;
 
 export type ProviderClientHideReason =
-  | "disabled"
-  | "all_accounts_reauth"
-  | "discovery_failed";
+  "disabled" | "all_accounts_reauth" | "discovery_failed";
 
 export function hideUnavailableModelsEnabled(
   config: Pick<OcxConfig, "hideUnavailableModels">,
@@ -47,7 +45,7 @@ export function allOAuthAccountsNeedReauth(
   if (prov?.authMode !== "oauth") return false;
   const set = getAccountSet(providerName);
   if (!set || set.accounts.length === 0) return false;
-  return set.accounts.every(account => account.needsReauth === true);
+  return set.accounts.every((account) => account.needsReauth === true);
 }
 
 /**
@@ -62,16 +60,21 @@ export function providerClientHideReason(
   const prov = config.providers[providerName];
   if (!prov) return null;
   if (prov.disabled === true) return "disabled";
-  if (allOAuthAccountsNeedReauth(providerName, prov)) return "all_accounts_reauth";
+  if (allOAuthAccountsNeedReauth(providerName, prov))
+    return "all_accounts_reauth";
   const streak = getDiscoveryFailStreak(providerName);
-  if (streak >= hideUnavailableAfterDiscoveryFails(config)) return "discovery_failed";
+  if (streak >= hideUnavailableAfterDiscoveryFails(config))
+    return "discovery_failed";
   return null;
 }
 
 /** Whether client `/v1/models` and new-session pickers should omit this provider's models. */
 export function shouldHideProviderFromClients(
   providerName: string,
-  config: Pick<OcxConfig, "providers" | "hideUnavailableModels" | "hideUnavailableAfterDiscoveryFails">,
+  config: Pick<
+    OcxConfig,
+    "providers" | "hideUnavailableModels" | "hideUnavailableAfterDiscoveryFails"
+  >,
 ): boolean {
   if (!hideUnavailableModelsEnabled(config)) return false;
   return providerClientHideReason(providerName, config) !== null;
@@ -83,7 +86,10 @@ export function shouldHideProviderFromClients(
  */
 export function filterClientCatalogModels(
   models: CatalogModel[],
-  config: Pick<OcxConfig, "providers" | "hideUnavailableModels" | "hideUnavailableAfterDiscoveryFails">,
+  config: Pick<
+    OcxConfig,
+    "providers" | "hideUnavailableModels" | "hideUnavailableAfterDiscoveryFails"
+  >,
 ): CatalogModel[] {
   if (!hideUnavailableModelsEnabled(config)) return models;
   const hidden = new Set<string>();
@@ -91,10 +97,12 @@ export function filterClientCatalogModels(
     if (shouldHideProviderFromClients(name, config)) hidden.add(name);
   }
   if (hidden.size === 0) return models;
-  return models.filter(model => !hidden.has(model.provider));
+  return models.filter((model) => !hidden.has(model.provider));
 }
 
-export function clientHideReasonLabel(reason: ProviderClientHideReason): string {
+export function clientHideReasonLabel(
+  reason: ProviderClientHideReason,
+): string {
   switch (reason) {
     case "disabled":
       return "Provider is disabled";

@@ -42,7 +42,8 @@ const traceEnvNames = [
   "OCX_TRACE_MAX_DB_MB",
   "OCX_TRACE_SAMPLE",
 ] as const;
-let previousTraceEnv: Partial<Record<(typeof traceEnvNames)[number], string>> = {};
+let previousTraceEnv: Partial<Record<(typeof traceEnvNames)[number], string>> =
+  {};
 
 beforeEach(() => {
   previousHome = process.env.OPENCODEX_HOME;
@@ -238,7 +239,10 @@ describe("finalizeTrace", () => {
 
   test("redacted mode preserves structured redaction across response chunks", () => {
     const trace = capture("redacted");
-    appendTraceResponse(trace, JSON.stringify({ password: "plain-private-value" }));
+    appendTraceResponse(
+      trace,
+      JSON.stringify({ password: "plain-private-value" }),
+    );
     appendTraceResponse(trace, JSON.stringify({ ok: true }));
     const out = finalizeTrace("r2", { trace }, { timestamp: 1 });
     expect(out.trace?.stored).toBe(true);
@@ -255,7 +259,9 @@ describe("finalizeTrace", () => {
     const out = finalizeTrace("f1", { trace }, { timestamp: 1 });
     expect(out.trace?.requestBytes).toBe(12_000);
     const row = readTrace("f1");
-    expect(Buffer.byteLength(row?.inbound ?? "", "utf8")).toBeLessThanOrEqual(4096);
+    expect(Buffer.byteLength(row?.inbound ?? "", "utf8")).toBeLessThanOrEqual(
+      4096,
+    );
     expect(row?.inbound).not.toContain("�");
     expect(row?.truncated).toBe(true);
   });
@@ -268,7 +274,9 @@ describe("finalizeTrace", () => {
     const out = finalizeTrace("f2", { trace }, { timestamp: 1 });
     expect(out.trace?.responseBytes).toBe(10_500);
     const row = readTrace("f2");
-    expect(Buffer.byteLength(row?.response ?? "", "utf8")).toBeLessThanOrEqual(4096);
+    expect(Buffer.byteLength(row?.response ?? "", "utf8")).toBeLessThanOrEqual(
+      4096,
+    );
     expect(row?.response).not.toContain("�");
     expect(row?.truncated).toBe(true);
   });
@@ -312,7 +320,11 @@ describe("cache-hit trace metadata", () => {
     trace.inboundBytes = Buffer.byteLength(trace.inbound);
     noteTraceCacheHit(trace, '{"cached":"response"}', "ocx-source-123");
 
-    const out = finalizeTrace("ocx-hit-456", { trace }, { timestamp: Date.now() });
+    const out = finalizeTrace(
+      "ocx-hit-456",
+      { trace },
+      { timestamp: Date.now() },
+    );
     expect(out.trace).toMatchObject({
       cacheHit: true,
       cacheSourceTraceId: "ocx-source-123",
@@ -328,12 +340,14 @@ describe("cache-hit trace metadata", () => {
   });
 
   test("drops an unsafe persisted cache source trace id", () => {
-    expect(normalizeUsageTraceMeta({
-      mode: "metadata",
-      stored: false,
-      cacheHit: true,
-      cacheSourceTraceId: "bad\nterminal-id",
-    })).toEqual({
+    expect(
+      normalizeUsageTraceMeta({
+        mode: "metadata",
+        stored: false,
+        cacheHit: true,
+        cacheSourceTraceId: "bad\nterminal-id",
+      }),
+    ).toEqual({
       mode: "metadata",
       stored: false,
       cacheHit: true,

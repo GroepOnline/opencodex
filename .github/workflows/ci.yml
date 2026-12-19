@@ -248,6 +248,54 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  static-checks:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+          no-cache: false
+
+      - name: Cache GUI node_modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: gui/node_modules
+          key: gui-node-modules-${{ runner.os }}-${{ hashFiles('gui/bun.lock') }}
+          restore-keys: |
+            gui-node-modules-${{ runner.os }}-
+
+      - name: Install root dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install GUI dependencies
+        run: cd gui && bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Root ESLint
+        run: bun run lint:root
+
+      - name: Src lint
+        run: bun run lint:src
+
+      - name: Check unused imports
+        run: bun run lint:imports
+
+      - name: Source quality gate
+        run: bun run check:source-quality
+
+      - name: Prettier format check
+        run: bun x prettier --check .
+
   desktop-clients:
     name: Desktop clients ${{ matrix.platform }}
     runs-on: ${{ fromJSON(matrix.runner) }}
@@ -426,10 +474,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          command -v shellcheck >/dev/null 2>&1 || { echo "shellcheck is required on PATH" >&2; exit 1; }
+          shellcheck --version
           ACTIONLINT_VERSION=1.7.8
           curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" | tar xzf -
           ./actionlint -version
-          ./actionlint -config-file .github/actionlint.yaml -shellcheck=
+          ./actionlint -config-file .github/actionlint.yaml
 
       - name: Ensure yamllint CLI
         shell: bash
@@ -455,7 +505,14 @@ jobs:
     name: merge-gate
     if: always()
     needs:
-      [test, desktop-clients, npm-global-smoke, security, lint-github-actions]
+      [
+        test,
+        static-checks,
+        desktop-clients,
+        npm-global-smoke,
+        security,
+        lint-github-actions,
+      ]
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -468,7 +525,7 @@ jobs:
           if (!needs || typeof needs !== "object" || Array.isArray(needs) || Object.keys(needs).length === 0) {
             throw new Error("Missing CI dependency evidence");
           }
-          const required = new Set(["test", "desktop-clients", "npm-global-smoke", "security", "lint-github-actions"]);
+          const required = new Set(["test", "static-checks", "desktop-clients", "npm-global-smoke", "security", "lint-github-actions"]);
           const names = Object.keys(needs);
           if (names.length !== required.size || names.some((name) => !required.has(name))) {
             throw new Error("Incomplete or unexpected CI dependency evidence");

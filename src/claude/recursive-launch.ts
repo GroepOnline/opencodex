@@ -1,6 +1,17 @@
-import { appendTrustedLaunchEnvMarker, trustedLaunchEnvValue } from "../lib/trusted-launch-env.mjs";
+import {
+  appendTrustedLaunchEnvMarker,
+  trustedLaunchEnvValue,
+} from "../lib/trusted-launch-env.mjs";
 import { createHash } from "node:crypto";
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import {
+  accessSync,
+  chmodSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { posix, win32 } from "node:path";
 
 export interface RecursiveClaudeEnv {
@@ -14,7 +25,11 @@ export interface RecursiveClaudeLaunchDeps {
   entryPath: string;
   exists?: (path: string) => boolean;
   isExecutable?: (path: string) => boolean;
-  writeShim?: (path: string, content: string, platform: NodeJS.Platform) => void;
+  writeShim?: (
+    path: string,
+    content: string,
+    platform: NodeJS.Platform,
+  ) => void;
 }
 
 export interface RecursiveClaudeLaunch {
@@ -27,7 +42,7 @@ export interface RecursiveClaudeLaunch {
 const REAL_COMMAND_ENV = "OPENCODEX_CLAUDE_REAL_COMMAND";
 
 function pathVariableName(env: RecursiveClaudeEnv): string {
-  return Object.keys(env).find(key => key.toLowerCase() === "path") ?? "PATH";
+  return Object.keys(env).find((key) => key.toLowerCase() === "path") ?? "PATH";
 }
 
 function isExecutableDefault(path: string, platform: NodeJS.Platform): boolean {
@@ -46,7 +61,8 @@ export function resolveNativeClaudeCommand(
   env: RecursiveClaudeEnv,
   platform: NodeJS.Platform = process.platform,
   exists: (path: string) => boolean = existsSync,
-  isExecutable: (path: string) => boolean = path => isExecutableDefault(path, platform),
+  isExecutable: (path: string) => boolean = (path) =>
+    isExecutableDefault(path, platform),
 ): string | null {
   const pinned = trustedLaunchEnvValue(REAL_COMMAND_ENV, env)?.trim();
   if (pinned && exists(pinned) && isExecutable(pinned)) return pinned;
@@ -55,7 +71,9 @@ export function resolveNativeClaudeCommand(
   const delimiter = platform === "win32" ? win32.delimiter : posix.delimiter;
   const dirs = (env[pathKey] ?? "").split(delimiter).filter(Boolean);
   if (platform === "win32") {
-    const extensions = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
+    const extensions = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
+      .split(";")
+      .filter(Boolean);
     for (const dir of dirs) {
       for (const extension of extensions) {
         const candidate = win32.join(dir, `claude${extension}`);
@@ -108,18 +126,29 @@ export function renderRecursiveClaudeShim(
   ].join("\n");
 }
 
-function writeShimAtomic(path: string, content: string, platform: NodeJS.Platform): void {
+function writeShimAtomic(
+  path: string,
+  content: string,
+  platform: NodeJS.Platform,
+): void {
   const temp = `${path}.tmp-${process.pid}-${Date.now()}`;
   writeFileSync(temp, content, { encoding: "utf8", mode: 0o700 });
   renameSync(temp, path);
   if (platform !== "win32") chmodSync(path, 0o700);
 }
 
-function prependShimToPath(env: RecursiveClaudeEnv, shimDir: string, platform: NodeJS.Platform): void {
+function prependShimToPath(
+  env: RecursiveClaudeEnv,
+  shimDir: string,
+  platform: NodeJS.Platform,
+): void {
   const pathKey = pathVariableName(env);
   const delimiter = platform === "win32" ? win32.delimiter : posix.delimiter;
   const current = (env[pathKey] ?? "").split(delimiter).filter(Boolean);
-  env[pathKey] = [shimDir, ...current.filter(entry => entry !== shimDir)].join(delimiter);
+  env[pathKey] = [
+    shimDir,
+    ...current.filter((entry) => entry !== shimDir),
+  ].join(delimiter);
 }
 
 /**
@@ -155,20 +184,39 @@ export function prepareRecursiveClaudeLaunch(
   const platform = deps.platform ?? process.platform;
   const pathApi = platform === "win32" ? win32 : posix;
   const exists = deps.exists ?? existsSync;
-  const isExecutable = deps.isExecutable ?? (path => isExecutableDefault(path, platform));
-  const realCommand = resolveNativeClaudeCommand(base, platform, exists, isExecutable);
+  const isExecutable =
+    deps.isExecutable ?? ((path) => isExecutableDefault(path, platform));
+  const realCommand = resolveNativeClaudeCommand(
+    base,
+    platform,
+    exists,
+    isExecutable,
+  );
   if (!realCommand) {
     return { command: "claude", env: { ...base }, shimPath: null };
   }
 
   const env: RecursiveClaudeEnv = { ...base, [REAL_COMMAND_ENV]: realCommand };
   appendTrustedLaunchEnvMarker(env, REAL_COMMAND_ENV);
-  const key = installationKey(platform, realCommand, deps.runtimePath, deps.entryPath);
+  const key = installationKey(
+    platform,
+    realCommand,
+    deps.runtimePath,
+    deps.entryPath,
+  );
   const shimDir = pathApi.join(deps.configDir, "claude-launcher", key);
-  const shimPath = pathApi.join(shimDir, platform === "win32" ? "claude.cmd" : "claude");
+  const shimPath = pathApi.join(
+    shimDir,
+    platform === "win32" ? "claude.cmd" : "claude",
+  );
   try {
     mkdirSync(shimDir, { recursive: true, mode: 0o700 });
-    const content = renderRecursiveClaudeShim(platform, realCommand, deps.runtimePath, deps.entryPath);
+    const content = renderRecursiveClaudeShim(
+      platform,
+      realCommand,
+      deps.runtimePath,
+      deps.entryPath,
+    );
     (deps.writeShim ?? writeShimAtomic)(shimPath, content, platform);
     prependShimToPath(env, shimDir, platform);
     return { command: realCommand, env, shimPath };

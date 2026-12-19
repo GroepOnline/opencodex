@@ -71,8 +71,8 @@ export function normalizeUsageTraceMeta(
   }
   if (r.cacheHit === true) out.cacheHit = true;
   if (
-    typeof r.cacheSourceTraceId === "string"
-    && /^[A-Za-z0-9._:-]{1,128}$/u.test(r.cacheSourceTraceId)
+    typeof r.cacheSourceTraceId === "string" &&
+    /^[A-Za-z0-9._:-]{1,128}$/u.test(r.cacheSourceTraceId)
   ) {
     out.cacheSourceTraceId = r.cacheSourceTraceId;
   }

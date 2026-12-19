@@ -1,6 +1,16 @@
-import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
+import {
+  spawn,
+  type ChildProcess,
+  type SpawnOptions,
+} from "node:child_process";
 import { existsSync } from "node:fs";
-import { isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
+import {
+  isAbsolute,
+  join,
+  relative,
+  resolve as resolvePath,
+  sep,
+} from "node:path";
 import { dlopen, ptr, type Pointer } from "bun:ffi";
 
 type ElevationSpawn = (
@@ -12,7 +22,9 @@ type ElevationSpawn = (
 let elevationSpawn: ElevationSpawn = spawn;
 
 /** Test-only seam for the elevated PowerShell launcher. */
-export function setWindowsElevationSpawnForTests(next: ElevationSpawn | null): void {
+export function setWindowsElevationSpawnForTests(
+  next: ElevationSpawn | null,
+): void {
   elevationSpawn = next ?? spawn;
 }
 
@@ -22,7 +34,8 @@ type IsUserAnAdmin = () => number;
 type WindowsElevationProbe = () => boolean | null;
 
 let getSystemDirectoryWFn: GetSystemDirectoryW | null | undefined;
-let trustedSystemDirectoryResolverForTests: TrustedSystemDirectoryResolver | null = null;
+let trustedSystemDirectoryResolverForTests: TrustedSystemDirectoryResolver | null =
+  null;
 let isUserAnAdminFn: (() => boolean) | null | undefined;
 let windowsElevationProbeForTests: WindowsElevationProbe | null = null;
 
@@ -34,7 +47,9 @@ export function setTrustedWindowsSystemDirectoryResolverForTests(
 }
 
 /** Test-only seam for the locale-independent current-token elevation probe. */
-export function setWindowsElevationProbeForTests(next: WindowsElevationProbe | null): void {
+export function setWindowsElevationProbeForTests(
+  next: WindowsElevationProbe | null,
+): void {
   windowsElevationProbeForTests = next;
 }
 
@@ -89,7 +104,8 @@ function loadGetSystemDirectoryW(): GetSystemDirectoryW | null {
         returns: "u32",
       },
     });
-    getSystemDirectoryWFn = (buffer, size) => lib.symbols.GetSystemDirectoryW(buffer, size) as number;
+    getSystemDirectoryWFn = (buffer, size) =>
+      lib.symbols.GetSystemDirectoryW(buffer, size) as number;
   } catch {
     getSystemDirectoryWFn = null;
   }
@@ -110,7 +126,9 @@ export function resolveTrustedWindowsSystemDirectory(): string {
     return trustedSystemDirectoryResolverForTests();
   }
   if (process.platform !== "win32") {
-    throw new Error("Trusted Windows system directory resolution is only supported on Windows.");
+    throw new Error(
+      "Trusted Windows system directory resolution is only supported on Windows.",
+    );
   }
   const getSystemDirectoryW = loadGetSystemDirectoryW();
   if (!getSystemDirectoryW) {
@@ -122,7 +140,9 @@ export function resolveTrustedWindowsSystemDirectory(): string {
     const buf = new Uint16Array(size);
     const written = getSystemDirectoryW(ptr(buf.buffer), size);
     if (written === 0) {
-      throw new Error("GetSystemDirectoryW failed while resolving the trusted system directory.");
+      throw new Error(
+        "GetSystemDirectoryW failed while resolving the trusted system directory.",
+      );
     }
     // When the buffer is too small, the return value is the required size including NUL.
     if (written >= size) {
@@ -131,11 +151,15 @@ export function resolveTrustedWindowsSystemDirectory(): string {
     }
     const directory = decodeWideCString(buf, written).replace(/[/\\]+$/, "");
     if (!directory || !existsSync(directory)) {
-      throw new Error("GetSystemDirectoryW returned an unusable system directory.");
+      throw new Error(
+        "GetSystemDirectoryW returned an unusable system directory.",
+      );
     }
     return resolvePath(directory);
   }
-  throw new Error("GetSystemDirectoryW required a system directory path larger than expected.");
+  throw new Error(
+    "GetSystemDirectoryW required a system directory path larger than expected.",
+  );
 }
 
 /**
@@ -143,19 +167,29 @@ export function resolveTrustedWindowsSystemDirectory(): string {
  * Uses path.relative so containment works with host-native separators (Linux/macOS CI
  * hosts fake win32 with `/tmp/...` paths; a literal `\\` prefix check rejects them).
  */
-function isPathInsideTrustedDirectory(trustedDirectory: string, candidatePath: string): boolean {
+function isPathInsideTrustedDirectory(
+  trustedDirectory: string,
+  candidatePath: string,
+): boolean {
   const relativePath = relative(trustedDirectory, candidatePath);
   return (
     relativePath === "" ||
-    (!isAbsolute(relativePath) && relativePath !== ".." && !relativePath.startsWith(`..${sep}`))
+    (!isAbsolute(relativePath) &&
+      relativePath !== ".." &&
+      !relativePath.startsWith(`..${sep}`))
   );
 }
 
-function assertTrustedSystemExecutable(candidate: string, label: string): string {
+function assertTrustedSystemExecutable(
+  candidate: string,
+  label: string,
+): string {
   const systemDir = resolveTrustedWindowsSystemDirectory();
   const resolved = resolvePath(candidate);
   if (!isPathInsideTrustedDirectory(systemDir, resolved)) {
-    throw new Error(`${label} resolved outside the trusted Windows system directory.`);
+    throw new Error(
+      `${label} resolved outside the trusted Windows system directory.`,
+    );
   }
   if (!existsSync(resolved)) {
     throw new Error(`Trusted ${label} was not found at ${resolved}.`);
@@ -164,7 +198,10 @@ function assertTrustedSystemExecutable(candidate: string, label: string): string
 }
 
 /** Test-only access to the trusted-path containment check. */
-export function assertTrustedSystemExecutableForTests(candidate: string, label: string): string {
+export function assertTrustedSystemExecutableForTests(
+  candidate: string,
+  label: string,
+): string {
   return assertTrustedSystemExecutable(candidate, label);
 }
 
@@ -200,7 +237,10 @@ export function resolveTrustedWindowsSchtasksExe(): string {
   if (elevationExeOverridesForTests?.schtasks) {
     return elevationExeOverridesForTests.schtasks;
   }
-  const candidate = join(resolveTrustedWindowsSystemDirectory(), "schtasks.exe");
+  const candidate = join(
+    resolveTrustedWindowsSystemDirectory(),
+    "schtasks.exe",
+  );
   return assertTrustedSystemExecutable(candidate, "schtasks.exe");
 }
 
@@ -232,15 +272,12 @@ export const OCX_ELEVATED_PROTOCOL_CODES = [
   OCX_ELEVATED_PROTOCOL_FAILED,
 ] as const;
 
-export type WindowsSchtasksOperation = "create" | "run" | "query" | "delete" | "end" | "other";
+export type WindowsSchtasksOperation =
+  "create" | "run" | "query" | "delete" | "end" | "other";
 export type WindowsSchtasksFailureReason = "access-denied" | "other";
 
 export type WindowsElevationFailureReason =
-  | "cancelled"
-  | "timeout"
-  | "launch-failed"
-  | "child-failed"
-  | "terminated";
+  "cancelled" | "timeout" | "launch-failed" | "child-failed" | "terminated";
 
 export type ElevatedSchedulerOutcome =
   | "success"
@@ -253,20 +290,24 @@ const ELEVATION_OUTPUT_LIMIT = 256 * 1024;
 
 function windowsAccessDeniedText(text: string): boolean {
   const normalized = text.toLowerCase();
-  return normalized.includes("access denied")
-    || normalized.includes("access is denied")
-    || normalized.includes("denied access")
-    || normalized.includes("zugriff verweigert");
+  return (
+    normalized.includes("access denied") ||
+    normalized.includes("access is denied") ||
+    normalized.includes("denied access") ||
+    normalized.includes("zugriff verweigert")
+  );
 }
 
 function windowsUacCancelledText(text: string): boolean {
   const normalized = text.toLowerCase();
-  return normalized.includes("operation was canceled by the user")
-    || normalized.includes("operation was cancelled by the user")
-    || normalized.includes("the operation was canceled")
-    || normalized.includes("the operation was cancelled")
-    || normalized.includes("vom benutzer abgebrochen")
-    || normalized.includes("durch den benutzer abgebrochen");
+  return (
+    normalized.includes("operation was canceled by the user") ||
+    normalized.includes("operation was cancelled by the user") ||
+    normalized.includes("the operation was canceled") ||
+    normalized.includes("the operation was cancelled") ||
+    normalized.includes("vom benutzer abgebrochen") ||
+    normalized.includes("durch den benutzer abgebrochen")
+  );
 }
 
 /** True when a captured stderr/stdout/message indicates Windows access denial. */
@@ -276,12 +317,17 @@ export function isWindowsAccessDenied(detail: string): boolean {
 
 /** True when a thrown exec error looks like Windows access denial. */
 export function isWindowsAccessDeniedError(error: unknown): boolean {
-  if (error instanceof WindowsSchtasksError) return error.reason === "access-denied";
+  if (error instanceof WindowsSchtasksError)
+    return error.reason === "access-denied";
   if (!(error instanceof Error)) return isWindowsAccessDenied(String(error));
-  const exec = error as NodeJS.ErrnoException & { stderr?: string | Buffer; stdout?: string | Buffer };
-  const parts = [error.message, exec.stderr, exec.stdout]
-    .map(part => (typeof part === "string" ? part : part ? String(part) : ""));
-  return parts.some(part => windowsAccessDeniedText(part));
+  const exec = error as NodeJS.ErrnoException & {
+    stderr?: string | Buffer;
+    stdout?: string | Buffer;
+  };
+  const parts = [error.message, exec.stderr, exec.stdout].map((part) =>
+    typeof part === "string" ? part : part ? String(part) : "",
+  );
+  return parts.some((part) => windowsAccessDeniedText(part));
 }
 
 /** True only for a structured Task Scheduler `/create` access-denied failure. */
@@ -289,7 +335,9 @@ export function isWindowsSchtasksCreateAccessDenied(detail: string): boolean {
   return detail.includes(WINDOWS_SCHTASKS_CREATE_ACCESS_DENIED_MARKER);
 }
 
-export function schtasksOperationFromArgs(args: string[]): WindowsSchtasksOperation {
+export function schtasksOperationFromArgs(
+  args: string[],
+): WindowsSchtasksOperation {
   const flag = (args[0] ?? "").toLowerCase();
   if (flag === "/create") return "create";
   if (flag === "/run") return "run";
@@ -310,21 +358,29 @@ function schedulerExitStatus(error: unknown): number | null {
  * fallback to that shape so unrelated schtasks failures cannot request elevation.
  */
 function isOwnedSchedulerCreate(args: string[]): boolean {
-  const normalized = args.map(arg => arg.toLowerCase());
+  const normalized = args.map((arg) => arg.toLowerCase());
   const taskIndex = normalized.indexOf("/tn");
   const xmlIndex = normalized.indexOf("/xml");
-  return normalized[0] === "/create"
-    && normalized[taskIndex + 1] === "opencodex-proxy"
-    && taskIndex > 0
-    && xmlIndex > 0
-    && Boolean(args[xmlIndex + 1])
-    && normalized.includes("/f");
+  return (
+    normalized[0] === "/create" &&
+    normalized[taskIndex + 1] === "opencodex-proxy" &&
+    taskIndex > 0 &&
+    xmlIndex > 0 &&
+    Boolean(args[xmlIndex + 1]) &&
+    normalized.includes("/f")
+  );
 }
 
-function isWindowsSchtasksAccessDeniedError(error: unknown, args: string[]): boolean {
+function isWindowsSchtasksAccessDeniedError(
+  error: unknown,
+  args: string[],
+): boolean {
   if (!isOwnedSchedulerCreate(args)) return false;
-  return isWindowsAccessDeniedError(error)
-    || (schedulerExitStatus(error) === 1 && isCurrentWindowsProcessElevated() === false);
+  return (
+    isWindowsAccessDeniedError(error) ||
+    (schedulerExitStatus(error) === 1 &&
+      isCurrentWindowsProcessElevated() === false)
+  );
 }
 
 /** Structured Task Scheduler failure that survives formatting and process boundaries. */
@@ -360,14 +416,23 @@ export class WindowsElevationError extends Error {
 }
 
 /** Replace raw schtasks access-denied output with dashboard-friendly guidance. */
-export function formatWindowsSchtasksError(error: unknown, args: string[]): string {
+export function formatWindowsSchtasksError(
+  error: unknown,
+  args: string[],
+): string {
   const operation = schtasksOperationFromArgs(args);
-  const ownedCreateAccessDenied = isWindowsSchtasksAccessDeniedError(error, args);
-  const accessDenied = ownedCreateAccessDenied || isWindowsAccessDeniedError(error);
+  const ownedCreateAccessDenied = isWindowsSchtasksAccessDeniedError(
+    error,
+    args,
+  );
+  const accessDenied =
+    ownedCreateAccessDenied || isWindowsAccessDeniedError(error);
   if (!accessDenied) {
     return error instanceof Error ? error.message : String(error);
   }
-  const argsText = args.map(arg => (/\s/.test(arg) ? `"${arg}"` : arg)).join(" ");
+  const argsText = args
+    .map((arg) => (/\s/.test(arg) ? `"${arg}"` : arg))
+    .join(" ");
   const guidance = [
     "Windows access denied while running Task Scheduler.",
     `Command: schtasks ${argsText}`,
@@ -379,13 +444,19 @@ export function formatWindowsSchtasksError(error: unknown, args: string[]): stri
   return guidance;
 }
 
-export function toWindowsSchtasksError(error: unknown, args: string[]): WindowsSchtasksError {
+export function toWindowsSchtasksError(
+  error: unknown,
+  args: string[],
+): WindowsSchtasksError {
   if (error instanceof WindowsSchtasksError) return error;
   const operation = schtasksOperationFromArgs(args);
-  const reason: WindowsSchtasksFailureReason = isWindowsSchtasksAccessDeniedError(error, args)
-    ? "access-denied"
-    : "other";
-  return new WindowsSchtasksError(operation, reason, formatWindowsSchtasksError(error, args));
+  const reason: WindowsSchtasksFailureReason =
+    isWindowsSchtasksAccessDeniedError(error, args) ? "access-denied" : "other";
+  return new WindowsSchtasksError(
+    operation,
+    reason,
+    formatWindowsSchtasksError(error, args),
+  );
 }
 
 /**
@@ -420,11 +491,15 @@ export function buildWindowsElevatedArgumentList(args: string[]): string {
 }
 
 /** Classify an elevated-process exit code into a stable scheduler outcome. */
-export function classifyElevatedSchedulerExitCode(exitCode: number): ElevatedSchedulerOutcome {
+export function classifyElevatedSchedulerExitCode(
+  exitCode: number,
+): ElevatedSchedulerOutcome {
   if (exitCode === OCX_ELEVATED_SUCCESS) return "success";
   if (exitCode === OCX_ELEVATED_CREATE_FAILED) return "create-failed";
-  if (exitCode === OCX_ELEVATED_RUN_FAILED_ROLLED_BACK) return "run-failed-rolled-back";
-  if (exitCode === OCX_ELEVATED_RUN_FAILED_ROLLBACK_FAILED) return "run-failed-rollback-failed";
+  if (exitCode === OCX_ELEVATED_RUN_FAILED_ROLLED_BACK)
+    return "run-failed-rolled-back";
+  if (exitCode === OCX_ELEVATED_RUN_FAILED_ROLLBACK_FAILED)
+    return "run-failed-rollback-failed";
   // Malformed / unexpected / missing-ExitCode-normalized codes fail closed.
   return "protocol-failed";
 }
@@ -437,7 +512,11 @@ function psSingleQuote(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
-function appendBounded(current: string, chunk: string, limit = ELEVATION_OUTPUT_LIMIT): string {
+function appendBounded(
+  current: string,
+  chunk: string,
+  limit = ELEVATION_OUTPUT_LIMIT,
+): string {
   if (current.length >= limit) return current;
   const remaining = limit - current.length;
   return current + chunk.slice(0, remaining);
@@ -474,13 +553,13 @@ export function raceWithTimeout<T>(
       resolve({ status: "timed-out" });
     }, timeoutMs);
     promise.then(
-      value => {
+      (value) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         resolve({ status: "completed", value });
       },
-      error => {
+      (error) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
@@ -494,14 +573,18 @@ export function raceWithTimeout<T>(
  * Spawn non-elevated PowerShell to run a -Command script.
  * Does not kill the launcher on any timeout — callers race a separate request timeout.
  */
-export function startPowerShellCommand(commandScript: string): WindowsElevationExecution {
+export function startPowerShellCommand(
+  commandScript: string,
+): WindowsElevationExecution {
   if (process.platform !== "win32") {
     return {
       launcherPid: null,
-      completion: Promise.reject(new WindowsElevationError(
-        "launch-failed",
-        "Windows elevation is only supported on Windows.",
-      )),
+      completion: Promise.reject(
+        new WindowsElevationError(
+          "launch-failed",
+          "Windows elevation is only supported on Windows.",
+        ),
+      ),
     };
   }
 
@@ -509,7 +592,14 @@ export function startPowerShellCommand(commandScript: string): WindowsElevationE
   try {
     child = elevationSpawn(
       windowsPowerShell(),
-      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", commandScript],
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        commandScript,
+      ],
       {
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],
@@ -518,10 +608,12 @@ export function startPowerShellCommand(commandScript: string): WindowsElevationE
   } catch (error) {
     return {
       launcherPid: null,
-      completion: Promise.reject(new WindowsElevationError(
-        "launch-failed",
-        error instanceof Error ? error.message : String(error),
-      )),
+      completion: Promise.reject(
+        new WindowsElevationError(
+          "launch-failed",
+          error instanceof Error ? error.message : String(error),
+        ),
+      ),
     };
   }
 
@@ -539,19 +631,29 @@ export function startPowerShellCommand(commandScript: string): WindowsElevationE
     child.stdout?.setEncoding?.("utf8");
     child.stderr?.setEncoding?.("utf8");
     child.stdout?.on("data", (chunk: string | Buffer) => {
-      stdout = appendBounded(stdout, typeof chunk === "string" ? chunk : chunk.toString("utf8"));
+      stdout = appendBounded(
+        stdout,
+        typeof chunk === "string" ? chunk : chunk.toString("utf8"),
+      );
     });
     child.stderr?.on("data", (chunk: string | Buffer) => {
-      stderr = appendBounded(stderr, typeof chunk === "string" ? chunk : chunk.toString("utf8"));
+      stderr = appendBounded(
+        stderr,
+        typeof chunk === "string" ? chunk : chunk.toString("utf8"),
+      );
     });
 
     child.once("error", (error: NodeJS.ErrnoException) => {
-      settle(() => reject(new WindowsElevationError(
-        "launch-failed",
-        error.code === "ENOENT"
-          ? "Windows PowerShell was not found for elevation."
-          : (error.message || "Windows elevation failed to launch."),
-      )));
+      settle(() =>
+        reject(
+          new WindowsElevationError(
+            "launch-failed",
+            error.code === "ENOENT"
+              ? "Windows PowerShell was not found for elevation."
+              : error.message || "Windows elevation failed to launch.",
+          ),
+        ),
+      );
     });
 
     child.once("close", (code, signal) => {
@@ -559,23 +661,31 @@ export function startPowerShellCommand(commandScript: string): WindowsElevationE
       if (typeof code === "number") {
         // Only treat UAC-cancellation text as cancelled when the process did not succeed.
         if (
-          code === OCX_ELEVATED_UAC_CANCELLED
-          || (code !== 0 && windowsUacCancelledText(detail))
+          code === OCX_ELEVATED_UAC_CANCELLED ||
+          (code !== 0 && windowsUacCancelledText(detail))
         ) {
-          settle(() => reject(new WindowsElevationError(
-            "cancelled",
-            "Windows administrator approval was required, but the UAC prompt was cancelled or denied.",
-          )));
+          settle(() =>
+            reject(
+              new WindowsElevationError(
+                "cancelled",
+                "Windows administrator approval was required, but the UAC prompt was cancelled or denied.",
+              ),
+            ),
+          );
           return;
         }
         settle(() => resolve({ exitCode: code, stdout, stderr }));
         return;
       }
       // Launcher terminated without an exit code — elevated child may still exist.
-      settle(() => reject(new WindowsElevationError(
-        "terminated",
-        `Windows elevation terminated by ${signal ?? "unknown signal"}.`,
-      )));
+      settle(() =>
+        reject(
+          new WindowsElevationError(
+            "terminated",
+            `Windows elevation terminated by ${signal ?? "unknown signal"}.`,
+          ),
+        ),
+      );
     });
   });
 
@@ -587,13 +697,18 @@ export function startPowerShellCommand(commandScript: string): WindowsElevationE
  * Throws WindowsElevationError for cancellation, launch failure, or signal termination.
  * Returns the elevated process exit code for completed launches (including non-zero).
  */
-export function runWindowsElevated(file: string, args: string[]): Promise<number> {
+export function runWindowsElevated(
+  file: string,
+  args: string[],
+): Promise<number> {
   const argumentList = buildWindowsElevatedArgumentList(args);
   // Touch .Handle so Windows PowerShell 5.1 keeps a process handle; ExitCode can
   // otherwise stay $null after -Wait and `exit $null` becomes exit 0 (false success).
   const script = [
     `$p = Start-Process -FilePath ${psSingleQuote(file)}`,
-    argumentList.length > 0 ? ` -ArgumentList ${psSingleQuote(argumentList)}` : "",
+    argumentList.length > 0
+      ? ` -ArgumentList ${psSingleQuote(argumentList)}`
+      : "",
     " -Verb RunAs -WindowStyle Hidden -PassThru -Wait;",
     `if ($null -eq $p) { exit ${OCX_ELEVATED_UAC_CANCELLED} }`,
     "$null = $p.Handle;",
@@ -602,7 +717,9 @@ export function runWindowsElevated(file: string, args: string[]): Promise<number
     "exit $p.ExitCode",
   ].join("");
 
-  return startPowerShellCommand(script).completion.then(result => result.exitCode);
+  return startPowerShellCommand(script).completion.then(
+    (result) => result.exitCode,
+  );
 }
 
 /**
@@ -660,17 +777,24 @@ export function startElevatedSchtasksCreateAndRun(
   runArgs: string[],
   deleteArgs: string[],
 ): ElevatedSchtasksCreateAndRunExecution {
-  const inner = buildElevatedSchtasksCreateAndRunScript(schtasksPath, createArgs, runArgs, deleteArgs);
+  const inner = buildElevatedSchtasksCreateAndRunScript(
+    schtasksPath,
+    createArgs,
+    runArgs,
+    deleteArgs,
+  );
   const launcher = [
     `$p = Start-Process -FilePath ${psSingleQuote(windowsPowerShell())}`,
-    ` -ArgumentList ${psSingleQuote(buildWindowsElevatedArgumentList([
-      "-NoProfile",
-      "-NonInteractive",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-Command",
-      inner,
-    ]))}`,
+    ` -ArgumentList ${psSingleQuote(
+      buildWindowsElevatedArgumentList([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        inner,
+      ]),
+    )}`,
     " -Verb RunAs -WindowStyle Hidden -PassThru -Wait;",
     `if ($null -eq $p) { exit ${OCX_ELEVATED_UAC_CANCELLED} }`,
     "$null = $p.Handle;",
@@ -681,7 +805,7 @@ export function startElevatedSchtasksCreateAndRun(
   const started = startPowerShellCommand(launcher);
   return {
     launcherPid: started.launcherPid,
-    completion: started.completion.then(result => ({
+    completion: started.completion.then((result) => ({
       outcome: classifyElevatedSchedulerExitCode(result.exitCode),
       exitCode: result.exitCode,
       stdout: result.stdout,
@@ -701,5 +825,10 @@ export function runElevatedSchtasksCreateAndRun(
   runArgs: string[],
   deleteArgs: string[],
 ): Promise<ElevatedSchtasksCreateAndRunResult> {
-  return startElevatedSchtasksCreateAndRun(schtasksPath, createArgs, runArgs, deleteArgs).completion;
+  return startElevatedSchtasksCreateAndRun(
+    schtasksPath,
+    createArgs,
+    runArgs,
+    deleteArgs,
+  ).completion;
 }

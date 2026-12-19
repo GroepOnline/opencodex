@@ -9,7 +9,12 @@ import type { OcxConfig } from "../src/types";
  */
 
 function config(claudeCode?: OcxConfig["claudeCode"]): OcxConfig {
-  return { port: 10100, defaultProvider: "openai", providers: {}, ...(claudeCode ? { claudeCode } : {}) } as unknown as OcxConfig;
+  return {
+    port: 10100,
+    defaultProvider: "openai",
+    providers: {},
+    ...(claudeCode ? { claudeCode } : {}),
+  } as unknown as OcxConfig;
 }
 
 test("a pre-upgrade block without authMode is pinned to subscription", () => {
@@ -18,7 +23,9 @@ test("a pre-upgrade block without authMode is pinned to subscription", () => {
   expect(c.claudeCode!.authMode).toBe("subscription");
   expect(typeof c.claudeCode!.authModeMigratedAt).toBe("string");
   // The sentinel is an ISO timestamp, not just any truthy value.
-  expect(Number.isNaN(Date.parse(c.claudeCode!.authModeMigratedAt!))).toBe(false);
+  expect(Number.isNaN(Date.parse(c.claudeCode!.authModeMigratedAt!))).toBe(
+    false,
+  );
 });
 
 test("an existing proxy choice is left alone, but is marked migrated", () => {

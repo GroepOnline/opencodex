@@ -57,7 +57,9 @@ function isValidSample(value: number): boolean {
 
 /** Compute the full stats block for a set of latency samples. */
 export function computeLatencyStats(samples: number[]): LatencyStats {
-  const valid = samples.every(isValidSample) ? samples : samples.filter(isValidSample);
+  const valid = samples.every(isValidSample)
+    ? samples
+    : samples.filter(isValidSample);
   if (valid.length === 0) {
     return { count: 0, p50: 0, p95: 0, p99: 0, min: 0, max: 0, mean: 0 };
   }
@@ -97,7 +99,8 @@ export function groupByProvider(
       byProvider.set(s.provider, bucket);
     }
     if (isValidSample(s.durationMs)) bucket.total.push(s.durationMs);
-    if (s.firstOutputMs !== undefined && isValidSample(s.firstOutputMs)) bucket.ttft.push(s.firstOutputMs);
+    if (s.firstOutputMs !== undefined && isValidSample(s.firstOutputMs))
+      bucket.ttft.push(s.firstOutputMs);
   }
   const result = new Map<string, ProviderLatencyStats>();
   for (const [provider, bucket] of byProvider) {

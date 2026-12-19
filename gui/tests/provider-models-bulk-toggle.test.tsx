@@ -14,29 +14,45 @@ import { seedDicts } from "./helpers/locales";
 
 await seedDicts();
 
-const globals = ["document", "window", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 const originalFetch = globalThis.fetch;
 let previousGlobals: Record<(typeof globals)[number], unknown>;
 let testWindow: Window;
 
 beforeEach(() => {
-  previousGlobals = Object.fromEntries(globals.map(key => [key, Reflect.get(globalThis, key)])) as typeof previousGlobals;
+  previousGlobals = Object.fromEntries(
+    globals.map((key) => [key, Reflect.get(globalThis, key)]),
+  ) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/#providers/workspace" });
-  Object.defineProperty(testWindow.navigator, "language", { configurable: true, value: "en-US" });
+  Object.defineProperty(testWindow.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
     window: { configurable: true, value: testWindow },
     navigator: { configurable: true, value: testWindow.navigator },
     localStorage: { configurable: true, value: testWindow.localStorage },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
   testWindow.close();
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previousGlobals[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previousGlobals[key],
+    });
   }
 });
 
@@ -55,13 +71,28 @@ function mockCatalogAndCustom(visibilityStatus: number): void {
       return new Response(JSON.stringify([]), { status: 200 });
     }
     if (url.endsWith("/api/models")) {
-      return new Response(JSON.stringify([
-        { provider: "proxy", id: "a", namespaced: "proxy/a", disabled: false },
-        { provider: "proxy", id: "b", namespaced: "proxy/b", disabled: false },
-      ]), { status: 200 });
+      return new Response(
+        JSON.stringify([
+          {
+            provider: "proxy",
+            id: "a",
+            namespaced: "proxy/a",
+            disabled: false,
+          },
+          {
+            provider: "proxy",
+            id: "b",
+            namespaced: "proxy/b",
+            disabled: false,
+          },
+        ]),
+        { status: 200 },
+      );
     }
     if (url.endsWith("/api/model-visibility") && init?.method === "PUT") {
-      return new Response(JSON.stringify({ error: "rejected" }), { status: visibilityStatus });
+      return new Response(JSON.stringify({ error: "rejected" }), {
+        status: visibilityStatus,
+      });
     }
     return new Response("not found", { status: 404 });
   }) as typeof fetch;
@@ -98,7 +129,9 @@ async function mount(
 }
 
 function chipOff(container: HTMLElement, modelId: string): boolean {
-  const chip = [...container.querySelectorAll("li")].find(li => li.textContent?.includes(modelId));
+  const chip = [...container.querySelectorAll("li")].find((li) =>
+    li.textContent?.includes(modelId),
+  );
   return chip?.classList.contains("pws-model-chip-off") === true;
 }
 
@@ -108,12 +141,15 @@ test("bulk All off rolls back chip state when visibility PUT fails", async () =>
   expect(chipOff(container, "a")).toBe(false);
   expect(chipOff(container, "b")).toBe(false);
 
-  const allOff = [...container.querySelectorAll("button")]
-    .find(button => button.textContent?.trim() === "All off");
+  const allOff = [...container.querySelectorAll("button")].find(
+    (button) => button.textContent?.trim() === "All off",
+  );
   expect(allOff).toBeTruthy();
 
   await act(async () => {
-    allOff!.dispatchEvent(new testWindow.MouseEvent("click", { bubbles: true }));
+    allOff!.dispatchEvent(
+      new testWindow.MouseEvent("click", { bubbles: true }),
+    );
     await Promise.resolve();
     await Promise.resolve();
   });
@@ -131,7 +167,9 @@ test("bulk All off rolls back chip state when visibility PUT fails", async () =>
 test("openai toggle sends native target before catalog metadata arrives", async () => {
   const putBodies: unknown[] = [];
   let releaseCatalog!: () => void;
-  const catalogGate = new Promise<void>(resolve => { releaseCatalog = resolve; });
+  const catalogGate = new Promise<void>((resolve) => {
+    releaseCatalog = resolve;
+  });
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith("/api/custom-models")) {
@@ -141,9 +179,18 @@ test("openai toggle sends native target before catalog metadata arrives", async 
       // Simulate a slow catalog fetch: native metadata is not available yet
       // when the user toggles.
       await catalogGate;
-      return new Response(JSON.stringify([
-        { provider: "openai", id: "gpt-5", namespaced: "gpt-5", disabled: false, native: true },
-      ]), { status: 200 });
+      return new Response(
+        JSON.stringify([
+          {
+            provider: "openai",
+            id: "gpt-5",
+            namespaced: "gpt-5",
+            disabled: false,
+            native: true,
+          },
+        ]),
+        { status: 200 },
+      );
     }
     if (url.endsWith("/api/model-visibility") && init?.method === "PUT") {
       putBodies.push(JSON.parse(String(init.body)));
@@ -152,26 +199,35 @@ test("openai toggle sends native target before catalog metadata arrives", async 
     return new Response("not found", { status: 404 });
   }) as typeof fetch;
 
-  const openaiItem = { ...item, name: "openai", models: ["gpt-5"], defaultModel: "gpt-5" } as WorkspaceItem;
+  const openaiItem = {
+    ...item,
+    name: "openai",
+    models: ["gpt-5"],
+    defaultModel: "gpt-5",
+  } as WorkspaceItem;
   const { root, container } = await mount(openaiItem, ["gpt-5"]);
 
   const switches = container.querySelectorAll("button.switch");
   expect(switches.length).toBeGreaterThan(0);
 
   await act(async () => {
-    switches[0]!.dispatchEvent(new testWindow.MouseEvent("click", { bubbles: true }));
+    switches[0]!.dispatchEvent(
+      new testWindow.MouseEvent("click", { bubbles: true }),
+    );
     await Promise.resolve();
     await Promise.resolve();
   });
 
   // The management API requires native=true for the "openai" provider even
   // before /api/models resolves; native=false would be rejected and roll back.
-  expect(putBodies).toEqual([{
-    scope: "models",
-    provider: "openai",
-    targets: [{ id: "gpt-5", native: true }],
-    enabled: false,
-  }]);
+  expect(putBodies).toEqual([
+    {
+      scope: "models",
+      provider: "openai",
+      targets: [{ id: "gpt-5", native: true }],
+      enabled: false,
+    },
+  ]);
   expect(chipOff(container, "gpt-5")).toBe(true);
 
   releaseCatalog();
@@ -195,7 +251,9 @@ test("single toggle rolls back when visibility PUT fails", async () => {
   expect(switches.length).toBeGreaterThan(0);
 
   await act(async () => {
-    switches[0]!.dispatchEvent(new testWindow.MouseEvent("click", { bubbles: true }));
+    switches[0]!.dispatchEvent(
+      new testWindow.MouseEvent("click", { bubbles: true }),
+    );
     await Promise.resolve();
     await Promise.resolve();
   });

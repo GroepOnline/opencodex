@@ -22,7 +22,11 @@ beforeEach(() => {
 afterEach(() => {
   if (prevHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = prevHome;
-  try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* ignore */
+  }
 });
 
 describe("isNewer — latest channel", () => {
@@ -45,7 +49,9 @@ describe("isNewer — preview channel", () => {
     expect(isNewer("2.7.0-preview.5", "2.7.0-preview.3", "preview")).toBe(true);
   });
   test("equal preview is not newer", () => {
-    expect(isNewer("2.7.0-preview.3", "2.7.0-preview.3", "preview")).toBe(false);
+    expect(isNewer("2.7.0-preview.3", "2.7.0-preview.3", "preview")).toBe(
+      false,
+    );
   });
   test("stable with a strictly higher base is newer than a preview (O3)", () => {
     expect(isNewer("2.8.0", "2.7.0-preview.3", "preview")).toBe(true);
@@ -74,7 +80,10 @@ describe("version cache I/O", () => {
 
   test("round-trips through the config dir", () => {
     writeVersionCache(base);
-    expect(readVersionCache("latest")).toMatchObject({ latest_version: "2.7.0", tag: "latest" });
+    expect(readVersionCache("latest")).toMatchObject({
+      latest_version: "2.7.0",
+      tag: "latest",
+    });
   });
 
   test("returns null when the cached channel differs (stale-channel invalidation)", () => {
@@ -101,11 +110,23 @@ describe("getUpgradeVersionForPopup", () => {
     expect(getUpgradeVersionForPopup(cache, "2.7.0", "latest")).toBeNull();
   });
   test("dismissed version is suppressed", () => {
-    expect(getUpgradeVersionForPopup({ ...cache, dismissed_version: "2.7.0" }, "2.6.4", "latest")).toBeNull();
+    expect(
+      getUpgradeVersionForPopup(
+        { ...cache, dismissed_version: "2.7.0" },
+        "2.6.4",
+        "latest",
+      ),
+    ).toBeNull();
   });
   test("a strictly newer release re-surfaces after a dismissal", () => {
-    const dismissed: VersionCache = { ...cache, latest_version: "2.7.1", dismissed_version: "2.7.0" };
-    expect(getUpgradeVersionForPopup(dismissed, "2.6.4", "latest")).toBe("2.7.1");
+    const dismissed: VersionCache = {
+      ...cache,
+      latest_version: "2.7.1",
+      dismissed_version: "2.7.0",
+    };
+    expect(getUpgradeVersionForPopup(dismissed, "2.6.4", "latest")).toBe(
+      "2.7.1",
+    );
   });
   test("null cache means no popup", () => {
     expect(getUpgradeVersionForPopup(null, "2.6.4", "latest")).toBeNull();
@@ -129,7 +150,7 @@ describe("cli wiring", () => {
 
   test("hidden __refresh-version subcommand is wired", async () => {
     const cli = await readText("src/cli/index.ts");
-    expect(cli).toContain("case \"__refresh-version\"");
+    expect(cli).toContain('case "__refresh-version"');
     expect(cli).toContain("refreshVersionCache");
   });
 });

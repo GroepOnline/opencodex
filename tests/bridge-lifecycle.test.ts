@@ -11,10 +11,12 @@ async function* replay(events: AdapterEvent[]): AsyncGenerator<AdapterEvent> {
 async function* hangs(): AsyncGenerator<AdapterEvent> {
   yield { type: "text_delta", text: "partial" };
   await new Promise<void>(() => {}); // never resolves; the stream stays open until cancelled
-  yield { type: "done" };            // unreachable
+  yield { type: "done" }; // unreachable
 }
 
-async function collectEventNames(stream: ReadableStream<Uint8Array>): Promise<string[]> {
+async function collectEventNames(
+  stream: ReadableStream<Uint8Array>,
+): Promise<string[]> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let text = "";
@@ -23,13 +25,22 @@ async function collectEventNames(stream: ReadableStream<Uint8Array>): Promise<st
     if (done) break;
     text += decoder.decode(value, { stream: true });
   }
-  return text.split("\n\n")
-    .map(frame => frame.trim())
-    .filter(frame => frame.length > 0 && frame !== "data: [DONE]")
-    .map(frame => frame.split("\n").find(line => line.startsWith("event: "))?.slice(7) ?? "");
+  return text
+    .split("\n\n")
+    .map((frame) => frame.trim())
+    .filter((frame) => frame.length > 0 && frame !== "data: [DONE]")
+    .map(
+      (frame) =>
+        frame
+          .split("\n")
+          .find((line) => line.startsWith("event: "))
+          ?.slice(7) ?? "",
+    );
 }
 
-async function collectTextDeltas(stream: ReadableStream<Uint8Array>): Promise<string[]> {
+async function collectTextDeltas(
+  stream: ReadableStream<Uint8Array>,
+): Promise<string[]> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let text = "";
@@ -38,12 +49,18 @@ async function collectTextDeltas(stream: ReadableStream<Uint8Array>): Promise<st
     if (done) break;
     text += decoder.decode(value, { stream: true });
   }
-  return text.split("\n\n")
-    .map(frame => frame.split("\n").find(line => line.startsWith("data: "))?.slice(6))
+  return text
+    .split("\n\n")
+    .map((frame) =>
+      frame
+        .split("\n")
+        .find((line) => line.startsWith("data: "))
+        ?.slice(6),
+    )
     .filter((data): data is string => Boolean(data) && data !== "[DONE]")
-    .map(data => JSON.parse(data) as { type?: string; delta?: string })
-    .filter(data => data.type === "response.output_text.delta")
-    .map(data => data.delta ?? "");
+    .map((data) => JSON.parse(data) as { type?: string; delta?: string })
+    .filter((data) => data.type === "response.output_text.delta")
+    .map((data) => data.delta ?? "");
 }
 
 describe("bridge stream lifecycle (RC1 / RC2)", () => {
@@ -58,7 +75,7 @@ describe("bridge stream lifecycle (RC1 / RC2)", () => {
     }
 
     const stream = bridgeToResponsesSSE(burst(), "routed/model");
-    await new Promise(resolve => setTimeout(resolve, 25));
+    await new Promise((resolve) => setTimeout(resolve, 25));
 
     expect(consumed).toBeLessThanOrEqual(1);
     await stream.cancel();
@@ -72,7 +89,7 @@ describe("bridge stream lifecycle (RC1 / RC2)", () => {
       { type: "done" },
     ];
     const stream = bridgeToResponsesSSE(replay(events), "routed/model");
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
 
     expect(await collectTextDeltas(stream)).toEqual(["alpha", "beta", "gamma"]);
   });
@@ -83,18 +100,24 @@ describe("bridge stream lifecycle (RC1 / RC2)", () => {
       let i = 0;
       while (!cancelled) {
         yield { type: "text_delta", text: `${i++}` };
-        await new Promise(resolve => setTimeout(resolve, 1));
+        await new Promise((resolve) => setTimeout(resolve, 1));
       }
     }
     const terminals: string[] = [];
     const stream = bridgeToResponsesSSE(
-      healthy(), "routed/model", undefined, undefined, undefined,
-      () => { cancelled = true; },
+      healthy(),
+      "routed/model",
+      undefined,
+      undefined,
+      undefined,
+      () => {
+        cancelled = true;
+      },
       10,
-      { stallTimeoutSec: 1, onTerminal: status => terminals.push(status) },
+      { stallTimeoutSec: 1, onTerminal: (status) => terminals.push(status) },
     );
 
-    await new Promise(resolve => setTimeout(resolve, 1_100));
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
     expect(terminals).toEqual([]);
     await stream.cancel();
   });
@@ -116,7 +139,10 @@ describe("bridge stream lifecycle (RC1 / RC2)", () => {
       },
     };
     let waitResolve: (() => void) | undefined;
-    const waitDelay = () => new Promise<void>(resolve => { waitResolve = resolve; });
+    const waitDelay = () =>
+      new Promise<void>((resolve) => {
+        waitResolve = resolve;
+      });
     const releaseDelay = () => {
       const resolve = waitResolve;
       waitResolve = undefined;
@@ -134,12 +160,20 @@ describe("bridge stream lifecycle (RC1 / RC2)", () => {
     const heartbeatMs = 10;
     const stallTimeoutSec = 1;
     const maxStallTicks = Math.ceil((stallTimeoutSec * 1000) / heartbeatMs);
-    const framesPromise = collectEventNames(bridgeToResponsesSSE(
-      stallsAfterOneDelta(), "routed/model", undefined, undefined, undefined,
-      () => { cancelled = true; },
-      heartbeatMs,
-      { stallTimeoutSec, timers },
-    ));
+    const framesPromise = collectEventNames(
+      bridgeToResponsesSSE(
+        stallsAfterOneDelta(),
+        "routed/model",
+        undefined,
+        undefined,
+        undefined,
+        () => {
+          cancelled = true;
+        },
+        heartbeatMs,
+        { stallTimeoutSec, timers },
+      ),
+    );
 
     // First delta pulled; generator now parked on the delay gate with gated=false.
     await flush();
@@ -158,22 +192,39 @@ describe("bridge stream lifecycle (RC1 / RC2)", () => {
 
   test("terminal callback reports completed for a normal done event", async () => {
     const terminals: string[] = [];
-    await collectEventNames(bridgeToResponsesSSE(replay([
-      { type: "text_delta", text: "hi" },
-      { type: "done" },
-    ]), "routed/model", undefined, undefined, undefined, undefined, 2_000, {
-      onTerminal: status => terminals.push(status),
-    }));
+    await collectEventNames(
+      bridgeToResponsesSSE(
+        replay([{ type: "text_delta", text: "hi" }, { type: "done" }]),
+        "routed/model",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        2_000,
+        {
+          onTerminal: (status) => terminals.push(status),
+        },
+      ),
+    );
     expect(terminals).toEqual(["completed"]);
   });
 
   test("max_tokens done becomes response.incomplete instead of a false completion", async () => {
     const terminals: string[] = [];
-    const names = await collectEventNames(bridgeToResponsesSSE(replay([
-      { type: "done", stopReason: "max_tokens" },
-    ]), "routed/model", undefined, undefined, undefined, undefined, 2_000, {
-      onTerminal: status => terminals.push(status),
-    }));
+    const names = await collectEventNames(
+      bridgeToResponsesSSE(
+        replay([{ type: "done", stopReason: "max_tokens" }]),
+        "routed/model",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        2_000,
+        {
+          onTerminal: (status) => terminals.push(status),
+        },
+      ),
+    );
     expect(names).toContain("response.incomplete");
     expect(names).not.toContain("response.completed");
     expect(terminals).toEqual(["incomplete"]);
@@ -181,21 +232,39 @@ describe("bridge stream lifecycle (RC1 / RC2)", () => {
 
   test("terminal callback reports failed for adapter errors", async () => {
     const terminals: string[] = [];
-    await collectEventNames(bridgeToResponsesSSE(replay([
-      { type: "error", message: "boom" },
-    ]), "routed/model", undefined, undefined, undefined, undefined, 2_000, {
-      onTerminal: status => terminals.push(status),
-    }));
+    await collectEventNames(
+      bridgeToResponsesSSE(
+        replay([{ type: "error", message: "boom" }]),
+        "routed/model",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        2_000,
+        {
+          onTerminal: (status) => terminals.push(status),
+        },
+      ),
+    );
     expect(terminals).toEqual(["failed"]);
   });
 
   test("terminal callback reports incomplete for adapter EOF without terminal", async () => {
     const terminals: string[] = [];
-    await collectEventNames(bridgeToResponsesSSE(replay([
-      { type: "text_delta", text: "partial" },
-    ]), "routed/model", undefined, undefined, undefined, undefined, 2_000, {
-      onTerminal: status => terminals.push(status),
-    }));
+    await collectEventNames(
+      bridgeToResponsesSSE(
+        replay([{ type: "text_delta", text: "partial" }]),
+        "routed/model",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        2_000,
+        {
+          onTerminal: (status) => terminals.push(status),
+        },
+      ),
+    );
     expect(terminals).toEqual(["incomplete"]);
   });
 
@@ -203,7 +272,7 @@ describe("bridge stream lifecycle (RC1 / RC2)", () => {
     let cancelled = false;
     async function* abortsAfterCancel(): AsyncGenerator<AdapterEvent> {
       yield { type: "text_delta", text: "partial" };
-      while (!cancelled) await new Promise(resolve => setTimeout(resolve, 0));
+      while (!cancelled) await new Promise((resolve) => setTimeout(resolve, 0));
       throw new Error("cancelled upstream");
     }
     const terminals: string[] = [];
@@ -213,56 +282,85 @@ describe("bridge stream lifecycle (RC1 / RC2)", () => {
       undefined,
       undefined,
       undefined,
-      () => { cancelled = true; },
+      () => {
+        cancelled = true;
+      },
       10,
-      { onTerminal: status => terminals.push(status) },
+      { onTerminal: (status) => terminals.push(status) },
     );
     const reader = stream.getReader();
     await reader.read();
     await reader.cancel();
-    await new Promise(resolve => setTimeout(resolve, 5));
+    await new Promise((resolve) => setTimeout(resolve, 5));
     expect(terminals).toEqual([]);
   });
 
   test("RC1: a stream that ends WITHOUT a done event emits response.incomplete (not completed)", async () => {
-    const names = await collectEventNames(bridgeToResponsesSSE(replay([
-      { type: "text_delta", text: "hello" },
-      // no { type: "done" } — models anthropic returning on EOF after message_stop
-    ]), "routed/model"));
-    expect(names.filter(n => n === "response.incomplete")).toHaveLength(1);
+    const names = await collectEventNames(
+      bridgeToResponsesSSE(
+        replay([
+          { type: "text_delta", text: "hello" },
+          // no { type: "done" } — models anthropic returning on EOF after message_stop
+        ]),
+        "routed/model",
+      ),
+    );
+    expect(names.filter((n) => n === "response.incomplete")).toHaveLength(1);
     expect(names).toContain("response.output_text.delta");
     expect(names).not.toContain("response.failed");
     expect(names).not.toContain("response.completed");
   });
 
   test("RC1: a normal done event yields exactly one response.completed (no double terminal)", async () => {
-    const names = await collectEventNames(bridgeToResponsesSSE(replay([
-      { type: "text_delta", text: "hi" },
-      { type: "done" },
-    ]), "routed/model"));
-    expect(names.filter(n => n === "response.completed")).toHaveLength(1);
+    const names = await collectEventNames(
+      bridgeToResponsesSSE(
+        replay([{ type: "text_delta", text: "hi" }, { type: "done" }]),
+        "routed/model",
+      ),
+    );
+    expect(names.filter((n) => n === "response.completed")).toHaveLength(1);
   });
 
   test("RC1: an error event yields response.failed and NO synthetic response.completed", async () => {
-    const names = await collectEventNames(bridgeToResponsesSSE(replay([
-      { type: "error", message: "boom" },
-    ]), "routed/model"));
+    const names = await collectEventNames(
+      bridgeToResponsesSSE(
+        replay([{ type: "error", message: "boom" }]),
+        "routed/model",
+      ),
+    );
     expect(names).toContain("response.failed");
     expect(names).not.toContain("response.completed");
   });
 
   test("RC2: cancel() invokes the onCancel (upstream abort) hook and does not throw", async () => {
     let aborted = false;
-    const stream = bridgeToResponsesSSE(hangs(), "routed/model", undefined, undefined, undefined, () => { aborted = true; });
+    const stream = bridgeToResponsesSSE(
+      hangs(),
+      "routed/model",
+      undefined,
+      undefined,
+      undefined,
+      () => {
+        aborted = true;
+      },
+    );
     const reader = stream.getReader();
-    await reader.read();   // response.created (enqueued before the read loop)
+    await reader.read(); // response.created (enqueued before the read loop)
     await reader.cancel(); // client disconnects
     expect(aborted).toBe(true);
   });
 
   test("RC3: emits a parser-ignored response.heartbeat during upstream silence", async () => {
     // heartbeatMs = 10 so the keep-alive fires quickly; hangs() goes silent after one delta.
-    const stream = bridgeToResponsesSSE(hangs(), "routed/model", undefined, undefined, undefined, undefined, 10);
+    const stream = bridgeToResponsesSSE(
+      hangs(),
+      "routed/model",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      10,
+    );
     const reader = stream.getReader();
     const dec = new TextDecoder();
     let text = "";
@@ -277,7 +375,13 @@ describe("bridge stream lifecycle (RC1 / RC2)", () => {
 
   test("RC3: configurable stall timeout emits response.incomplete after deadline", async () => {
     const stream = bridgeToResponsesSSE(
-      hangs(), "routed/model", undefined, undefined, undefined, undefined, 50,
+      hangs(),
+      "routed/model",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      50,
       { stallTimeoutSec: 1 },
     );
     const reader = stream.getReader();

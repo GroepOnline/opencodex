@@ -5,7 +5,10 @@ test("Providers page composes from PageHeader, StatStrip, StatusDot, and Empty",
     new URL("../src/pages/Providers.tsx", import.meta.url),
   ).text();
   const rail = await Bun.file(
-    new URL("../src/components/provider-workspace/ProviderRail.tsx", import.meta.url),
+    new URL(
+      "../src/components/provider-workspace/ProviderRail.tsx",
+      import.meta.url,
+    ),
   ).text();
   const overview = await Bun.file(
     new URL(

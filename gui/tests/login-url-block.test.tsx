@@ -16,10 +16,18 @@ await seedDicts();
  * provider switch and would otherwise show "copied" over a foreign URL.
  */
 
-const URL_A = "https://auth.example.test/oauth/authorize?client_id=aaa&state=111";
-const URL_B = "https://auth.example.test/oauth/authorize?client_id=bbb&state=222";
+const URL_A =
+  "https://auth.example.test/oauth/authorize?client_id=aaa&state=111";
+const URL_B =
+  "https://auth.example.test/oauth/authorize?client_id=bbb&state=222";
 
-const globals = ["document", "window", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 let previous: Record<(typeof globals)[number], unknown>;
 let win: Window;
 let host: HTMLElement;
@@ -31,22 +39,33 @@ function installClipboard(available: boolean) {
   Object.defineProperty(win.navigator, "clipboard", {
     configurable: true,
     value: available
-      ? { writeText: async (text: string) => { clipboardWrites.push(text); } }
+      ? {
+          writeText: async (text: string) => {
+            clipboardWrites.push(text);
+          },
+        }
       : undefined,
   });
 }
 
 beforeEach(() => {
-  previous = Object.fromEntries(globals.map((k) => [k, Reflect.get(globalThis, k)])) as typeof previous;
+  previous = Object.fromEntries(
+    globals.map((k) => [k, Reflect.get(globalThis, k)]),
+  ) as typeof previous;
   win = new Window({ url: "http://localhost/" });
-  Object.defineProperty(win.navigator, "language", { configurable: true, value: "en-US" });
+  Object.defineProperty(win.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: win.document },
     window: { configurable: true, value: win },
     navigator: { configurable: true, value: win.navigator },
     localStorage: { configurable: true, value: win.localStorage },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
   installClipboard(true);
   host = win.document.createElement("div") as unknown as HTMLElement;
   win.document.body.appendChild(host as never);
@@ -56,11 +75,16 @@ afterEach(async () => {
   jest.useRealTimers();
   if (root) {
     const current = root;
-    await act(async () => { current.unmount(); });
+    await act(async () => {
+      current.unmount();
+    });
     root = null;
   }
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previous[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previous[key],
+    });
   }
   await win.happyDOM?.close?.();
 });

@@ -3,7 +3,9 @@ import { isAgentDriven } from "../src/cli/agent-driven";
 
 describe("isAgentDriven", () => {
   test("a plain user shell is not agent-driven", () => {
-    expect(isAgentDriven({ TERM: "xterm-256color", SHELL: "/bin/zsh" })).toBe(false);
+    expect(isAgentDriven({ TERM: "xterm-256color", SHELL: "/bin/zsh" })).toBe(
+      false,
+    );
   });
 
   test("recognizes the agent harnesses that run ocx on a user's behalf", () => {

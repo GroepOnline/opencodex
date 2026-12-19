@@ -46,11 +46,21 @@ export type PullRequestState = {
   draft?: boolean;
   base?: {
     ref: string;
-    repo?: { id?: number; name?: string; full_name?: string; owner?: { login?: string } };
+    repo?: {
+      id?: number;
+      name?: string;
+      full_name?: string;
+      owner?: { login?: string };
+    };
   };
   head?: {
     ref: string;
-    repo?: { id?: number; name?: string; full_name?: string; owner?: { login?: string } };
+    repo?: {
+      id?: number;
+      name?: string;
+      full_name?: string;
+      owner?: { login?: string };
+    };
   };
   user?: { login: string };
 };
@@ -172,13 +182,15 @@ const DEFAULT_PR = {
  * it — so the harness has to compile it the same way for the early-return paths
  * to behave.
  */
-export function compileScript(script: string): (scope: Record<string, unknown>) => Promise<unknown> {
+export function compileScript(
+  script: string,
+): (scope: Record<string, unknown>) => Promise<unknown> {
   const names = [...SCRIPT_BINDINGS, ...RUNTIME_SHADOWS];
   const factory = new Function(
     ...names,
     `return (async () => {\n${script}\n})();`,
   ) as (...args: unknown[]) => Promise<unknown>;
-  return scope => factory(...names.map(name => scope[name]));
+  return (scope) => factory(...names.map((name) => scope[name]));
 }
 
 /**
@@ -265,7 +277,10 @@ const RUNTIME_SHADOWS = [
  * `.response` with the status on it too. Anything that branches on an HTTP
  * code sees the same thing it would see in production.
  */
-function octokitError(method: string, status: number): Error & { status: number } {
+function octokitError(
+  method: string,
+  status: number,
+): Error & { status: number } {
   const error = new Error(`simulated failure: ${method}`) as Error & {
     status: number;
     name: string;
@@ -274,7 +289,12 @@ function octokitError(method: string, status: number): Error & { status: number 
   };
   error.name = "HttpError";
   error.status = status;
-  error.response = { status, url: `https://api.github.com/${method}`, headers: {}, data: {} };
+  error.response = {
+    status,
+    url: `https://api.github.com/${method}`,
+    headers: {},
+    data: {},
+  };
   error.request = { method: "POST", url: `https://api.github.com/${method}` };
   return error;
 }
@@ -327,9 +347,14 @@ function nodeLikeProcess(): Record<string, unknown> {
       ACTIONS_RUNTIME_TOKEN: "***",
       ACTIONS_RUNTIME_URL: "https://pipelines.actions.githubusercontent.com/",
     },
-    argv: ["/usr/bin/node", "/home/runner/work/_actions/actions/github-script/dist/index.js"],
+    argv: [
+      "/usr/bin/node",
+      "/home/runner/work/_actions/actions/github-script/dist/index.js",
+    ],
     cwd: () => workspace,
-    exit: () => { throw new Error("the script must not call process.exit"); },
+    exit: () => {
+      throw new Error("the script must not call process.exit");
+    },
   };
 }
 
@@ -410,8 +435,18 @@ function summaryStub(): Record<string, unknown> {
   const summary: Record<string, unknown> = {};
   const chain = () => summary;
   for (const name of [
-    "addRaw", "addEOL", "addCodeBlock", "addList", "addTable", "addDetails",
-    "addImage", "addHeading", "addSeparator", "addBreak", "addQuote", "addLink",
+    "addRaw",
+    "addEOL",
+    "addCodeBlock",
+    "addList",
+    "addTable",
+    "addDetails",
+    "addImage",
+    "addHeading",
+    "addSeparator",
+    "addBreak",
+    "addQuote",
+    "addLink",
     "emptyBuffer",
   ]) {
     summary[name] = chain;
@@ -451,7 +486,8 @@ export async function runEnforcePrTarget(
         ...((options.pr.base as { repo?: object } | undefined)?.repo ?? {}),
         owner: {
           ...DEFAULT_PR.base.repo.owner,
-          ...((options.pr.base as { repo?: { owner?: object } } | undefined)?.repo?.owner ?? {}),
+          ...((options.pr.base as { repo?: { owner?: object } } | undefined)
+            ?.repo?.owner ?? {}),
         },
       },
     },
@@ -463,7 +499,8 @@ export async function runEnforcePrTarget(
         ...((options.pr.head as { repo?: object } | undefined)?.repo ?? {}),
         owner: {
           ...DEFAULT_PR.head.repo.owner,
-          ...((options.pr.head as { repo?: { owner?: object } } | undefined)?.repo?.owner ?? {}),
+          ...((options.pr.head as { repo?: { owner?: object } } | undefined)
+            ?.repo?.owner ?? {}),
         },
       },
     },
@@ -484,7 +521,8 @@ export async function runEnforcePrTarget(
         ...((source.base as { repo?: object } | undefined)?.repo ?? {}),
         owner: {
           ...DEFAULT_PR.base.repo.owner,
-          ...((source.base as { repo?: { owner?: object } } | undefined)?.repo?.owner ?? {}),
+          ...((source.base as { repo?: { owner?: object } } | undefined)?.repo
+            ?.owner ?? {}),
         },
       },
     },
@@ -496,7 +534,8 @@ export async function runEnforcePrTarget(
         ...((source.head as { repo?: object } | undefined)?.repo ?? {}),
         owner: {
           ...DEFAULT_PR.head.repo.owner,
-          ...((source.head as { repo?: { owner?: object } } | undefined)?.repo?.owner ?? {}),
+          ...((source.head as { repo?: { owner?: object } } | undefined)?.repo
+            ?.owner ?? {}),
         },
       },
     },
@@ -505,7 +544,9 @@ export async function runEnforcePrTarget(
   const pages: Comment[][] = options.commentPages ?? [options.comments ?? []];
   const openPullPages: unknown[][] =
     options.openPullPages ??
-    (options.openPulls && options.openPulls.length > 0 ? [options.openPulls] : []);
+    (options.openPulls && options.openPulls.length > 0
+      ? [options.openPulls]
+      : []);
   const paginatePageCount = Math.max(pages.length, openPullPages.length, 1);
 
   /**
@@ -523,7 +564,12 @@ export async function runEnforcePrTarget(
     // returned `undefined` let a mutation branch on the result — `const update =
     // await …update(…); if (update) return;` skipped the draft conversion in
     // production while passing every test here.
-    return { status: 200, url: `https://api.github.com/${method}`, headers: {}, data };
+    return {
+      status: 200,
+      url: `https://api.github.com/${method}`,
+      headers: {},
+      data,
+    };
   }
 
   /**
@@ -554,14 +600,22 @@ export async function runEnforcePrTarget(
       }
       return nodeRequire(id);
     }
-    const resolved = path.isAbsolute(id) ? path.resolve(id) : path.resolve(process.cwd(), id);
-    if (!resolved.startsWith(scriptsRoot + path.sep) && resolved !== scriptsRoot) {
+    const resolved = path.isAbsolute(id)
+      ? path.resolve(id)
+      : path.resolve(process.cwd(), id);
+    if (
+      !resolved.startsWith(scriptsRoot + path.sep) &&
+      resolved !== scriptsRoot
+    ) {
       throw new Error(`the script must not require ${id}`);
     }
     return nodeRequire(resolved);
   }
 
-  function compareResult(basehead: string): { ahead_by: number; behind_by: number } {
+  function compareResult(basehead: string): {
+    ahead_by: number;
+    behind_by: number;
+  } {
     const override = options.compareByBasehead?.[basehead];
     if (override) return override;
     if (basehead.startsWith("main...")) {
@@ -588,8 +642,10 @@ export async function runEnforcePrTarget(
         const page = Number((args as { page?: number })?.page ?? 1);
         return respond("issues.listComments", args, pages[page - 1] ?? []);
       },
-      createComment: (args: unknown) => respond("issues.createComment", args, { id: 99 }),
-      updateComment: (args: unknown) => respond("issues.updateComment", args, { id: 7 }),
+      createComment: (args: unknown) =>
+        respond("issues.createComment", args, { id: 99 }),
+      updateComment: (args: unknown) =>
+        respond("issues.updateComment", args, { id: 7 }),
     },
     repos: {
       getCollaboratorPermissionLevel: (args: unknown) =>
@@ -597,8 +653,14 @@ export async function runEnforcePrTarget(
           permission: options.authorPermission ?? "read",
         }),
       compareCommitsWithBasehead: (args: unknown) => {
-        const basehead = String((args as { basehead?: string })?.basehead ?? "");
-        return respond("repos.compareCommitsWithBasehead", args, compareResult(basehead));
+        const basehead = String(
+          (args as { basehead?: string })?.basehead ?? "",
+        );
+        return respond(
+          "repos.compareCommitsWithBasehead",
+          args,
+          compareResult(basehead),
+        );
       },
     },
   };
@@ -627,7 +689,10 @@ export async function runEnforcePrTarget(
      * stacked parent on page two is still visible.
      */
     paginate = Object.assign(
-      async (fn: (args: unknown) => Promise<{ data: unknown[] }>, params: unknown) => {
+      async (
+        fn: (args: unknown) => Promise<{ data: unknown[] }>,
+        params: unknown,
+      ) => {
         const collected: unknown[] = [];
         for (let page = 1; page <= paginatePageCount; page += 1) {
           const response = await fn({ ...(params as object), page });
@@ -642,7 +707,10 @@ export async function runEnforcePrTarget(
          * and it has to record, or a rewrite that pages with `for await` walks
          * out of the recording entirely.
          */
-        iterator: (fn: (args: unknown) => Promise<{ data: unknown[] }>, params: unknown) => ({
+        iterator: (
+          fn: (args: unknown) => Promise<{ data: unknown[] }>,
+          params: unknown,
+        ) => ({
           async *[Symbol.asyncIterator]() {
             for (let page = 1; page <= paginatePageCount; page += 1) {
               yield await fn({ ...(params as object), page });
@@ -660,12 +728,27 @@ export async function runEnforcePrTarget(
      * outgoing call, which is a way to retarget writes without naming them.
      */
     hook = Object.assign(
-      (...args: unknown[]) => { calls.push({ method: "hook", args }); throw new Error("the script must not install request hooks"); },
+      (...args: unknown[]) => {
+        calls.push({ method: "hook", args });
+        throw new Error("the script must not install request hooks");
+      },
       {
-        before: (...args: unknown[]) => { calls.push({ method: "hook.before", args }); throw new Error("the script must not install request hooks"); },
-        after: (...args: unknown[]) => { calls.push({ method: "hook.after", args }); throw new Error("the script must not install request hooks"); },
-        error: (...args: unknown[]) => { calls.push({ method: "hook.error", args }); throw new Error("the script must not install request hooks"); },
-        wrap: (...args: unknown[]) => { calls.push({ method: "hook.wrap", args }); throw new Error("the script must not install request hooks"); },
+        before: (...args: unknown[]) => {
+          calls.push({ method: "hook.before", args });
+          throw new Error("the script must not install request hooks");
+        },
+        after: (...args: unknown[]) => {
+          calls.push({ method: "hook.after", args });
+          throw new Error("the script must not install request hooks");
+        },
+        error: (...args: unknown[]) => {
+          calls.push({ method: "hook.error", args });
+          throw new Error("the script must not install request hooks");
+        },
+        wrap: (...args: unknown[]) => {
+          calls.push({ method: "hook.wrap", args });
+          throw new Error("the script must not install request hooks");
+        },
       },
     );
     auth = async (...args: unknown[]) => {
@@ -673,10 +756,18 @@ export async function runEnforcePrTarget(
       return { type: "token", token: "***" };
     };
     log = {
-      debug: (message: unknown) => { logs.push(`octokit debug: ${String(message)}`); },
-      info: (message: unknown) => { logs.push(`octokit info: ${String(message)}`); },
-      warn: (message: unknown) => { warnings.push(`octokit warn: ${String(message)}`); },
-      error: (message: unknown) => { warnings.push(`octokit error: ${String(message)}`); },
+      debug: (message: unknown) => {
+        logs.push(`octokit debug: ${String(message)}`);
+      },
+      info: (message: unknown) => {
+        logs.push(`octokit info: ${String(message)}`);
+      },
+      warn: (message: unknown) => {
+        warnings.push(`octokit warn: ${String(message)}`);
+      },
+      error: (message: unknown) => {
+        warnings.push(`octokit error: ${String(message)}`);
+      },
     };
   }
   const github = new Octokit();
@@ -739,7 +830,11 @@ export async function runEnforcePrTarget(
       return { owner: "GroepOnline", repo: "opencodex" };
     }
     get issue() {
-      return { owner: "GroepOnline", repo: "opencodex", number: eventPr.number };
+      return {
+        owner: "GroepOnline",
+        repo: "opencodex",
+        number: eventPr.number,
+      };
     }
   }
   const context = new Context();
@@ -777,17 +872,32 @@ export async function runEnforcePrTarget(
     "base-url": "",
   };
   const core = {
-    info: (message: unknown) => { logs.push(String(message)); },
-    warning: (message: unknown) => { warnings.push(String(message)); },
-    error: (message: unknown) => { warnings.push(`error: ${String(message)}`); },
-    notice: (message: unknown) => { logs.push(String(message)); },
-    debug: (message: unknown) => { logs.push(`debug: ${String(message)}`); },
-    setFailed: (message: unknown) => { warnings.push(`setFailed: ${String(message)}`); },
+    info: (message: unknown) => {
+      logs.push(String(message));
+    },
+    warning: (message: unknown) => {
+      warnings.push(String(message));
+    },
+    error: (message: unknown) => {
+      warnings.push(`error: ${String(message)}`);
+    },
+    notice: (message: unknown) => {
+      logs.push(String(message));
+    },
+    debug: (message: unknown) => {
+      logs.push(`debug: ${String(message)}`);
+    },
+    setFailed: (message: unknown) => {
+      warnings.push(`setFailed: ${String(message)}`);
+    },
     isDebug: () => false,
     getInput: (name: unknown) => actionInputs[String(name)] ?? "",
     getMultilineInput: (name: unknown) =>
-      (actionInputs[String(name)] ?? "").split("\n").filter(line => line !== ""),
-    getBooleanInput: (name: unknown) => (actionInputs[String(name)] ?? "") === "true",
+      (actionInputs[String(name)] ?? "")
+        .split("\n")
+        .filter((line) => line !== ""),
+    getBooleanInput: (name: unknown) =>
+      (actionInputs[String(name)] ?? "") === "true",
     setOutput: (name: unknown, value: unknown) => {
       outputs.push({ name: String(name), value });
     },
@@ -798,8 +908,12 @@ export async function runEnforcePrTarget(
       const stored = states.get(String(name));
       return stored === undefined ? "" : String(stored);
     },
-    startGroup: (name: unknown) => { logs.push(`::group::${String(name)}`); },
-    endGroup: () => { logs.push("::endgroup::"); },
+    startGroup: (name: unknown) => {
+      logs.push(`::group::${String(name)}`);
+    },
+    endGroup: () => {
+      logs.push("::endgroup::");
+    },
     group: async (name: unknown, fn: () => Promise<unknown>) => {
       logs.push(`::group::${String(name)}`);
       try {
@@ -812,7 +926,13 @@ export async function runEnforcePrTarget(
     toPosixPath: (input: unknown) => String(input).replaceAll("\\", "/"),
     toWin32Path: (input: unknown) => String(input).replaceAll("/", "\\"),
     toPlatformPath: (input: unknown) => String(input),
-    platform: { platform: "linux", arch: "x64", isLinux: true, isMacOS: false, isWindows: false },
+    platform: {
+      platform: "linux",
+      arch: "x64",
+      isLinux: true,
+      isMacOS: false,
+      isWindows: false,
+    },
     summary: summaryStub(),
     markdownSummary: summaryStub(),
     // Present because production has them; throwing because a PR-hygiene
@@ -831,18 +951,23 @@ export async function runEnforcePrTarget(
    * nothing in production. Being callable is the point; calling one still
    * throws, because this workflow has no business running a subprocess.
    */
-  const forbidden = (name: string) => new Proxy(
-    function forbiddenBinding() { throw new Error(`the script must not use ${name}`); },
-    {
-      get(target, key) {
-        if (key === "name" || key === "length" || key === "prototype") {
-          return Reflect.get(target, key);
-        }
+  const forbidden = (name: string) =>
+    new Proxy(
+      function forbiddenBinding() {
         throw new Error(`the script must not use ${name}`);
       },
-      apply() { throw new Error(`the script must not use ${name}`); },
-    },
-  );
+      {
+        get(target, key) {
+          if (key === "name" || key === "length" || key === "prototype") {
+            return Reflect.get(target, key);
+          }
+          throw new Error(`the script must not use ${name}`);
+        },
+        apply() {
+          throw new Error(`the script must not use ${name}`);
+        },
+      },
+    );
 
   const deferred: (() => unknown)[] = [];
 
@@ -881,15 +1006,23 @@ export async function runEnforcePrTarget(
     await callback();
   }
 
-  return { calls, logs, warnings, returnValue, coreSurface: Object.keys(core).sort() };
+  return {
+    calls,
+    logs,
+    warnings,
+    returnValue,
+    coreSurface: Object.keys(core).sort(),
+  };
 }
 
 /** Just the method names, in order — the usual thing to assert on. */
 export function methodsOf(result: HarnessResult): string[] {
-  return result.calls.map(call => call.method);
+  return result.calls.map((call) => call.method);
 }
 
 /** Every recorded call to one method. */
 export function callsTo(result: HarnessResult, method: string): unknown[] {
-  return result.calls.filter(call => call.method === method).map(call => call.args);
+  return result.calls
+    .filter((call) => call.method === method)
+    .map((call) => call.args);
 }

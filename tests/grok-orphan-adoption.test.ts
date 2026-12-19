@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { injectGrokConfig } from "../src/grok/inject";
@@ -17,7 +23,8 @@ import { injectGrokConfig } from "../src/grok/inject";
  * Failure-mode ids below map to devlog/_plan/260727_grok_orphan_adoption/001.
  */
 
-const BEGIN_MARKER = "# >>> opencodex managed block — do not edit (removed by `ocx stop`) >>>";
+const BEGIN_MARKER =
+  "# >>> opencodex managed block — do not edit (removed by `ocx stop`) >>>";
 const MODELS = [{ id: "gpt-5.6-sol", contextWindow: 372_000 }];
 
 describe("Grok orphan adoption (#511)", () => {
@@ -38,23 +45,28 @@ describe("Grok orphan adoption (#511)", () => {
 
   /** The real shape from a machine that hit #511. */
   function writeOrphanedConfig(extra = ""): void {
-    writeFileSync(configPath, [
-      "[models]",
-      'default = "ocx-gpt-5-6-sol"',
-      "",
-      "[model.ocx-gpt-5-6-sol]",
-      'model = "gpt-5.6-sol"',
-      'base_url = "http://127.0.0.1:10100/v1"',
-      'api_backend = "chat_completions"',
-      'api_key = "opencodex-loopback"',
-      'name = "OCX gpt-5.6-sol"',
-      "",
-      extra,
-    ].join("\n"));
+    writeFileSync(
+      configPath,
+      [
+        "[models]",
+        'default = "ocx-gpt-5-6-sol"',
+        "",
+        "[model.ocx-gpt-5-6-sol]",
+        'model = "gpt-5.6-sol"',
+        'base_url = "http://127.0.0.1:10100/v1"',
+        'api_backend = "chat_completions"',
+        'api_key = "opencodex-loopback"',
+        'name = "OCX gpt-5.6-sol"',
+        "",
+        extra,
+      ].join("\n"),
+    );
   }
 
   function modelTables(content: string): string[] {
-    return [...content.matchAll(/^\[model\.([^\]]+)\]$/gm)].map(match => match[1]!);
+    return [...content.matchAll(/^\[model\.([^\]]+)\]$/gm)].map(
+      (match) => match[1]!,
+    );
   }
 
   test("adopts the stale entry so exactly one table per model survives", () => {
@@ -66,7 +78,9 @@ describe("Grok orphan adoption (#511)", () => {
     const tables = modelTables(content);
     expect(tables).toHaveLength(1);
     // The survivor is inside the fence and carries the authoritative window.
-    expect(content.indexOf(`[model.${tables[0]}]`)).toBeGreaterThan(content.indexOf(BEGIN_MARKER));
+    expect(content.indexOf(`[model.${tables[0]}]`)).toBeGreaterThan(
+      content.indexOf(BEGIN_MARKER),
+    );
     expect(content).toContain("context_window = 372000");
   });
 
@@ -82,13 +96,15 @@ describe("Grok orphan adoption (#511)", () => {
 
   // F1: the worst outcome is deleting a model a human wrote. Loopback alone is legitimate.
   test("never adopts a hand-written model, even on a loopback base_url", () => {
-    writeOrphanedConfig([
-      "[model.my-own]",
-      'model = "my-local"',
-      'base_url = "http://127.0.0.1:10100/v1"',
-      'api_key = "my-own-secret"',
-      "",
-    ].join("\n"));
+    writeOrphanedConfig(
+      [
+        "[model.my-own]",
+        'model = "my-local"',
+        'base_url = "http://127.0.0.1:10100/v1"',
+        'api_key = "my-own-secret"',
+        "",
+      ].join("\n"),
+    );
 
     injectGrokConfig(10100, MODELS, { grokHome });
     const content = readFileSync(configPath, "utf8");
@@ -98,13 +114,16 @@ describe("Grok orphan adoption (#511)", () => {
 
   // F1: our api_key pointed at a REMOTE host is not ours to delete.
   test("does not adopt our api_key when the base_url is remote", () => {
-    writeFileSync(configPath, [
-      "[model.ocx-remote]",
-      'model = "gpt-5.6-sol"',
-      'base_url = "https://example.com/v1"',
-      'api_key = "opencodex-loopback"',
-      "",
-    ].join("\n"));
+    writeFileSync(
+      configPath,
+      [
+        "[model.ocx-remote]",
+        'model = "gpt-5.6-sol"',
+        'base_url = "https://example.com/v1"',
+        'api_key = "opencodex-loopback"',
+        "",
+      ].join("\n"),
+    );
 
     injectGrokConfig(10100, MODELS, { grokHome });
     expect(readFileSync(configPath, "utf8")).toContain("[model.ocx-remote]");
@@ -113,13 +132,16 @@ describe("Grok orphan adoption (#511)", () => {
   // F3: `[[model.x]]` collides with a generated `[model.x]` and makes Grok reject the
   // WHOLE config layer, so that spelling must stay reserved rather than adopted.
   test("leaves an array-of-table model reserved", () => {
-    writeFileSync(configPath, [
-      "[[model.ocx-arr]]",
-      'model = "gpt-5.6-sol"',
-      'base_url = "http://127.0.0.1:10100/v1"',
-      'api_key = "opencodex-loopback"',
-      "",
-    ].join("\n"));
+    writeFileSync(
+      configPath,
+      [
+        "[[model.ocx-arr]]",
+        'model = "gpt-5.6-sol"',
+        'base_url = "http://127.0.0.1:10100/v1"',
+        'api_key = "opencodex-loopback"',
+        "",
+      ].join("\n"),
+    );
 
     injectGrokConfig(10100, MODELS, { grokHome });
     const content = readFileSync(configPath, "utf8");
@@ -129,11 +151,7 @@ describe("Grok orphan adoption (#511)", () => {
 
   // F4: a partial removal would re-parent leftover keys onto the neighbouring table.
   test("removal keeps the following table intact", () => {
-    writeOrphanedConfig([
-      "[ui]",
-      'theme = "dark"',
-      "",
-    ].join("\n"));
+    writeOrphanedConfig(["[ui]", 'theme = "dark"', ""].join("\n"));
 
     injectGrokConfig(10100, MODELS, { grokHome });
     const content = readFileSync(configPath, "utf8");
@@ -146,16 +164,19 @@ describe("Grok orphan adoption (#511)", () => {
   // F5: an orphan with no replacement stays, and its reference is not rewritten to
   // something arbitrary — a working config beats a dangling default.
   test("keeps an orphan whose model is no longer in the catalog", () => {
-    writeFileSync(configPath, [
-      "[models]",
-      'default = "ocx-retired"',
-      "",
-      "[model.ocx-retired]",
-      'model = "retired/model"',
-      'base_url = "http://127.0.0.1:10100/v1"',
-      'api_key = "opencodex-loopback"',
-      "",
-    ].join("\n"));
+    writeFileSync(
+      configPath,
+      [
+        "[models]",
+        'default = "ocx-retired"',
+        "",
+        "[model.ocx-retired]",
+        'model = "retired/model"',
+        'base_url = "http://127.0.0.1:10100/v1"',
+        'api_key = "opencodex-loopback"',
+        "",
+      ].join("\n"),
+    );
 
     injectGrokConfig(10100, MODELS, { grokHome });
     const content = readFileSync(configPath, "utf8");
@@ -176,7 +197,10 @@ describe("Grok orphan adoption (#511)", () => {
   // F6: the sweep runs inside the normalized window, so the user's EOL survives.
   test("preserves CRLF line endings", () => {
     writeOrphanedConfig();
-    writeFileSync(configPath, readFileSync(configPath, "utf8").replace(/\n/g, "\r\n"));
+    writeFileSync(
+      configPath,
+      readFileSync(configPath, "utf8").replace(/\n/g, "\r\n"),
+    );
 
     injectGrokConfig(10100, MODELS, { grokHome });
     const content = readFileSync(configPath, "utf8");
@@ -184,46 +208,50 @@ describe("Grok orphan adoption (#511)", () => {
     expect(content.replace(/\r\n/g, "")).not.toContain("\n");
   });
 
-
   // The state a REAL machine reached (#511 field evidence): Grok re-serialized the file
   // into its own format and dropped our marker COMMENTS entirely. findManagedRegion then
   // returns null, so the whole file is in scope and the ownership predicate is the only
   // thing standing between the sweep and the user's own models.
   test("still adopts safely when Grok has dropped the markers entirely", () => {
-    writeFileSync(configPath, [
-      "[ui]",
-      'fork_secondary_model = "grok-build"',
-      "",
-      "[models]",
-      'default = "ocx-gpt-5-6-sol"',
-      "",
-      "[model.ocx-gpt-5-6-sol]",            // stale: no context_window
-      'model = "gpt-5.6-sol"',
-      'base_url = "http://127.0.0.1:10100/v1"',
-      'api_key = "opencodex-loopback"',
-      "",
-      "[model.ocx-gpt-5-6-sol-2]",          // the correct duplicate, also unfenced now
-      'model = "gpt-5.6-sol"',
-      'base_url = "http://127.0.0.1:10100/v1"',
-      'api_key = "opencodex-loopback"',
-      "context_window = 372000",
-      "",
-      "[model.ocx-gpt-5-6-sol-2.extra_headers]",
-      'x-opencodex-grok = "1"',
-      "",
-      "[model.hand-written]",               // must survive
-      'model = "mine"',
-      'base_url = "http://127.0.0.1:10100/v1"',
-      'api_key = "not-ours"',
-      "",
-    ].join("\n"));
+    writeFileSync(
+      configPath,
+      [
+        "[ui]",
+        'fork_secondary_model = "grok-build"',
+        "",
+        "[models]",
+        'default = "ocx-gpt-5-6-sol"',
+        "",
+        "[model.ocx-gpt-5-6-sol]", // stale: no context_window
+        'model = "gpt-5.6-sol"',
+        'base_url = "http://127.0.0.1:10100/v1"',
+        'api_key = "opencodex-loopback"',
+        "",
+        "[model.ocx-gpt-5-6-sol-2]", // the correct duplicate, also unfenced now
+        'model = "gpt-5.6-sol"',
+        'base_url = "http://127.0.0.1:10100/v1"',
+        'api_key = "opencodex-loopback"',
+        "context_window = 372000",
+        "",
+        "[model.ocx-gpt-5-6-sol-2.extra_headers]",
+        'x-opencodex-grok = "1"',
+        "",
+        "[model.hand-written]", // must survive
+        'model = "mine"',
+        'base_url = "http://127.0.0.1:10100/v1"',
+        'api_key = "not-ours"',
+        "",
+      ].join("\n"),
+    );
 
     const result = injectGrokConfig(10100, MODELS, { grokHome });
     expect(result).toMatchObject({ ok: true, changed: true });
 
     const content = readFileSync(configPath, "utf8");
     // Both opencodex duplicates collapse into the single regenerated entry.
-    expect(modelTables(content).filter(alias => alias.startsWith("ocx-"))).toHaveLength(1);
+    expect(
+      modelTables(content).filter((alias) => alias.startsWith("ocx-")),
+    ).toHaveLength(1);
     expect(content).toContain("context_window = 372000");
     // The user's model and settings are untouched.
     expect(content).toContain("[model.hand-written]");
@@ -249,7 +277,11 @@ describe("Grok orphan adoption (#511)", () => {
     writeFileSync(configPath, content);
 
     const result = injectGrokConfig(10100, MODELS, { grokHome });
-    expect(result).toMatchObject({ ok: false, changed: false, skippedReason: "orphaned-marker" });
+    expect(result).toMatchObject({
+      ok: false,
+      changed: false,
+      skippedReason: "orphaned-marker",
+    });
     expect(readFileSync(configPath, "utf8")).toBe(content);
   });
 
@@ -265,34 +297,39 @@ describe("Grok orphan adoption (#511)", () => {
    * is not the port being injected — so port equality has to be part of the sweep.
    */
   test("adopts our own entries left on a port the proxy no longer listens on", () => {
-    writeFileSync(configPath, [
-      "[models]",
-      'default = "ocx-gpt-5-6-sol"',
-      "",
-      "[model.ocx-gpt-5-6-sol]",            // stale generation: dead port
-      'model = "gpt-5.6-sol"',
-      'base_url = "http://127.0.0.1:4179/v1"',
-      'api_backend = "chat_completions"',
-      'api_key = "opencodex-loopback"',
-      "context_window = 372000",
-      "",
-      "[model.ocx-gpt-5-6-sol.extra_headers]",
-      'x-opencodex-grok = "1"',
-      "",
-      "[model.hand-written]",               // must survive untouched
-      'model = "mine"',
-      'base_url = "http://127.0.0.1:4179/v1"',
-      'api_key = "not-ours"',
-      "",
-    ].join("\n"));
+    writeFileSync(
+      configPath,
+      [
+        "[models]",
+        'default = "ocx-gpt-5-6-sol"',
+        "",
+        "[model.ocx-gpt-5-6-sol]", // stale generation: dead port
+        'model = "gpt-5.6-sol"',
+        'base_url = "http://127.0.0.1:4179/v1"',
+        'api_backend = "chat_completions"',
+        'api_key = "opencodex-loopback"',
+        "context_window = 372000",
+        "",
+        "[model.ocx-gpt-5-6-sol.extra_headers]",
+        'x-opencodex-grok = "1"',
+        "",
+        "[model.hand-written]", // must survive untouched
+        'model = "mine"',
+        'base_url = "http://127.0.0.1:4179/v1"',
+        'api_key = "not-ours"',
+        "",
+      ].join("\n"),
+    );
 
     const result = injectGrokConfig(10100, MODELS, { grokHome });
     expect(result).toMatchObject({ ok: true, changed: true });
 
     const content = readFileSync(configPath, "utf8");
     // No opencodex-owned entry may still point at the dead port.
-    expect(content).not.toContain("127.0.0.1:4179/v1\"\napi_backend");
-    expect(modelTables(content).filter(alias => alias.startsWith("ocx-"))).toHaveLength(1);
+    expect(content).not.toContain('127.0.0.1:4179/v1"\napi_backend');
+    expect(
+      modelTables(content).filter((alias) => alias.startsWith("ocx-")),
+    ).toHaveLength(1);
     // Its orphaned sub-table went with it, or the alias stays reserved forever.
     expect(content).not.toContain("[model.ocx-gpt-5-6-sol.extra_headers]");
     // `default` must name a table that actually exists and reaches the live port.
@@ -353,20 +390,25 @@ describe("Grok orphan adoption — fence boundary (#511 follow-up)", () => {
   const count = (content: string, needle: string): number =>
     content.split(needle).length - 1;
   const tables = (content: string): string[] =>
-    [...content.matchAll(/^\[model\.([^\]]+)\]$/gm)].map(match => match[1]!);
+    [...content.matchAll(/^\[model\.([^\]]+)\]$/gm)].map((match) => match[1]!);
 
   test("an orphan directly above the fence does not swallow the BEGIN marker", () => {
-    writeFileSync(configPath, [
-      "[models]",
-      'default = "ocx-gpt-5-6-sol"',
-      "",
-      ...orphan("ocx-gpt-5-6-sol"),
-      "",
-      ...fence("ocx-gpt-5-6-sol-2"),
-      "",
-    ].join("\n"));
+    writeFileSync(
+      configPath,
+      [
+        "[models]",
+        'default = "ocx-gpt-5-6-sol"',
+        "",
+        ...orphan("ocx-gpt-5-6-sol"),
+        "",
+        ...fence("ocx-gpt-5-6-sol-2"),
+        "",
+      ].join("\n"),
+    );
 
-    const results = [1, 2, 3].map(() => injectGrokConfig(10100, MODELS, { grokHome }));
+    const results = [1, 2, 3].map(() =>
+      injectGrokConfig(10100, MODELS, { grokHome }),
+    );
     const content = readFileSync(configPath, "utf8");
 
     // The fence survives: exactly one of each marker, never a stranded second END.
@@ -375,7 +417,11 @@ describe("Grok orphan adoption — fence boundary (#511 follow-up)", () => {
     // The duplicate is gone, not routed around.
     expect(tables(content)).toEqual(["ocx-gpt-5-6-sol"]);
     // Convergence: only the first run may change the file.
-    expect(results.map(result => result.changed)).toEqual([true, false, false]);
+    expect(results.map((result) => result.changed)).toEqual([
+      true,
+      false,
+      false,
+    ]);
     // `default` settles instead of alternating between the two aliases every sync.
     expect(content).toContain('default = "ocx-gpt-5-6-sol"');
     expect(content).not.toContain('default = "ocx-gpt-5-6-sol-2"');
@@ -385,18 +431,21 @@ describe("Grok orphan adoption — fence boundary (#511 follow-up)", () => {
     // Grok re-serializes `extra_headers` into a sub-table. Leaving one behind keeps the alias
     // reserved by `userModelAliases`, which forces a `-2` duplicate forever — so the fence
     // clamp must NOT apply to a parent that already sits past the fence.
-    writeFileSync(configPath, [
-      "[models]",
-      'default = "ocx-gpt-5-6-sol"',
-      "",
-      ...fence("ocx-placeholder"),
-      "",
-      ...orphan("ocx-gpt-5-6-sol"),
-      "",
-      "[model.ocx-gpt-5-6-sol.extra_headers]",
-      'x-opencodex = "1"',
-      "",
-    ].join("\n"));
+    writeFileSync(
+      configPath,
+      [
+        "[models]",
+        'default = "ocx-gpt-5-6-sol"',
+        "",
+        ...fence("ocx-placeholder"),
+        "",
+        ...orphan("ocx-gpt-5-6-sol"),
+        "",
+        "[model.ocx-gpt-5-6-sol.extra_headers]",
+        'x-opencodex = "1"',
+        "",
+      ].join("\n"),
+    );
 
     injectGrokConfig(10100, MODELS, { grokHome });
     const content = readFileSync(configPath, "utf8");
@@ -410,14 +459,17 @@ describe("Grok orphan adoption — fence boundary (#511 follow-up)", () => {
   });
 
   test("an adjacent orphan with no blank line before the marker is still bounded", () => {
-    writeFileSync(configPath, [
-      "[models]",
-      'default = "ocx-gpt-5-6-sol"',
-      "",
-      ...orphan("ocx-gpt-5-6-sol"),
-      ...fence("ocx-gpt-5-6-sol-2"),
-      "",
-    ].join("\n"));
+    writeFileSync(
+      configPath,
+      [
+        "[models]",
+        'default = "ocx-gpt-5-6-sol"',
+        "",
+        ...orphan("ocx-gpt-5-6-sol"),
+        ...fence("ocx-gpt-5-6-sol-2"),
+        "",
+      ].join("\n"),
+    );
 
     const first = injectGrokConfig(10100, MODELS, { grokHome });
     const second = injectGrokConfig(10100, MODELS, { grokHome });
@@ -430,20 +482,23 @@ describe("Grok orphan adoption — fence boundary (#511 follow-up)", () => {
   });
 
   test("orphans on both sides of the fence collapse together", () => {
-    writeFileSync(configPath, [
-      "[models]",
-      'default = "ocx-gpt-5-6-sol"',
-      "",
-      ...orphan("ocx-gpt-5-6-sol"),
-      "",
-      ...fence("ocx-gpt-5-6-sol-2"),
-      "",
-      ...orphan("ocx-gpt-5-6-sol-3"),
-      "",
-      "[ui]",
-      'theme = "dark"',
-      "",
-    ].join("\n"));
+    writeFileSync(
+      configPath,
+      [
+        "[models]",
+        'default = "ocx-gpt-5-6-sol"',
+        "",
+        ...orphan("ocx-gpt-5-6-sol"),
+        "",
+        ...fence("ocx-gpt-5-6-sol-2"),
+        "",
+        ...orphan("ocx-gpt-5-6-sol-3"),
+        "",
+        "[ui]",
+        'theme = "dark"',
+        "",
+      ].join("\n"),
+    );
 
     const first = injectGrokConfig(10100, MODELS, { grokHome });
     const second = injectGrokConfig(10100, MODELS, { grokHome });
@@ -464,17 +519,20 @@ describe("Grok orphan adoption — fence boundary (#511 follow-up)", () => {
     // between the orphan and the fence belongs to the orphan and is removed with it. The
     // fence itself must still survive — that is the part this guards. A user note that must
     // outlive the sweep belongs above the orphan, and the pre-sweep backup keeps a copy.
-    writeFileSync(configPath, [
-      "[models]",
-      'default = "ocx-gpt-5-6-sol"',
-      "",
-      "# this note is above the orphan",
-      ...orphan("ocx-gpt-5-6-sol"),
-      "",
-      "# this note trails the orphan",
-      ...fence("ocx-gpt-5-6-sol-2"),
-      "",
-    ].join("\n"));
+    writeFileSync(
+      configPath,
+      [
+        "[models]",
+        'default = "ocx-gpt-5-6-sol"',
+        "",
+        "# this note is above the orphan",
+        ...orphan("ocx-gpt-5-6-sol"),
+        "",
+        "# this note trails the orphan",
+        ...fence("ocx-gpt-5-6-sol-2"),
+        "",
+      ].join("\n"),
+    );
 
     const first = injectGrokConfig(10100, MODELS, { grokHome });
     const second = injectGrokConfig(10100, MODELS, { grokHome });
@@ -487,20 +545,25 @@ describe("Grok orphan adoption — fence boundary (#511 follow-up)", () => {
     expect(first.changed).toBe(true);
     expect(second.changed).toBe(false);
     // The removed note is recoverable.
-    expect(readFileSync(`${configPath}.bak-opencodex`, "utf8")).toContain("# this note trails the orphan");
+    expect(readFileSync(`${configPath}.bak-opencodex`, "utf8")).toContain(
+      "# this note trails the orphan",
+    );
   });
 
   test("adopting an orphan backs the user's config up first", () => {
     // The backup used to appear only as a side effect of the fence being destroyed.
-    writeFileSync(configPath, [
-      "[models]",
-      'default = "ocx-gpt-5-6-sol"',
-      "",
-      ...orphan("ocx-gpt-5-6-sol"),
-      "",
-      ...fence("ocx-gpt-5-6-sol-2"),
-      "",
-    ].join("\n"));
+    writeFileSync(
+      configPath,
+      [
+        "[models]",
+        'default = "ocx-gpt-5-6-sol"',
+        "",
+        ...orphan("ocx-gpt-5-6-sol"),
+        "",
+        ...fence("ocx-gpt-5-6-sol-2"),
+        "",
+      ].join("\n"),
+    );
 
     injectGrokConfig(10100, MODELS, { grokHome });
 

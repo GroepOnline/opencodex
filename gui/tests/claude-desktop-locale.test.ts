@@ -12,13 +12,16 @@ import { DICTS } from "../src/i18n/dicts";
 // spread `en` and only override a subset, so source-text scanning would report every
 // inherited key as missing.
 test("every locale defines a non-empty value for each Claude Desktop key", () => {
-  const desktopKeys = Object.keys(en).filter(k => k.startsWith("claudeDesktop.") || k.startsWith("claude.tab"));
+  const desktopKeys = Object.keys(en).filter(
+    (k) => k.startsWith("claudeDesktop.") || k.startsWith("claude.tab"),
+  );
   expect(desktopKeys.length).toBeGreaterThan(50);
 
   const blank: string[] = [];
   for (const [locale, dict] of localeDicts()) {
     for (const key of desktopKeys) {
-      if (!(dict[key as keyof typeof dict] ?? "").trim()) blank.push(`${locale}:${key}`);
+      if (!(dict[key as keyof typeof dict] ?? "").trim())
+        blank.push(`${locale}:${key}`);
     }
   }
   expect(blank).toEqual([]);
@@ -26,7 +29,7 @@ test("every locale defines a non-empty value for each Claude Desktop key", () =>
 
 test("locale key sets stay identical to the English source", () => {
   const enKeys = Object.keys(en).sort();
-  for (const locale of SHIPPED_LOCALES.filter(l => l !== "en")) {
+  for (const locale of SHIPPED_LOCALES.filter((l) => l !== "en")) {
     const other = Object.keys(DICTS[locale]).sort();
     expect(`${locale}:${other.length}`).toBe(`${locale}:${enKeys.length}`);
     expect(other).toEqual(enKeys);

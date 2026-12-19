@@ -1,13 +1,16 @@
 import type { TKey } from "./i18n/shared";
 
 export interface StartupRiskDetail {
-  routingKind: "native" | "opencodex-local" | "custom-local" | "custom-remote" | "unknown";
+  routingKind:
+    "native" | "opencodex-local" | "custom-local" | "custom-remote" | "unknown";
   shimCoverage: "full" | "cli-only" | "none";
 }
 
 export function startupRiskDetailKey(health: StartupRiskDetail): TKey {
-  if (health.routingKind === "custom-local") return "startup.riskDetailCustomLocal";
-  if (health.shimCoverage === "cli-only") return "startup.riskDetailWindowsShim";
+  if (health.routingKind === "custom-local")
+    return "startup.riskDetailCustomLocal";
+  if (health.shimCoverage === "cli-only")
+    return "startup.riskDetailWindowsShim";
   return "startup.riskDetail";
 }
 
@@ -17,7 +20,8 @@ export function recommendedStartupCommand(data: {
   routingKind: StartupRiskDetail["routingKind"];
   recommendedCommand: string | null;
 }): string | null {
-  if (data.status !== "at-risk" || data.routingKind === "custom-local") return null;
+  if (data.status !== "at-risk" || data.routingKind === "custom-local")
+    return null;
   return data.recommendedCommand;
 }
 
@@ -30,9 +34,11 @@ export function settingsPollMayCommit(
   started: SettingsPollEpoch,
   current: SettingsPollEpoch & { mutationInFlight: boolean },
 ): boolean {
-  return !current.mutationInFlight
-    && started.request === current.request
-    && started.mutation === current.mutation;
+  return (
+    !current.mutationInFlight &&
+    started.request === current.request &&
+    started.mutation === current.mutation
+  );
 }
 
 /** Snapshot + bump one request epoch before issuing a poll fetch. */
@@ -78,7 +84,8 @@ export function mapStartupHealthProbe(data: {
   diagnosticStale?: unknown;
 }): StartupHealthStatus | null {
   const status = data.status;
-  const valid = status === "native" || status === "protected" || status === "at-risk";
+  const valid =
+    status === "native" || status === "protected" || status === "at-risk";
   if (!valid) return null;
   return status;
 }
@@ -89,7 +96,10 @@ export function mapStartupHealthProbe(data: {
  */
 export function seedStartupHealthFromSettings(
   previous: StartupHealthStatus | null,
-  seeded: { status: "native" | "protected" | "at-risk"; diagnosticStale: boolean } | null | undefined,
+  seeded:
+    | { status: "native" | "protected" | "at-risk"; diagnosticStale: boolean }
+    | null
+    | undefined,
 ): StartupHealthStatus | null {
   if (!seeded) return previous;
   // A prior hard "error" (or unknown) may be replaced by a settings seed; a real

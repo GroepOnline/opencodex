@@ -26,7 +26,9 @@ interface RestoreJournalResult {
 }
 
 function sha256(content: string | null): string | null {
-  return content === null ? null : createHash("sha256").update(content).digest("hex");
+  return content === null
+    ? null
+    : createHash("sha256").update(content).digest("hex");
 }
 
 export interface WriteJournalOptions {
@@ -59,7 +61,8 @@ export interface WriteJournalOptions {
  */
 export function writeJournal(options: WriteJournalOptions = {}): void {
   if (!existsSync(CODEX_CONFIG_PATH)) return;
-  const config = options.configContent ?? readFileSync(CODEX_CONFIG_PATH, "utf-8");
+  const config =
+    options.configContent ?? readFileSync(CODEX_CONFIG_PATH, "utf-8");
   // Ownership is decided HERE, from the bytes about to be journaled — never taken
   // on the caller's word. A caller that says "native" about injected content would
   // otherwise make opencodex's own routing the user's permanent "original".
@@ -67,7 +70,12 @@ export function writeJournal(options: WriteJournalOptions = {}): void {
   // The caller's verdict only authorizes REPLACEMENT. It is weaker evidence than
   // the check above (it may describe bytes read a moment earlier), so an
   // unclassified call creates a first snapshot but never overwrites one.
-  if (existsSync(JOURNAL_PATH) && readJournal() && options.currentStateIsNative !== true) return;
+  if (
+    existsSync(JOURNAL_PATH) &&
+    readJournal() &&
+    options.currentStateIsNative !== true
+  )
+    return;
   const profile = existsSync(CODEX_PROFILE_PATH)
     ? readFileSync(CODEX_PROFILE_PATH, "utf-8")
     : null;
@@ -81,7 +89,10 @@ export function writeJournal(options: WriteJournalOptions = {}): void {
   atomicWriteFile(JOURNAL_PATH, JSON.stringify(journal));
 }
 
-export function markJournalInjectedState(config: string, profile: string | null): void {
+export function markJournalInjectedState(
+  config: string,
+  profile: string | null,
+): void {
   const journal = readJournal();
   if (!journal) return;
   if (journal.injectedConfigHash) return;
@@ -91,7 +102,11 @@ export function markJournalInjectedState(config: string, profile: string | null)
 }
 
 export function removeJournal(): void {
-  try { unlinkSync(JOURNAL_PATH); } catch { /* ignore */ }
+  try {
+    unlinkSync(JOURNAL_PATH);
+  } catch {
+    /* ignore */
+  }
 }
 
 function readJournal(): Journal | null {
@@ -109,24 +124,48 @@ function readJournal(): Journal | null {
 export function restoreJournalState(): RestoreJournalResult {
   const journal = readJournal();
   if (!journal) {
-    return { configRestored: false, profileRestored: false, configChanged: false, profileChanged: false, complete: false };
+    return {
+      configRestored: false,
+      profileRestored: false,
+      configChanged: false,
+      profileChanged: false,
+      complete: false,
+    };
   }
-  const currentConfig = existsSync(CODEX_CONFIG_PATH) ? readFileSync(CODEX_CONFIG_PATH, "utf-8") : "";
-  const currentProfile = existsSync(CODEX_PROFILE_PATH) ? readFileSync(CODEX_PROFILE_PATH, "utf-8") : null;
-  const configUnchanged = !journal.injectedConfigHash || sha256(currentConfig) === journal.injectedConfigHash;
-  const profileUnchanged = journal.injectedProfileHash === undefined || sha256(currentProfile) === (journal.injectedProfileHash ?? null);
+  const currentConfig = existsSync(CODEX_CONFIG_PATH)
+    ? readFileSync(CODEX_CONFIG_PATH, "utf-8")
+    : "";
+  const currentProfile = existsSync(CODEX_PROFILE_PATH)
+    ? readFileSync(CODEX_PROFILE_PATH, "utf-8")
+    : null;
+  const configUnchanged =
+    !journal.injectedConfigHash ||
+    sha256(currentConfig) === journal.injectedConfigHash;
+  const profileUnchanged =
+    journal.injectedProfileHash === undefined ||
+    sha256(currentProfile) === (journal.injectedProfileHash ?? null);
 
   let configRestored = false;
   let profileRestored = false;
   if (configUnchanged) {
-    atomicWriteFile(CODEX_CONFIG_PATH, Buffer.from(journal.originalConfig, "base64").toString("utf-8"));
+    atomicWriteFile(
+      CODEX_CONFIG_PATH,
+      Buffer.from(journal.originalConfig, "base64").toString("utf-8"),
+    );
     configRestored = true;
   }
   if (profileUnchanged) {
     if (journal.originalProfile !== null) {
-      atomicWriteFile(CODEX_PROFILE_PATH, Buffer.from(journal.originalProfile, "base64").toString("utf-8"));
+      atomicWriteFile(
+        CODEX_PROFILE_PATH,
+        Buffer.from(journal.originalProfile, "base64").toString("utf-8"),
+      );
     } else if (existsSync(CODEX_PROFILE_PATH)) {
-      try { unlinkSync(CODEX_PROFILE_PATH); } catch { /* ignore */ }
+      try {
+        unlinkSync(CODEX_PROFILE_PATH);
+      } catch {
+        /* ignore */
+      }
     }
     profileRestored = true;
   }
@@ -158,6 +197,8 @@ export function reconcileJournal(): boolean {
   }
   const restored = restoreJournalState();
   if (!restored.configRestored && !restored.profileRestored) return false;
-  console.error(`⚠️  Previous session (PID ${journal.pid}) did not shut down cleanly. Codex state restored from journal.`);
+  console.error(
+    `⚠️  Previous session (PID ${journal.pid}) did not shut down cleanly. Codex state restored from journal.`,
+  );
   return true;
 }

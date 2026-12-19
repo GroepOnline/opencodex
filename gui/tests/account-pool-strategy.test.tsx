@@ -21,7 +21,13 @@ await seedDicts();
 
 let previousLanguage: unknown;
 
-const domGlobals = ["document", "window", "navigator", "fetch", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const domGlobals = [
+  "document",
+  "window",
+  "navigator",
+  "fetch",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 let previousDomGlobals: Record<(typeof domGlobals)[number], unknown>;
 let testWindow: Window;
 let mountedRoot: Root | null;
@@ -47,7 +53,9 @@ async function flush(): Promise<void> {
 }
 
 beforeEach(() => {
-  previousLanguage = (globalThis.navigator as { language?: unknown } | undefined)?.language;
+  previousLanguage = (
+    globalThis.navigator as { language?: unknown } | undefined
+  )?.language;
   Object.defineProperty(globalThis.navigator, "language", {
     configurable: true,
     value: "en-US",
@@ -66,13 +74,18 @@ function setupDom(): void {
     domGlobals.map((key) => [key, Reflect.get(globalThis, key)]),
   ) as typeof previousDomGlobals;
   testWindow = new Window({ url: "http://localhost/" });
-  Object.defineProperty(testWindow.navigator, "language", { configurable: true, value: "en-US" });
+  Object.defineProperty(testWindow.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
     window: { configurable: true, value: testWindow },
     navigator: { configurable: true, value: testWindow.navigator },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
   mountedRoot = null;
 }
 
@@ -84,7 +97,10 @@ async function teardownDom(): Promise<void> {
     mountedRoot = null;
   }
   for (const key of domGlobals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previousDomGlobals[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previousDomGlobals[key],
+    });
   }
   await testWindow.happyDOM?.close?.();
 }
@@ -94,7 +110,9 @@ describe("account pool strategy helpers", () => {
     expect(normalizeAccountPoolStrategy("quota")).toBe("quota");
     expect(normalizeAccountPoolStrategy("round-robin")).toBe("round-robin");
     expect(normalizeAccountPoolStrategy("fill-first")).toBe("fill-first");
-    expect(normalizeAccountPoolStrategy("weighted")).toBe(DEFAULT_ACCOUNT_POOL_STRATEGY);
+    expect(normalizeAccountPoolStrategy("weighted")).toBe(
+      DEFAULT_ACCOUNT_POOL_STRATEGY,
+    );
     expect(normalizeAccountPoolStrategy(undefined)).toBe("quota");
   });
 
@@ -102,9 +120,15 @@ describe("account pool strategy helpers", () => {
     expect(normalizeAccountPoolStickyLimit(3)).toBe(3);
     expect(normalizeAccountPoolStickyLimit(1)).toBe(1);
     expect(normalizeAccountPoolStickyLimit(100)).toBe(100);
-    expect(normalizeAccountPoolStickyLimit(0)).toBe(DEFAULT_ACCOUNT_POOL_STICKY_LIMIT);
-    expect(normalizeAccountPoolStickyLimit(101)).toBe(DEFAULT_ACCOUNT_POOL_STICKY_LIMIT);
-    expect(normalizeAccountPoolStickyLimit(1.5)).toBe(DEFAULT_ACCOUNT_POOL_STICKY_LIMIT);
+    expect(normalizeAccountPoolStickyLimit(0)).toBe(
+      DEFAULT_ACCOUNT_POOL_STICKY_LIMIT,
+    );
+    expect(normalizeAccountPoolStickyLimit(101)).toBe(
+      DEFAULT_ACCOUNT_POOL_STICKY_LIMIT,
+    );
+    expect(normalizeAccountPoolStickyLimit(1.5)).toBe(
+      DEFAULT_ACCOUNT_POOL_STICKY_LIMIT,
+    );
   });
 
   test("parses sticky-limit drafts strictly", () => {
@@ -128,14 +152,21 @@ describe("account pool strategy helpers", () => {
       { strategy: "round-robin", stickyLimit: 3 },
       async (url, init) => {
         calls.push({ url, init });
-        return new Response(JSON.stringify({
-          ok: true,
-          accountPoolStrategy: "round-robin",
-          accountPoolStickyLimit: 3,
-        }), { status: 200 });
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            accountPoolStrategy: "round-robin",
+            accountPoolStickyLimit: 3,
+          }),
+          { status: 200 },
+        );
       },
     );
-    expect(result).toEqual({ ok: true, strategy: "round-robin", stickyLimit: 3 });
+    expect(result).toEqual({
+      ok: true,
+      strategy: "round-robin",
+      stickyLimit: 3,
+    });
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe("http://proxy/api/codex-auth/pool-strategy");
     expect(calls[0]!.init.method).toBe("PUT");
@@ -234,8 +265,11 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
       strategyTrigger(host).click();
       await flush();
     });
-    const option = Array.from(testWindow.document.querySelectorAll<HTMLButtonElement>('[role="option"]'))
-      .find((el) => (el.textContent ?? "").includes(label));
+    const option = Array.from(
+      testWindow.document.querySelectorAll<HTMLButtonElement>(
+        '[role="option"]',
+      ),
+    ).find((el) => (el.textContent ?? "").includes(label));
     if (!option) throw new Error(`strategy option missing: ${label}`);
     await act(async () => {
       option.click();
@@ -246,18 +280,30 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
   test("keeps strategy controls disabled until /active hydrates", async () => {
     const active = deferred<Response>();
     const puts: unknown[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
       const url = String(input);
-      if (url.endsWith("/api/codex-auth/active") && (!init || init.method === undefined)) {
+      if (
+        url.endsWith("/api/codex-auth/active") &&
+        (!init || init.method === undefined)
+      ) {
         return active.promise;
       }
-      if (url.endsWith("/api/codex-auth/pool-strategy") && init?.method === "PUT") {
+      if (
+        url.endsWith("/api/codex-auth/pool-strategy") &&
+        init?.method === "PUT"
+      ) {
         puts.push(init.body ? JSON.parse(String(init.body)) : null);
-        return new Response(JSON.stringify({
-          ok: true,
-          accountPoolStrategy: "round-robin",
-          accountPoolStickyLimit: 1,
-        }), { status: 200 });
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            accountPoolStrategy: "round-robin",
+            accountPoolStickyLimit: 1,
+          }),
+          { status: 200 },
+        );
       }
       throw new Error(`unexpected fetch: ${url} ${init?.method ?? "GET"}`);
     }) as typeof fetch;
@@ -273,16 +319,23 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
         </LanguageProvider>,
       );
     });
-    await act(async () => { await flush(); });
+    await act(async () => {
+      await flush();
+    });
 
     expect(strategyTrigger(host).disabled).toBe(true);
     expect(puts).toEqual([]);
 
     await act(async () => {
-      active.resolve(new Response(JSON.stringify({
-        accountPoolStrategy: "fill-first",
-        accountPoolStickyLimit: 3,
-      }), { status: 200 }));
+      active.resolve(
+        new Response(
+          JSON.stringify({
+            accountPoolStrategy: "fill-first",
+            accountPoolStickyLimit: 3,
+          }),
+          { status: 200 },
+        ),
+      );
       await flush();
     });
 
@@ -293,15 +346,27 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
 
   test("updates visible strategy before save completes", async () => {
     const put = deferred<Response>();
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
       const url = String(input);
-      if (url.endsWith("/api/codex-auth/active") && (!init || init.method === undefined)) {
-        return new Response(JSON.stringify({
-          accountPoolStrategy: "quota",
-          accountPoolStickyLimit: 1,
-        }), { status: 200 });
+      if (
+        url.endsWith("/api/codex-auth/active") &&
+        (!init || init.method === undefined)
+      ) {
+        return new Response(
+          JSON.stringify({
+            accountPoolStrategy: "quota",
+            accountPoolStickyLimit: 1,
+          }),
+          { status: 200 },
+        );
       }
-      if (url.endsWith("/api/codex-auth/pool-strategy") && init?.method === "PUT") {
+      if (
+        url.endsWith("/api/codex-auth/pool-strategy") &&
+        init?.method === "PUT"
+      ) {
         return put.promise;
       }
       throw new Error(`unexpected fetch: ${url} ${init?.method ?? "GET"}`);
@@ -318,7 +383,9 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
         </LanguageProvider>,
       );
     });
-    await act(async () => { await flush(); });
+    await act(async () => {
+      await flush();
+    });
 
     expect(strategyTrigger(host).textContent).toContain("Quota");
 
@@ -328,11 +395,16 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
     expect(strategyTrigger(host).disabled).toBe(true);
 
     await act(async () => {
-      put.resolve(new Response(JSON.stringify({
-        ok: true,
-        accountPoolStrategy: "round-robin",
-        accountPoolStickyLimit: 1,
-      }), { status: 200 }));
+      put.resolve(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            accountPoolStrategy: "round-robin",
+            accountPoolStickyLimit: 1,
+          }),
+          { status: 200 },
+        ),
+      );
       await flush();
     });
 
@@ -342,15 +414,27 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
   });
 
   test("rolls back strategy when save fails", async () => {
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
       const url = String(input);
-      if (url.endsWith("/api/codex-auth/active") && (!init || init.method === undefined)) {
-        return new Response(JSON.stringify({
-          accountPoolStrategy: "quota",
-          accountPoolStickyLimit: 1,
-        }), { status: 200 });
+      if (
+        url.endsWith("/api/codex-auth/active") &&
+        (!init || init.method === undefined)
+      ) {
+        return new Response(
+          JSON.stringify({
+            accountPoolStrategy: "quota",
+            accountPoolStickyLimit: 1,
+          }),
+          { status: 200 },
+        );
       }
-      if (url.endsWith("/api/codex-auth/pool-strategy") && init?.method === "PUT") {
+      if (
+        url.endsWith("/api/codex-auth/pool-strategy") &&
+        init?.method === "PUT"
+      ) {
         return new Response("fail", { status: 500 });
       }
       throw new Error(`unexpected fetch: ${url} ${init?.method ?? "GET"}`);
@@ -367,7 +451,9 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
         </LanguageProvider>,
       );
     });
-    await act(async () => { await flush(); });
+    await act(async () => {
+      await flush();
+    });
 
     await pickStrategy(host, "Fill-first");
 
@@ -384,9 +470,15 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
     let observer: Observer | null = null;
     const put = deferred<Response>();
 
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
       const url = String(input);
-      if (url.endsWith("/api/codex-auth/pool-strategy") && init?.method === "PUT") {
+      if (
+        url.endsWith("/api/codex-auth/pool-strategy") &&
+        init?.method === "PUT"
+      ) {
         return put.promise;
       }
       throw new Error(`unexpected fetch: ${url} ${init?.method ?? "GET"}`);
@@ -403,21 +495,28 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
             apiBase="http://proxy"
             subscribeLoadObserver={(next) => {
               observer = next;
-              return () => { observer = null; };
+              return () => {
+                observer = null;
+              };
             }}
           />
         </LanguageProvider>,
       );
     });
-    await act(async () => { await flush(); });
+    await act(async () => {
+      await flush();
+    });
 
     expect(observer).not.toBeNull();
     const startedBeforeSave = observer!.beginActiveRead();
     await act(async () => {
-      observer!.acceptActiveRead({
-        accountPoolStrategy: "quota",
-        accountPoolStickyLimit: 1,
-      }, startedBeforeSave);
+      observer!.acceptActiveRead(
+        {
+          accountPoolStrategy: "quota",
+          accountPoolStickyLimit: 1,
+        },
+        startedBeforeSave,
+      );
       await flush();
     });
     expect(strategyTrigger(host).textContent).toContain("Quota");
@@ -427,33 +526,50 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
 
     await act(async () => {
       // Stale poll that began before the PUT must not clobber the optimistic value.
-      observer!.acceptActiveRead({
-        accountPoolStrategy: "quota",
-        accountPoolStickyLimit: 1,
-      }, startedBeforeSave);
+      observer!.acceptActiveRead(
+        {
+          accountPoolStrategy: "quota",
+          accountPoolStickyLimit: 1,
+        },
+        startedBeforeSave,
+      );
       await flush();
     });
     expect(strategyTrigger(host).textContent).toContain("Round-robin");
 
     await act(async () => {
-      put.resolve(new Response(JSON.stringify({
-        ok: true,
-        accountPoolStrategy: "round-robin",
-        accountPoolStickyLimit: 1,
-      }), { status: 200 }));
+      put.resolve(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            accountPoolStrategy: "round-robin",
+            accountPoolStickyLimit: 1,
+          }),
+          { status: 200 },
+        ),
+      );
       await flush();
     });
     expect(strategyTrigger(host).textContent).toContain("Round-robin");
   });
 
   test("renders the card title once, without a duplicate field label", async () => {
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
       const url = String(input);
-      if (url.endsWith("/api/codex-auth/active") && (!init || init.method === undefined)) {
-        return new Response(JSON.stringify({
-          accountPoolStrategy: "quota",
-          accountPoolStickyLimit: 1,
-        }), { status: 200 });
+      if (
+        url.endsWith("/api/codex-auth/active") &&
+        (!init || init.method === undefined)
+      ) {
+        return new Response(
+          JSON.stringify({
+            accountPoolStrategy: "quota",
+            accountPoolStickyLimit: 1,
+          }),
+          { status: 200 },
+        );
       }
       throw new Error(`unexpected fetch: ${url} ${init?.method ?? "GET"}`);
     }) as typeof fetch;
@@ -469,7 +585,9 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
         </LanguageProvider>,
       );
     });
-    await act(async () => { await flush(); });
+    await act(async () => {
+      await flush();
+    });
 
     // The card title is the only VISIBLE occurrence; the select's label is sr-only.
     const visible = [...host.querySelectorAll("*")]
@@ -481,7 +599,9 @@ describe("CodexPoolStrategySetting optimistic strategy select", () => {
     expect(host.querySelector(".field-label")).toBeNull();
 
     // Accessibility is preserved: the select still has an accessible name.
-    const select = host.querySelector<HTMLSelectElement>("#codex-pool-strategy");
+    const select = host.querySelector<HTMLSelectElement>(
+      "#codex-pool-strategy",
+    );
     expect(select?.getAttribute("aria-label")).toBe("Rotation strategy");
   });
 });

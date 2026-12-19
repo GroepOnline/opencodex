@@ -2,20 +2,34 @@ import { describe, expect, test } from "bun:test";
 import { charsPerToken, estimateTokens } from "../src/lib/token-estimate";
 
 describe("CJK-aware ratio (devlog 260712 B3)", () => {
-  const korean = "한국어 텍스트는 토큰 밀도가 높아서 영어 기준 추정이 과소계산됩니다 ".repeat(10);
-  const english = "English text estimates fine at the default four chars per token ratio ".repeat(10);
+  const korean =
+    "한국어 텍스트는 토큰 밀도가 높아서 영어 기준 추정이 과소계산됩니다 ".repeat(
+      10,
+    );
+  const english =
+    "English text estimates fine at the default four chars per token ratio ".repeat(
+      10,
+    );
 
   test("CJK-heavy text clamps DOWN to 2.5 chars/token (more tokens than English ratio)", () => {
-    expect(estimateTokens(korean, "gpt-5.6-sol")).toBe(Math.ceil(korean.length / 2.5));
+    expect(estimateTokens(korean, "gpt-5.6-sol")).toBe(
+      Math.ceil(korean.length / 2.5),
+    );
   });
 
   test("Claude-shaped models clamp min(3.5, 2.5) -> 2.5 for CJK; keep 3.5 for English (audit R2#7)", () => {
-    expect(estimateTokens(korean, "claude-sonnet-4-6")).toBe(Math.ceil(korean.length / 2.5));
-    expect(estimateTokens(english, "claude-sonnet-4-6")).toBe(Math.ceil(english.length / 3.5));
+    expect(estimateTokens(korean, "claude-sonnet-4-6")).toBe(
+      Math.ceil(korean.length / 2.5),
+    );
+    expect(estimateTokens(english, "claude-sonnet-4-6")).toBe(
+      Math.ceil(english.length / 3.5),
+    );
   });
 
   test("English text keeps the model ratio (no CJK trigger)", () => {
-    expect(estimateTokens(english, "gpt-5.6-sol")).toBe(Math.ceil(english.length / 4));
+    expect(estimateTokens(english, "gpt-5.6-sol")).toBe(
+      Math.ceil(english.length / 4),
+    );
   });
 });
 
@@ -25,7 +39,16 @@ describe("token-estimate sidecar", () => {
   });
 
   test("kiro text models use the 3.5 ratio", () => {
-    for (const m of ["kiro-auto", "claude-opus-4.8", "claude-opus-4.5", "deepseek-3.2", "minimax-m2.5", "minimax-m2.1", "glm-5", "qwen3-coder-next"]) {
+    for (const m of [
+      "kiro-auto",
+      "claude-opus-4.8",
+      "claude-opus-4.5",
+      "deepseek-3.2",
+      "minimax-m2.5",
+      "minimax-m2.1",
+      "glm-5",
+      "qwen3-coder-next",
+    ]) {
       expect(charsPerToken(m)).toBe(3.5);
     }
   });
@@ -49,7 +72,9 @@ describe("token-estimate sidecar", () => {
 
   test("lower ratio (kiro) yields more tokens than generic for same text (fail-safe over-count)", () => {
     const text = "x".repeat(400);
-    expect(estimateTokens(text, "claude-opus-4.8")).toBeGreaterThan(estimateTokens(text, "gpt-5"));
+    expect(estimateTokens(text, "claude-opus-4.8")).toBeGreaterThan(
+      estimateTokens(text, "gpt-5"),
+    );
   });
 
   test("monotonic: longer text never estimates fewer tokens", () => {

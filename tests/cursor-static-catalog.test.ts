@@ -57,14 +57,16 @@ describe("Cursor static Codex catalog", () => {
           models: cursorModelIds(CURSOR_STATIC_MODELS),
           defaultModel: "auto",
           modelContextWindows: cursorModelContextWindows(CURSOR_STATIC_MODELS),
-          modelInputModalities: cursorModelInputModalities(CURSOR_STATIC_MODELS),
-          modelReasoningEfforts: cursorModelReasoningEfforts(CURSOR_STATIC_MODELS),
+          modelInputModalities:
+            cursorModelInputModalities(CURSOR_STATIC_MODELS),
+          modelReasoningEfforts:
+            cursorModelReasoningEfforts(CURSOR_STATIC_MODELS),
         },
       },
     });
 
     expect(fetchCalls).toBe(0);
-    const namespaced = models.map(model => `${model.provider}/${model.id}`);
+    const namespaced = models.map((model) => `${model.provider}/${model.id}`);
     expect(namespaced.length).toBe(cursorModelIds(CURSOR_STATIC_MODELS).length);
     expect(namespaced).toContain("cursor/claude-sonnet-5");
     expect(namespaced).toContain("cursor/composer-2.5");
@@ -82,34 +84,95 @@ describe("Cursor static Codex catalog", () => {
     expect(namespaced).not.toContain("cursor/grok-4.3");
 
     const entries = buildCatalogEntries(nativeTemplate(), [], models);
-    expect(entries.find(item => item.slug === "cursor/claude-sonnet-5")).toBeTruthy();
-    expect(entries.find(item => item.slug === "cursor/composer-2.5")).toBeTruthy();
-    expect(entries.find(item => item.slug === "cursor/composer-2.5-fast")).toBeTruthy();
-    expect(entries.find(item => item.slug === "cursor/gemini-2.5-flash")?.context_window).toBe(1_048_576);
-    expect(entries.find(item => item.slug === "cursor/gemini-3-pro")).toBeTruthy();
-    expect(entries.find(item => item.slug === "cursor/gemini-3-pro-image-preview")).toBeTruthy();
-    expect(entries.find(item => item.slug === "cursor/gemini-3-pro")?.context_window).toBe(1_048_576);
-    expect(entries.find(item => item.slug === "cursor/gemini-3.5-flash")?.context_window).toBe(1_048_576);
-    expect(entries.find(item => item.slug === "cursor/gpt-5-codex")?.context_window).toBe(272_000);
-    expect(entries.find(item => item.slug === "cursor/gpt-5.6-sol")?.context_window).toBe(372_000);
-    expect(entries.find(item => item.slug === "cursor/gpt-5.6-terra")?.context_window).toBe(372_000);
-    expect(entries.find(item => item.slug === "cursor/gpt-5.6-luna")?.context_window).toBe(372_000);
-    expect(entries.find(item => item.slug === "cursor/glm-5.2")?.context_window).toBe(1_000_000);
-    expect(entries.find(item => item.slug === "cursor/composer-2.5-fast")?.context_window).toBe(200_000);
-    expect(entries.find(item => item.slug === "cursor/gpt-5.5")?.supported_reasoning_levels)
-      .toMatchObject([{ effort: "low" }, { effort: "medium" }, { effort: "high" }, { effort: "max" }, { effort: "ultra" }]);
-    expect(entries.find(item => item.slug === "cursor/gpt-5.6-sol")?.supported_reasoning_levels)
-      .toMatchObject([{ effort: "low" }, { effort: "medium" }, { effort: "high" }, { effort: "xhigh" }, { effort: "max" }, { effort: "ultra" }]);
-    expect(entries.find(item => item.slug === "cursor/claude-opus-4-8")?.supported_reasoning_levels)
-      .toMatchObject([
-        { effort: "low" },
-        { effort: "medium" },
-        { effort: "high" },
-        { effort: "xhigh" },
-        { effort: "max" },
-        { effort: "ultra" },
-      ]);
-    expect(entries.find(item => item.slug === "cursor/glm-5.2")?.supported_reasoning_levels)
-      .toMatchObject([{ effort: "high" }, { effort: "max" }, { effort: "ultra" }]);
+    expect(
+      entries.find((item) => item.slug === "cursor/claude-sonnet-5"),
+    ).toBeTruthy();
+    expect(
+      entries.find((item) => item.slug === "cursor/composer-2.5"),
+    ).toBeTruthy();
+    expect(
+      entries.find((item) => item.slug === "cursor/composer-2.5-fast"),
+    ).toBeTruthy();
+    expect(
+      entries.find((item) => item.slug === "cursor/gemini-2.5-flash")
+        ?.context_window,
+    ).toBe(1_048_576);
+    expect(
+      entries.find((item) => item.slug === "cursor/gemini-3-pro"),
+    ).toBeTruthy();
+    expect(
+      entries.find((item) => item.slug === "cursor/gemini-3-pro-image-preview"),
+    ).toBeTruthy();
+    expect(
+      entries.find((item) => item.slug === "cursor/gemini-3-pro")
+        ?.context_window,
+    ).toBe(1_048_576);
+    expect(
+      entries.find((item) => item.slug === "cursor/gemini-3.5-flash")
+        ?.context_window,
+    ).toBe(1_048_576);
+    expect(
+      entries.find((item) => item.slug === "cursor/gpt-5-codex")
+        ?.context_window,
+    ).toBe(272_000);
+    expect(
+      entries.find((item) => item.slug === "cursor/gpt-5.6-sol")
+        ?.context_window,
+    ).toBe(372_000);
+    expect(
+      entries.find((item) => item.slug === "cursor/gpt-5.6-terra")
+        ?.context_window,
+    ).toBe(372_000);
+    expect(
+      entries.find((item) => item.slug === "cursor/gpt-5.6-luna")
+        ?.context_window,
+    ).toBe(372_000);
+    expect(
+      entries.find((item) => item.slug === "cursor/glm-5.2")?.context_window,
+    ).toBe(1_000_000);
+    expect(
+      entries.find((item) => item.slug === "cursor/composer-2.5-fast")
+        ?.context_window,
+    ).toBe(200_000);
+    expect(
+      entries.find((item) => item.slug === "cursor/gpt-5.5")
+        ?.supported_reasoning_levels,
+    ).toMatchObject([
+      { effort: "low" },
+      { effort: "medium" },
+      { effort: "high" },
+      { effort: "max" },
+      { effort: "ultra" },
+    ]);
+    expect(
+      entries.find((item) => item.slug === "cursor/gpt-5.6-sol")
+        ?.supported_reasoning_levels,
+    ).toMatchObject([
+      { effort: "low" },
+      { effort: "medium" },
+      { effort: "high" },
+      { effort: "xhigh" },
+      { effort: "max" },
+      { effort: "ultra" },
+    ]);
+    expect(
+      entries.find((item) => item.slug === "cursor/claude-opus-4-8")
+        ?.supported_reasoning_levels,
+    ).toMatchObject([
+      { effort: "low" },
+      { effort: "medium" },
+      { effort: "high" },
+      { effort: "xhigh" },
+      { effort: "max" },
+      { effort: "ultra" },
+    ]);
+    expect(
+      entries.find((item) => item.slug === "cursor/glm-5.2")
+        ?.supported_reasoning_levels,
+    ).toMatchObject([
+      { effort: "high" },
+      { effort: "max" },
+      { effort: "ultra" },
+    ]);
   });
 });

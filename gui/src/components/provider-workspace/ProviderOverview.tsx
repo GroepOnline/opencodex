@@ -2,12 +2,30 @@
  * ProviderOverview — 2-column layout: left (CONNECTION + Auth summary) / right
  * (STATS + Notes). Phase 030 of workspace design parity.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useT, useI18n } from "../../i18n/shared";
 import { IconAlert, IconCheck } from "../../icons";
-import { binProviderStatus, type WorkspaceItem } from "../../provider-workspace/catalog";
-import { formatRelativeTime, relativeTimeLabelsFromT, formatRequestCount, formatTokenCount } from "../../provider-workspace/usage";
-import { accountQuotaFromReport, formatQuotaSourceLabel, type ProviderQuotaReportView } from "../../provider-workspace/report";
+import {
+  binProviderStatus,
+  type WorkspaceItem,
+} from "../../provider-workspace/catalog";
+import {
+  formatRelativeTime,
+  relativeTimeLabelsFromT,
+  formatRequestCount,
+  formatTokenCount,
+} from "../../provider-workspace/usage";
+import {
+  accountQuotaFromReport,
+  formatQuotaSourceLabel,
+  type ProviderQuotaReportView,
+} from "../../provider-workspace/report";
 import type { ProviderUsageTotals } from "./types";
 import { authModeLabel } from "./ProviderRail";
 import type { ProviderUpdatePatch } from "./types";
@@ -15,9 +33,16 @@ import { formatResetFuture } from "../QuotaBars";
 import { formatProviderDisplayName } from "../../provider-icons";
 
 export default function ProviderOverview({
-  item, usageTotals, quotaReport, oauthEmail,
-  onEditSettings, onViewUsage, onUpdateProvider,
-  onReauthenticate, onCancelLogin, reauthBusy = false,
+  item,
+  usageTotals,
+  quotaReport,
+  oauthEmail,
+  onEditSettings,
+  onViewUsage,
+  onUpdateProvider,
+  onReauthenticate,
+  onCancelLogin,
+  reauthBusy = false,
   accountPanel,
   capCooldown,
 }: {
@@ -27,7 +52,10 @@ export default function ProviderOverview({
   oauthEmail?: string;
   onEditSettings?: () => void;
   onViewUsage?: () => void;
-  onUpdateProvider?: (name: string, patch: ProviderUpdatePatch) => Promise<{ ok: boolean; error?: string }>;
+  onUpdateProvider?: (
+    name: string,
+    patch: ProviderUpdatePatch,
+  ) => Promise<{ ok: boolean; error?: string }>;
   onReauthenticate?: () => void;
   onCancelLogin?: () => void;
   reauthBusy?: boolean;
@@ -45,11 +73,14 @@ export default function ProviderOverview({
   const timeLabels = relativeTimeLabelsFromT(t);
   const status = binProviderStatus(item);
   const needsAttention = Boolean(item.activeNeedsReauth);
-  const statusText = status === "ready"
-    ? t("pws.status.connected")
-    : status === "needs-setup"
-      ? (needsAttention ? t("pws.status.needsAttention") : t("pws.status.needsSetup"))
-      : t("prov.disabledBadge");
+  const statusText =
+    status === "ready"
+      ? t("pws.status.connected")
+      : status === "needs-setup"
+        ? needsAttention
+          ? t("pws.status.needsAttention")
+          : t("pws.status.needsSetup")
+        : t("prov.disabledBadge");
   const requests = usageTotals?.requests;
   const tokens = usageTotals?.totalTokens;
   const quota = accountQuotaFromReport(quotaReport);
@@ -59,165 +90,233 @@ export default function ProviderOverview({
   return (
     <div className="pws-overview-layout">
       <div className="pws-overview-main">
-      {capCooldown && (
-        <div className="pws-auth-summary pws-auth-summary--warn pws-cap-cooldown" role="status">
-          <IconAlert style={{ width: 14, height: 14 }} aria-hidden="true" />
-          <div>
-            <strong>{t("pws.capCooldown.title")}</strong>
-            <p className="muted">
-              {t("pws.capCooldown.banner", {
-                provider: formatProviderDisplayName(item.name),
-                reset: cooldownReset,
-              })}
-              {" "}
-              {capCooldown.disabledProvider ? t("pws.capCooldown.disabled") : t("pws.capCooldown.paused")}
-            </p>
-            {capCooldown.message && (
-              <p className="muted pws-cap-cooldown-msg"><code>{capCooldown.message}</code></p>
-            )}
-          </div>
-        </div>
-      )}
-      <section className="pws-section" aria-label={t("pws.connection")}>
-        <h3 className="pws-section-title">{t("pws.connection")}</h3>
-        <dl className="pws-kv">
-          <div className="pws-kv-row">
-            <dt>{t("dash.status")}</dt>
-            <dd className={status === "ready" ? "pws-status-ok" : "pws-status-warn"}>
-              {status === "ready"
-                ? <IconCheck style={{ width: 13, height: 13 }} aria-hidden="true" />
-                : <IconAlert style={{ width: 13, height: 13 }} aria-hidden="true" />}
-              {statusText}
-            </dd>
-          </div>
-          <div className="pws-kv-row">
-            <dt>{t("modal.baseUrl")}</dt>
-            <dd><code>{item.baseUrl?.trim() ? item.baseUrl : "—"}</code></dd>
-          </div>
-          <div className="pws-kv-row">
-            <dt>{t("pws.cell.auth")}</dt>
-            <dd>{oauthEmail ? `${authModeLabel(item, t)} · ${oauthEmail}` : authModeLabel(item, t)}</dd>
-          </div>
-          <div className="pws-kv-row">
-            <dt>{t("modal.defaultModel")}</dt>
-            <dd>{item.defaultModel ?? <span className="muted">—</span>}</dd>
-          </div>
-          {item.note && (
-            <div className="pws-kv-row">
-              <dt>{t("pws.cell.note")}</dt>
-              <dd className="muted">{item.note}</dd>
+        {capCooldown && (
+          <div
+            className="pws-auth-summary pws-auth-summary--warn pws-cap-cooldown"
+            role="status"
+          >
+            <IconAlert style={{ width: 14, height: 14 }} aria-hidden="true" />
+            <div>
+              <strong>{t("pws.capCooldown.title")}</strong>
+              <p className="muted">
+                {t("pws.capCooldown.banner", {
+                  provider: formatProviderDisplayName(item.name),
+                  reset: cooldownReset,
+                })}{" "}
+                {capCooldown.disabledProvider
+                  ? t("pws.capCooldown.disabled")
+                  : t("pws.capCooldown.paused")}
+              </p>
+              {capCooldown.message && (
+                <p className="muted pws-cap-cooldown-msg">
+                  <code>{capCooldown.message}</code>
+                </p>
+              )}
             </div>
-          )}
-        </dl>
-        {onEditSettings && (
-          <button type="button" className="link-btn pws-edit-settings-link" onClick={onEditSettings}>
-            {t("pws.editSettings")}
-          </button>
+          </div>
         )}
-      </section>
-
-      {accountPanel ? (
-        <section className="pws-section" aria-label={t("pws.availableAccounts")}>
-          {accountPanel}
-        </section>
-      ) : (
-        <section className="pws-section" aria-label={t("pws.authSummary")}>
-          <h3 className="pws-section-title">{t("pws.authSummary")}</h3>
-          {needsAttention ? (
-            <div className="pws-auth-summary pws-auth-summary--warn" role="status">
-              <IconAlert style={{ width: 14, height: 14 }} aria-hidden="true" />
-              <div className="pws-auth-summary-body">
-                <span>
-                  <strong>{t("pws.status.needsAttention")}</strong>
-                  {" — "}
-                  {item.authMode === "forward"
-                    ? t("pws.attention.reauthForward")
-                    : t("pws.attention.reauth")}
-                </span>
-                {onReauthenticate && (
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={reauthBusy}
-                    onClick={() => onReauthenticate()}
-                  >
-                    {reauthBusy ? t("prov.waitingBrowser") : t("pws.reauthenticate")}
-                  </button>
+        <section className="pws-section" aria-label={t("pws.connection")}>
+          <h3 className="pws-section-title">{t("pws.connection")}</h3>
+          <dl className="pws-kv">
+            <div className="pws-kv-row">
+              <dt>{t("dash.status")}</dt>
+              <dd
+                className={
+                  status === "ready" ? "pws-status-ok" : "pws-status-warn"
+                }
+              >
+                {status === "ready" ? (
+                  <IconCheck
+                    style={{ width: 13, height: 13 }}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <IconAlert
+                    style={{ width: 13, height: 13 }}
+                    aria-hidden="true"
+                  />
                 )}
-                {reauthBusy && onCancelLogin && (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => onCancelLogin()}>
-                    {t("common.cancel")}
-                  </button>
-                )}
+                {statusText}
+              </dd>
+            </div>
+            <div className="pws-kv-row">
+              <dt>{t("modal.baseUrl")}</dt>
+              <dd>
+                <code>{item.baseUrl?.trim() ? item.baseUrl : "—"}</code>
+              </dd>
+            </div>
+            <div className="pws-kv-row">
+              <dt>{t("pws.cell.auth")}</dt>
+              <dd>
+                {oauthEmail
+                  ? `${authModeLabel(item, t)} · ${oauthEmail}`
+                  : authModeLabel(item, t)}
+              </dd>
+            </div>
+            <div className="pws-kv-row">
+              <dt>{t("modal.defaultModel")}</dt>
+              <dd>{item.defaultModel ?? <span className="muted">—</span>}</dd>
+            </div>
+            {item.note && (
+              <div className="pws-kv-row">
+                <dt>{t("pws.cell.note")}</dt>
+                <dd className="muted">{item.note}</dd>
               </div>
-            </div>
-          ) : (
-            <div className="pws-auth-summary">
-              <span className="pws-auth-dot" />
-              <span>
-                {item.authMode === "forward"
-                  ? t("pws.passthrough")
-                  : item.authMode === "oauth"
-                    ? (oauthEmail ? t("pws.loggedInAs", { email: oauthEmail }) : t("pws.notLoggedIn"))
-                    : item.hasApiKey
-                      ? t("pws.apiKeyConfigured")
-                      : authModeLabel(item, t)}
-              </span>
-            </div>
+            )}
+          </dl>
+          {onEditSettings && (
+            <button
+              type="button"
+              className="link-btn pws-edit-settings-link"
+              onClick={onEditSettings}
+            >
+              {t("pws.editSettings")}
+            </button>
           )}
-
         </section>
-      )}
+
+        {accountPanel ? (
+          <section
+            className="pws-section"
+            aria-label={t("pws.availableAccounts")}
+          >
+            {accountPanel}
+          </section>
+        ) : (
+          <section className="pws-section" aria-label={t("pws.authSummary")}>
+            <h3 className="pws-section-title">{t("pws.authSummary")}</h3>
+            {needsAttention ? (
+              <div
+                className="pws-auth-summary pws-auth-summary--warn"
+                role="status"
+              >
+                <IconAlert
+                  style={{ width: 14, height: 14 }}
+                  aria-hidden="true"
+                />
+                <div className="pws-auth-summary-body">
+                  <span>
+                    <strong>{t("pws.status.needsAttention")}</strong>
+                    {" — "}
+                    {item.authMode === "forward"
+                      ? t("pws.attention.reauthForward")
+                      : t("pws.attention.reauth")}
+                  </span>
+                  {onReauthenticate && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={reauthBusy}
+                      onClick={() => onReauthenticate()}
+                    >
+                      {reauthBusy
+                        ? t("prov.waitingBrowser")
+                        : t("pws.reauthenticate")}
+                    </button>
+                  )}
+                  {reauthBusy && onCancelLogin && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => onCancelLogin()}
+                    >
+                      {t("common.cancel")}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="pws-auth-summary">
+                <span className="pws-auth-dot" />
+                <span>
+                  {item.authMode === "forward"
+                    ? t("pws.passthrough")
+                    : item.authMode === "oauth"
+                      ? oauthEmail
+                        ? t("pws.loggedInAs", { email: oauthEmail })
+                        : t("pws.notLoggedIn")
+                      : item.hasApiKey
+                        ? t("pws.apiKeyConfigured")
+                        : authModeLabel(item, t)}
+                </span>
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
       <aside className="pws-overview-sidebar">
-      <section className="pws-section" aria-label={t("pws.statsAria")}>
-        <h3 className="pws-section-title">{t("pws.statsTitle")}</h3>
-        <dl className="pws-kv">
-          {typeof requests === "number" && (
-            <div className="pws-kv-row">
-              <dt>{t("pws.stats.totalRequests")}</dt>
-              <dd className="pws-kv-mono">{formatRequestCount(requests, locale)}</dd>
+        <section className="pws-section" aria-label={t("pws.statsAria")}>
+          <h3 className="pws-section-title">{t("pws.statsTitle")}</h3>
+          <dl className="pws-kv">
+            {typeof requests === "number" && (
+              <div className="pws-kv-row">
+                <dt>{t("pws.stats.totalRequests")}</dt>
+                <dd className="pws-kv-mono">
+                  {formatRequestCount(requests, locale)}
+                </dd>
+              </div>
+            )}
+            {typeof tokens === "number" && (
+              <div className="pws-kv-row">
+                <dt>{t("pws.stats.totalTokens")}</dt>
+                <dd className="pws-kv-mono">
+                  {formatTokenCount(tokens, locale)}
+                </dd>
+              </div>
+            )}
+            {quotaReport && (
+              <div className="pws-kv-row">
+                <dt>{t("pws.stats.quotaUpdated")}</dt>
+                <dd
+                  className="pws-kv-mono"
+                  title={
+                    quotaReport.source
+                      ? formatQuotaSourceLabel(quotaReport.source)
+                      : undefined
+                  }
+                >
+                  {formatRelativeTime(quotaReport.updatedAt, timeLabels)}
+                </dd>
+              </div>
+            )}
+            {typeof requests !== "number" &&
+              typeof tokens !== "number" &&
+              !quotaReport && (
+                <div className="muted">{t("pws.usageUnavailable")}</div>
+              )}
+          </dl>
+          {onViewUsage && (
+            <button
+              type="button"
+              className="link-btn pws-view-usage-link"
+              onClick={onViewUsage}
+            >
+              {t("pws.viewUsage")} →
+            </button>
+          )}
+          {quota && (
+            <div className="muted pws-stats-note">
+              {t("pws.stats.quotaTracked")}
             </div>
           )}
-          {typeof tokens === "number" && (
-            <div className="pws-kv-row">
-              <dt>{t("pws.stats.totalTokens")}</dt>
-              <dd className="pws-kv-mono">{formatTokenCount(tokens, locale)}</dd>
-            </div>
-          )}
-          {quotaReport && (
-            <div className="pws-kv-row">
-              <dt>{t("pws.stats.quotaUpdated")}</dt>
-              <dd
-                className="pws-kv-mono"
-                title={quotaReport.source ? formatQuotaSourceLabel(quotaReport.source) : undefined}
-              >
-                {formatRelativeTime(quotaReport.updatedAt, timeLabels)}
-              </dd>
-            </div>
-          )}
-          {typeof requests !== "number" && typeof tokens !== "number" && !quotaReport && (
-            <div className="muted">{t("pws.usageUnavailable")}</div>
-          )}
-        </dl>
-        {onViewUsage && (
-          <button type="button" className="link-btn pws-view-usage-link" onClick={onViewUsage}>
-            {t("pws.viewUsage")} →
-          </button>
-        )}
-        {quota && <div className="muted pws-stats-note">{t("pws.stats.quotaTracked")}</div>}
-      </section>
+        </section>
 
-      <NotesSection item={item} onUpdateProvider={onUpdateProvider} />
+        <NotesSection item={item} onUpdateProvider={onUpdateProvider} />
       </aside>
     </div>
   );
 }
 
-function NotesSection({ item, onUpdateProvider }: {
+function NotesSection({
+  item,
+  onUpdateProvider,
+}: {
   item: WorkspaceItem;
-  onUpdateProvider?: (name: string, patch: ProviderUpdatePatch) => Promise<{ ok: boolean; error?: string }>;
+  onUpdateProvider?: (
+    name: string,
+    patch: ProviderUpdatePatch,
+  ) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const t = useT();
   const [editing, setEditing] = useState(false);
@@ -240,7 +339,9 @@ function NotesSection({ item, onUpdateProvider }: {
     }
     setSaving(true);
     try {
-      const result = await onUpdateProvider(item.name, { note: trimmed || undefined });
+      const result = await onUpdateProvider(item.name, {
+        note: trimmed || undefined,
+      });
       if (!result.ok) {
         setError(result.error || t("prov.saveFailed"));
         return;
@@ -254,7 +355,10 @@ function NotesSection({ item, onUpdateProvider }: {
 
   if (!editing) {
     return (
-      <section className="pws-section pws-notes-section" aria-label={t("pws.notes")}>
+      <section
+        className="pws-section pws-notes-section"
+        aria-label={t("pws.notes")}
+      >
         <h3 className="pws-section-title">{t("pws.notes")}</h3>
         <button
           type="button"
@@ -267,29 +371,42 @@ function NotesSection({ item, onUpdateProvider }: {
           }}
           disabled={!onUpdateProvider}
         >
-          {item.note || <span className="muted">{t("pws.notePlaceholder")}</span>}
+          {item.note || (
+            <span className="muted">{t("pws.notePlaceholder")}</span>
+          )}
         </button>
       </section>
     );
   }
 
   return (
-    <section className="pws-section pws-notes-section" aria-label={t("pws.notes")}>
+    <section
+      className="pws-section pws-notes-section"
+      aria-label={t("pws.notes")}
+    >
       <h3 className="pws-section-title">{t("pws.notes")}</h3>
       <textarea
         ref={textareaRef}
         className="pws-notes-textarea"
         value={draft}
-        onChange={e => setDraft(e.target.value)}
+        onChange={(e) => setDraft(e.target.value)}
         onBlur={() => void save()}
-        onKeyDown={e => {
-          if (e.key === "Escape") { setDraft(item.note ?? ""); setError(""); setEditing(false); }
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setDraft(item.note ?? "");
+            setError("");
+            setEditing(false);
+          }
         }}
         placeholder={t("pws.notePlaceholder")}
         rows={3}
         disabled={saving}
       />
-      {error ? <p className="pws-inline-error" role="alert">{error}</p> : null}
+      {error ? (
+        <p className="pws-inline-error" role="alert">
+          {error}
+        </p>
+      ) : null}
     </section>
   );
 }

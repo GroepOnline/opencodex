@@ -20,8 +20,14 @@ function bareConfig(overrides?: Partial<OcxConfig>): OcxConfig {
     port: 10100,
     defaultProvider: "openai",
     providers: {
-      openai: { baseUrl: "https://api.openai.com/v1", adapter: "openai-responses" },
-      "cline-pass": { baseUrl: "https://api.cline.bot/v1", adapter: "openai-chat" },
+      openai: {
+        baseUrl: "https://api.openai.com/v1",
+        adapter: "openai-responses",
+      },
+      "cline-pass": {
+        baseUrl: "https://api.cline.bot/v1",
+        adapter: "openai-chat",
+      },
     },
     ...overrides,
   } as OcxConfig;
@@ -30,7 +36,10 @@ function bareConfig(overrides?: Partial<OcxConfig>): OcxConfig {
 describe("parseResetsInMs", () => {
   test("parses Clinepass-style 'resets in 1d 22h'", () => {
     const now = Date.UTC(2026, 6, 31, 0, 0, 0);
-    const until = parseResetsInMs("Error 429: You have reached your weekly Clinepass limit. The limit resets in 1d 22h, please try again later.", now);
+    const until = parseResetsInMs(
+      "Error 429: You have reached your weekly Clinepass limit. The limit resets in 1d 22h, please try again later.",
+      now,
+    );
     expect(until).toBe(now + (1 * 24 + 22) * 60 * 60 * 1000);
   });
 
@@ -46,11 +55,21 @@ describe("parseResetsInMs", () => {
 
 describe("isHardCapMessage", () => {
   test("detects INFERENCE_CAP_ERROR", () => {
-    expect(isHardCapMessage(429, '{"code":"INFERENCE_CAP_ERROR","message":"weekly Clinepass limit"}')).toBe(true);
+    expect(
+      isHardCapMessage(
+        429,
+        '{"code":"INFERENCE_CAP_ERROR","message":"weekly Clinepass limit"}',
+      ),
+    ).toBe(true);
   });
 
   test("detects weekly limit with parseable reset", () => {
-    expect(isHardCapMessage(429, "weekly Clinepass limit. The limit resets in 1d 22h")).toBe(true);
+    expect(
+      isHardCapMessage(
+        429,
+        "weekly Clinepass limit. The limit resets in 1d 22h",
+      ),
+    ).toBe(true);
   });
 
   test("ignores ordinary rate limits", () => {
@@ -58,7 +77,9 @@ describe("isHardCapMessage", () => {
   });
 
   test("ignores bare usage-limit without reset window", () => {
-    expect(isHardCapMessage(429, "You hit a usage limit, slow down")).toBe(false);
+    expect(isHardCapMessage(429, "You hit a usage limit, slow down")).toBe(
+      false,
+    );
   });
 
   test("ignores non-429", () => {
@@ -79,8 +100,12 @@ describe("recordProviderCapCooldown (live config)", () => {
     );
     expect(entry).not.toBeNull();
     expect(config.providers["cline-pass"]?.disabled).toBe(true);
-    expect(config.providerCooldowns?.["cline-pass"]?.disabledProvider).toBe(true);
-    expect(config.providerCooldowns?.["cline-pass"]?.until).toBe(now + (1 * 24 + 22) * HOUR_MS);
+    expect(config.providerCooldowns?.["cline-pass"]?.disabledProvider).toBe(
+      true,
+    );
+    expect(config.providerCooldowns?.["cline-pass"]?.until).toBe(
+      now + (1 * 24 + 22) * HOUR_MS,
+    );
     expect(activeProviderCooldowns(config, now)["cline-pass"]).toBeTruthy();
   });
 
@@ -109,18 +134,31 @@ describe("recordProviderCapCooldown (live config)", () => {
   // would write `disabled` onto Object.prototype's member and persist a phantom cooldown.
   test("inherited Object keys never resolve as provider names", () => {
     const config = bareConfig();
-    for (const inherited of ["constructor", "toString", "valueOf", "hasOwnProperty"]) {
+    for (const inherited of [
+      "constructor",
+      "toString",
+      "valueOf",
+      "hasOwnProperty",
+    ]) {
       expect(resolveProviderConfigKey(config, inherited)).toBeNull();
     }
-    const cap = 'Error 429: {"code":"INFERENCE_CAP_ERROR","message":"weekly limit. resets in 3h"}';
-    expect(recordProviderCapCooldown(config, "constructor", 429, cap, { save: false })).toBeNull();
+    const cap =
+      'Error 429: {"code":"INFERENCE_CAP_ERROR","message":"weekly limit. resets in 3h"}';
+    expect(
+      recordProviderCapCooldown(config, "constructor", 429, cap, {
+        save: false,
+      }),
+    ).toBeNull();
     expect(config.providerCooldowns).toBeUndefined();
   });
 
   test("does not disable a key-pooled provider such as Meta AI", () => {
     const config = bareConfig({
       providers: {
-        openai: { baseUrl: "https://api.openai.com/v1", adapter: "openai-responses" },
+        openai: {
+          baseUrl: "https://api.openai.com/v1",
+          adapter: "openai-responses",
+        },
         "meta-ai": {
           adapter: "openai-chat",
           baseUrl: "https://api.meta.ai/v1",
@@ -132,13 +170,15 @@ describe("recordProviderCapCooldown (live config)", () => {
         },
       },
     });
-    expect(recordProviderCapCooldown(
-      config,
-      "meta-ai",
-      429,
-      'Error 429: {"code":"INFERENCE_CAP_ERROR","message":"weekly limit. The limit resets in 1d 22h"}',
-      { save: false },
-    )).toBeNull();
+    expect(
+      recordProviderCapCooldown(
+        config,
+        "meta-ai",
+        429,
+        'Error 429: {"code":"INFERENCE_CAP_ERROR","message":"weekly limit. The limit resets in 1d 22h"}',
+        { save: false },
+      ),
+    ).toBeNull();
     expect(config.providers["meta-ai"]?.disabled).toBeUndefined();
     expect(config.providerCooldowns?.["meta-ai"]).toBeUndefined();
   });
@@ -151,17 +191,26 @@ describe("recordProviderCapCooldown (live config)", () => {
     const config = bareConfig({
       anthropicAccountPool: { enabled: true },
       providers: {
-        openai: { baseUrl: "https://api.openai.com/v1", adapter: "openai-responses" },
-        anthropic: { adapter: "anthropic", baseUrl: "https://api.anthropic.com", authMode: "oauth" },
+        openai: {
+          baseUrl: "https://api.openai.com/v1",
+          adapter: "openai-responses",
+        },
+        anthropic: {
+          adapter: "anthropic",
+          baseUrl: "https://api.anthropic.com",
+          authMode: "oauth",
+        },
       },
     });
-    expect(recordProviderCapCooldown(
-      config,
-      "anthropic",
-      429,
-      'Error 429: You have reached your weekly limit. The limit resets in 1d 22h, please try again later.',
-      { save: false },
-    )).toBeNull();
+    expect(
+      recordProviderCapCooldown(
+        config,
+        "anthropic",
+        429,
+        "Error 429: You have reached your weekly limit. The limit resets in 1d 22h, please try again later.",
+        { save: false },
+      ),
+    ).toBeNull();
     expect(config.providers.anthropic?.disabled).toBeUndefined();
     expect(config.providerCooldowns?.anthropic).toBeUndefined();
   });
@@ -170,17 +219,26 @@ describe("recordProviderCapCooldown (live config)", () => {
     const config = bareConfig({
       anthropicAccountPool: { enabled: true },
       providers: {
-        openai: { baseUrl: "https://api.openai.com/v1", adapter: "openai-responses" },
-        anthropic: { adapter: "anthropic", baseUrl: "https://api.anthropic.com", authMode: "oauth" },
+        openai: {
+          baseUrl: "https://api.openai.com/v1",
+          adapter: "openai-responses",
+        },
+        anthropic: {
+          adapter: "anthropic",
+          baseUrl: "https://api.anthropic.com",
+          authMode: "oauth",
+        },
       },
     });
-    expect(recordProviderCapCooldown(
-      config,
-      "anthropic",
-      402,
-      'Error 402: You have reached your weekly limit. The limit resets in 1d 22h.',
-      { save: false },
-    )).toBeNull();
+    expect(
+      recordProviderCapCooldown(
+        config,
+        "anthropic",
+        402,
+        "Error 402: You have reached your weekly limit. The limit resets in 1d 22h.",
+        { save: false },
+      ),
+    ).toBeNull();
     expect(config.providers.anthropic?.disabled).toBeUndefined();
     expect(config.providerCooldowns?.anthropic).toBeUndefined();
   });
@@ -188,15 +246,22 @@ describe("recordProviderCapCooldown (live config)", () => {
   test("records a cap on an OAuth-pool provider when the pool is not enabled", () => {
     const config = bareConfig({
       providers: {
-        openai: { baseUrl: "https://api.openai.com/v1", adapter: "openai-responses" },
-        anthropic: { adapter: "anthropic", baseUrl: "https://api.anthropic.com", authMode: "oauth" },
+        openai: {
+          baseUrl: "https://api.openai.com/v1",
+          adapter: "openai-responses",
+        },
+        anthropic: {
+          adapter: "anthropic",
+          baseUrl: "https://api.anthropic.com",
+          authMode: "oauth",
+        },
       },
     });
     const entry = recordProviderCapCooldown(
       config,
       "anthropic",
       429,
-      'Error 429: You have reached your weekly limit. The limit resets in 1d 22h, please try again later.',
+      "Error 429: You have reached your weekly limit. The limit resets in 1d 22h, please try again later.",
       { save: false },
     );
     expect(entry).not.toBeNull();
@@ -206,7 +271,10 @@ describe("recordProviderCapCooldown (live config)", () => {
   test("allowPooled records a provider window on a key pool", () => {
     const config = bareConfig({
       providers: {
-        openai: { baseUrl: "https://api.openai.com/v1", adapter: "openai-responses" },
+        openai: {
+          baseUrl: "https://api.openai.com/v1",
+          adapter: "openai-responses",
+        },
         "meta-ai": {
           adapter: "openai-chat",
           baseUrl: "https://api.meta.ai/v1",
@@ -227,7 +295,9 @@ describe("recordProviderCapCooldown (live config)", () => {
     );
     expect(entry).not.toBeNull();
     expect(config.providers["meta-ai"]?.disabled).toBe(true);
-    expect(config.providerCooldowns?.["meta-ai"]?.reason).toBe("INFERENCE_CAP_ERROR");
+    expect(config.providerCooldowns?.["meta-ai"]?.reason).toBe(
+      "INFERENCE_CAP_ERROR",
+    );
   });
 
   test("expire re-enables only cooldown-disabled providers", () => {
@@ -273,7 +343,8 @@ describe("recordProviderCapCooldown (live config)", () => {
 });
 
 describe("cooldown write amplification", () => {
-  const CAP_429 = 'Error 429: {"code":"INFERENCE_CAP_ERROR","message":"weekly Clinepass limit. The limit resets in 1d 22h"}';
+  const CAP_429 =
+    'Error 429: {"code":"INFERENCE_CAP_ERROR","message":"weekly Clinepass limit. The limit resets in 1d 22h"}';
 
   test("repeat hard-cap 429s inside an active window neither rewrite nor re-save", () => {
     const config = bareConfig();
@@ -281,10 +352,13 @@ describe("cooldown write amplification", () => {
     let saves = 0;
     // Stands in for saveConfigPreservingClaudeCode, so this counts the writes the record path
     // actually performs rather than writes the test itself makes.
-    const record = (at: number) => recordProviderCapCooldown(config, "cline-pass", 429, CAP_429, {
-      now: at,
-      save: () => { saves += 1; },
-    });
+    const record = (at: number) =>
+      recordProviderCapCooldown(config, "cline-pass", 429, CAP_429, {
+        now: at,
+        save: () => {
+          saves += 1;
+        },
+      });
 
     const first = record(now);
     expect(first?.until).toBe(now + (1 * 24 + 22) * HOUR_MS);
@@ -302,11 +376,27 @@ describe("cooldown write amplification", () => {
   test("a materially longer cap still extends the active window", () => {
     const config = bareConfig();
     const now = Date.UTC(2026, 6, 31, 0, 0, 0);
-    recordProviderCapCooldown(config, "cline-pass", 429, "weekly limit. resets in 3h", { now, save: false });
-    expect(config.providerCooldowns?.["cline-pass"]?.until).toBe(now + 3 * HOUR_MS);
+    recordProviderCapCooldown(
+      config,
+      "cline-pass",
+      429,
+      "weekly limit. resets in 3h",
+      { now, save: false },
+    );
+    expect(config.providerCooldowns?.["cline-pass"]?.until).toBe(
+      now + 3 * HOUR_MS,
+    );
 
-    recordProviderCapCooldown(config, "cline-pass", 429, "weekly limit. resets in 6d", { now, save: false });
-    expect(config.providerCooldowns?.["cline-pass"]?.until).toBe(now + 6 * 24 * HOUR_MS);
+    recordProviderCapCooldown(
+      config,
+      "cline-pass",
+      429,
+      "weekly limit. resets in 6d",
+      { now, save: false },
+    );
+    expect(config.providerCooldowns?.["cline-pass"]?.until).toBe(
+      now + 6 * 24 * HOUR_MS,
+    );
   });
 });
 
@@ -325,7 +415,9 @@ describe("disable ownership", () => {
 
     // The operator turns the provider off by hand while the cap is still active; the
     // management API hands ownership of `disabled` back to them.
-    expect(releaseProviderCooldownDisableOwnership(config, "cline-pass")).toBe(true);
+    expect(releaseProviderCooldownDisableOwnership(config, "cline-pass")).toBe(
+      true,
+    );
 
     expect(expireProviderCooldowns(config, now + 8 * 24 * HOUR_MS)).toBe(true);
     expect(config.providers["cline-pass"]?.disabled).toBe(true);
@@ -334,7 +426,9 @@ describe("disable ownership", () => {
 
   test("releasing ownership is a no-op when no cooldown owns the flag", () => {
     const config = bareConfig();
-    expect(releaseProviderCooldownDisableOwnership(config, "cline-pass")).toBe(false);
+    expect(releaseProviderCooldownDisableOwnership(config, "cline-pass")).toBe(
+      false,
+    );
   });
 
   test("a same-name replacement provider keeps its operator disable after expiry", () => {
@@ -349,7 +443,9 @@ describe("disable ownership", () => {
       '{"code":"INFERENCE_CAP_ERROR","message":"weekly limit"}',
       { now, save: false },
     );
-    expect(config.providerCooldowns?.["cline-pass"]?.disabledProvider).toBe(true);
+    expect(config.providerCooldowns?.["cline-pass"]?.disabledProvider).toBe(
+      true,
+    );
 
     // Provider replaced under the same name with an explicit operator disable.
     config.providers["cline-pass"] = {
@@ -384,7 +480,9 @@ describe("disable ownership", () => {
       '{"code":"INFERENCE_CAP_ERROR","message":"weekly limit"}',
       { now, save: false },
     );
-    expect(config.providerCooldowns?.["cline-pass"]?.disabledProvider).toBe(true);
+    expect(config.providerCooldowns?.["cline-pass"]?.disabledProvider).toBe(
+      true,
+    );
     // Simulate a rejected patch path: never call releaseProviderCooldownDisableOwnership.
     expect(expireProviderCooldowns(config, now + 8 * 24 * HOUR_MS)).toBe(true);
     expect(config.providers["cline-pass"]?.disabled).toBeUndefined();
@@ -406,7 +504,12 @@ describe("startProviderCooldownSweep", () => {
       },
     };
     let saves = 0;
-    const sweep = startProviderCooldownSweep(config, { intervalMs: 5, save: () => { saves += 1; } });
+    const sweep = startProviderCooldownSweep(config, {
+      intervalMs: 5,
+      save: () => {
+        saves += 1;
+      },
+    });
     try {
       await Bun.sleep(40);
     } finally {

@@ -21,12 +21,17 @@ describe("clickjacking response headers", () => {
 
   test("static dashboard responses include the framing policy", () => {
     const guiDist = mkdtempSync(join(tmpdir(), "ocx-gui-headers-"));
-    writeFileSync(join(guiDist, "index.html"), "<!doctype html><title>test</title>");
+    writeFileSync(
+      join(guiDist, "index.html"),
+      "<!doctype html><title>test</title>",
+    );
     try {
       const response = serveGuiFile("/", guiDist);
       expect(response).not.toBeNull();
       expect(response?.headers.get("X-Frame-Options")).toBe("DENY");
-      expect(response?.headers.get("Content-Security-Policy")).toBe("frame-ancestors 'none'");
+      expect(response?.headers.get("Content-Security-Policy")).toBe(
+        "frame-ancestors 'none'",
+      );
     } finally {
       rmSync(guiDist, { recursive: true, force: true });
     }

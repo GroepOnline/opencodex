@@ -14,6 +14,7 @@ Status: accepted as a source-level regression record for the merged PRs; runtime
 Problem: a generated client custom-model overlay could be treated as a replacement for user settings and could blur Codex Direct / OCX admission identity. Fix: preserve stable scoped model IDs and explicit data-plane admission through an environment reference; never embed the management credential in a settings overlay. Discovery now distinguishes denied (401), proxy failure (503), malformed catalog and transport failure from an actually empty catalog without reflecting confidential response bodies.
 
 Regression guards:
+
 - `tests/cli-droid-model-retention.test.ts`: 117 existing custom models, stable IDs, nested metadata and settings, modeled ID-keyed merge semantics.
 - `tests/cli-droid-admission.test.ts`: isolated OCX credential reference, no management-token leak, no unnecessary mutation of caller environment.
 - `tests/cli-droid.test.ts`: 401/503/malformed catalog/network-error diagnostics.
@@ -26,6 +27,7 @@ Regression guards:
 Problem: registration ownership, secret-bearing backups and concurrent apply/sync could diverge. A pre-network metadata snapshot could become stale before a locked write. Fix: shared cross-process library lock, metadata read inside the critical section, protected 0600 atomic backups limited to three newest pre-sync copies, owned protocol cleanup and a read-only `ocx claude desktop doctor [--json]`. Unknown XDG default status is a **warning**, not success.
 
 Regression guards:
+
 - `tests/claude-desktop-sync.test.ts`: preserves concurrent metadata edits made during remote contact and rolls back correctly if an edit races inside the locked window.
 - `tests/claude-desktop-protocol.test.ts`: doctor does not invent verified OS registration when XDG default is unknown.
 - `tests/claude-desktop-cli.test.ts`: discovery-only profiles do not yield false drift warnings.

@@ -112,7 +112,9 @@ export function ProviderHealthOverview({ apiBase }: { apiBase: string }) {
           rows(capacity)
         ) : (
           <p className="muted">
-            {t(config.data ? "dash.overview.capInsufficient" : "common.loading")}
+            {t(
+              config.data ? "dash.overview.capInsufficient" : "common.loading",
+            )}
           </p>
         )}
       </Panel>

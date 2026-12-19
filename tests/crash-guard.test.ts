@@ -1,12 +1,21 @@
 import { describe, expect, test } from "bun:test";
-import { formatCrashEntry, installCrashGuards, isBenignAbortTeardown } from "../src/lib/crash-guard";
+import {
+  formatCrashEntry,
+  installCrashGuards,
+  isBenignAbortTeardown,
+} from "../src/lib/crash-guard";
 import { sidecarEnter } from "../src/lib/sidecar-tracker";
 
 describe("crash-guard diagnostics", () => {
   test("surfaces the JSC throw site from hidden source fields when the stack is native-only", () => {
     const err = new TypeError("null is not an object");
-    err.stack = "TypeError: null is not an object\n    at <anonymous> (native:1:11)\n    at processTicksAndRejections (native:7:39)";
-    Object.assign(err, { sourceURL: "/abs/src/server.ts", line: 1216, column: 24 });
+    err.stack =
+      "TypeError: null is not an object\n    at <anonymous> (native:1:11)\n    at processTicksAndRejections (native:7:39)";
+    Object.assign(err, {
+      sourceURL: "/abs/src/server.ts",
+      line: 1216,
+      column: 24,
+    });
 
     const entry = formatCrashEntry("unhandledRejection", err);
 
@@ -16,7 +25,8 @@ describe("crash-guard diagnostics", () => {
 
   test("does not add origin when a usable source frame already exists", () => {
     const err = new TypeError("boom");
-    err.stack = "TypeError: boom\n    at go (/Users/x/opencodex/src/server.ts:120:13)";
+    err.stack =
+      "TypeError: boom\n    at go (/Users/x/opencodex/src/server.ts:120:13)";
 
     const entry = formatCrashEntry("uncaughtException", err);
 
@@ -24,7 +34,10 @@ describe("crash-guard diagnostics", () => {
   });
 
   test("captures cause and code for shaped errors", () => {
-    const err = Object.assign(new Error("upstream failed"), { code: "ECONNRESET", cause: new Error("socket hang up") });
+    const err = Object.assign(new Error("upstream failed"), {
+      code: "ECONNRESET",
+      cause: new Error("socket hang up"),
+    });
 
     const entry = formatCrashEntry("unhandledRejection", err);
 
@@ -34,13 +47,18 @@ describe("crash-guard diagnostics", () => {
 
   test("redacts secrets from crash entry details and diagnostics", () => {
     const err = Object.assign(
-      new Error("failed with Bearer access-token-value-123456 and refreshToken=refresh-live-value"),
+      new Error(
+        "failed with Bearer access-token-value-123456 and refreshToken=refresh-live-value",
+      ),
       {
         code: "api_key=sk-crash-secret-key",
-        cause: new Error("cookie session=secret; profile arn:aws:codewhisperer:us-east-1:123456789012:profile/demo"),
+        cause: new Error(
+          "cookie session=secret; profile arn:aws:codewhisperer:us-east-1:123456789012:profile/demo",
+        ),
       },
     );
-    err.stack = "Error: failed with Bearer stack-token-value-123456\n    at go (/abs/src/server.ts:120:13)";
+    err.stack =
+      "Error: failed with Bearer stack-token-value-123456\n    at go (/abs/src/server.ts:120:13)";
 
     const entry = formatCrashEntry("unhandledRejection", err);
 
@@ -60,14 +78,21 @@ describe("crash-guard diagnostics", () => {
 
   test("never throws on non-object rejection values", () => {
     expect(() => formatCrashEntry("unhandledRejection", null)).not.toThrow();
-    expect(() => formatCrashEntry("unhandledRejection", "string reason")).not.toThrow();
+    expect(() =>
+      formatCrashEntry("unhandledRejection", "string reason"),
+    ).not.toThrow();
     expect(formatCrashEntry("unhandledRejection", 42)).toContain("42");
   });
 
   test("dumps recent fetch origins (pending/rejected) in the breadcrumb", async () => {
     installCrashGuards(); // idempotent; wraps global fetch once
-    await fetch("https://opencodex.invalid.test/v1/models?token=secret").catch(() => {});
-    const entry = formatCrashEntry("unhandledRejection", new TypeError("null is not an object"));
+    await fetch("https://opencodex.invalid.test/v1/models?token=secret").catch(
+      () => {},
+    );
+    const entry = formatCrashEntry(
+      "unhandledRejection",
+      new TypeError("null is not an object"),
+    );
     expect(entry).toContain("fetches:");
     expect(entry).toContain("opencodex.invalid.test/v1/models");
     expect(entry).not.toContain("token=secret"); // query redacted
@@ -76,7 +101,10 @@ describe("crash-guard diagnostics", () => {
   test("records a sidecar breadcrumb when one is in flight", () => {
     const exit = sidecarEnter("web-search");
     try {
-      const entry = formatCrashEntry("unhandledRejection", new TypeError("null is not an object"));
+      const entry = formatCrashEntry(
+        "unhandledRejection",
+        new TypeError("null is not an object"),
+      );
       expect(entry).toContain("sidecar: inFlight=1");
       expect(entry).toContain("last=web-search");
     } finally {
@@ -88,13 +116,15 @@ describe("crash-guard diagnostics", () => {
 describe("benign abort-teardown classification", () => {
   test("flags the native-only bare TypeError as benign", () => {
     const err = new TypeError("null is not an object");
-    err.stack = "TypeError: null is not an object\n    at <anonymous> (native:1:11)\n    at processTicksAndRejections (native:7:39)";
+    err.stack =
+      "TypeError: null is not an object\n    at <anonymous> (native:1:11)\n    at processTicksAndRejections (native:7:39)";
     expect(isBenignAbortTeardown(err)).toBe(true);
   });
 
   test("does NOT flag a TypeError with a real JS source frame", () => {
     const err = new TypeError("null is not an object");
-    err.stack = "TypeError: null is not an object\n    at handler (/abs/src/server.ts:120:13)";
+    err.stack =
+      "TypeError: null is not an object\n    at handler (/abs/src/server.ts:120:13)";
     expect(isBenignAbortTeardown(err)).toBe(false);
   });
 
@@ -109,7 +139,9 @@ describe("benign abort-teardown classification", () => {
   });
 
   test("does NOT flag non-TypeError rejections", () => {
-    expect(isBenignAbortTeardown(new Error("null is not an object"))).toBe(false);
+    expect(isBenignAbortTeardown(new Error("null is not an object"))).toBe(
+      false,
+    );
     expect(isBenignAbortTeardown(null)).toBe(false);
     expect(isBenignAbortTeardown("null is not an object")).toBe(false);
   });
@@ -117,7 +149,8 @@ describe("benign abort-teardown classification", () => {
   test("flags the native-only locked-ReadableStream sink-close teardown as benign (260712)", () => {
     const err = new TypeError("Invalid state: ReadableStream is locked");
     (err as { code?: string }).code = "ERR_INVALID_STATE";
-    err.stack = "TypeError: Invalid state: ReadableStream is locked\n    at unknown\n    at <anonymous> (native:1:11)\n    at onSinkClose2 (native:5:32)";
+    err.stack =
+      "TypeError: Invalid state: ReadableStream is locked\n    at unknown\n    at <anonymous> (native:1:11)\n    at onSinkClose2 (native:5:32)";
     expect(isBenignAbortTeardown(err)).toBe(true);
   });
 
@@ -128,7 +161,8 @@ describe("benign abort-teardown classification", () => {
 
     const jsFrame = new TypeError("Invalid state: ReadableStream is locked");
     (jsFrame as { code?: string }).code = "ERR_INVALID_STATE";
-    jsFrame.stack = "TypeError: ...\n    at relay (/abs/src/server/relay.ts:88:7)";
+    jsFrame.stack =
+      "TypeError: ...\n    at relay (/abs/src/server/relay.ts:88:7)";
     expect(isBenignAbortTeardown(jsFrame)).toBe(false);
   });
 });

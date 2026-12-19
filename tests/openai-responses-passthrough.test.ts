@@ -3,8 +3,14 @@ import { createResponsesPassthroughAdapter } from "../src/adapters/openai-respon
 import { sanitizeEncryptedContentInPlace } from "../src/server/responses";
 import { observeOpenAiResponsesPromptCache } from "../src/prompt-cache/observability";
 import { configuredReasoningEfforts } from "../src/reasoning-effort";
-import { getDebugLogEntries, resetDebugLogBufferForTests } from "../src/lib/debug-log-buffer";
-import { resetDebugSettingsForTests, setDebugSettings } from "../src/lib/debug-settings";
+import {
+  getDebugLogEntries,
+  resetDebugLogBufferForTests,
+} from "../src/lib/debug-log-buffer";
+import {
+  resetDebugSettingsForTests,
+  setDebugSettings,
+} from "../src/lib/debug-settings";
 
 const provider = {
   adapter: "openai-responses",
@@ -119,16 +125,26 @@ describe("Responses configured reasoning effort boundary", () => {
     ]) {
       test(`empty effort ladder strips stale client effort, stream=${stream}, overrides=${JSON.stringify(overrides)}`, () => {
         const rawBody = Object.freeze({
-          model: "DeepSeek-V4.1-Flash", input: "ping", stream,
+          model: "DeepSeek-V4.1-Flash",
+          input: "ping",
+          stream,
           reasoning: Object.freeze({ effort: "low", summary: "auto" }),
         });
         const request = createResponsesPassthroughAdapter({
-          adapter: "openai-responses", baseUrl: "https://provider.example/v1", ...overrides,
+          adapter: "openai-responses",
+          baseUrl: "https://provider.example/v1",
+          ...overrides,
         }).buildRequest({
-          modelId: rawBody.model, context: { messages: [] }, stream,
-          options: { reasoning: "low" }, _rawBody: rawBody,
+          modelId: rawBody.model,
+          context: { messages: [] },
+          stream,
+          options: { reasoning: "low" },
+          _rawBody: rawBody,
         });
-        expect(JSON.parse(request.body)).toEqual({ ...rawBody, reasoning: { summary: "auto" } });
+        expect(JSON.parse(request.body)).toEqual({
+          ...rawBody,
+          reasoning: { summary: "auto" },
+        });
         expect(rawBody.reasoning.effort).toBe("low");
       });
     }
@@ -136,13 +152,22 @@ describe("Responses configured reasoning effort boundary", () => {
 
   test("configured ladder clamps Codex tiers before applying vendor wire aliases", () => {
     const adapter = createResponsesPassthroughAdapter({
-      adapter: "openai-responses", baseUrl: "https://provider.example/v1",
+      adapter: "openai-responses",
+      baseUrl: "https://provider.example/v1",
       modelReasoningEfforts: { "gpt-test": ["low", "high"] },
-      modelReasoningEffortMap: { "gpt-test": { max: "extreme", high: "enabled", none: "disabled" } },
+      modelReasoningEffortMap: {
+        "gpt-test": { max: "extreme", high: "enabled", none: "disabled" },
+      },
     });
-    for (const [effort, expected] of [["max", "enabled"], ["none", "disabled"]]) {
+    for (const [effort, expected] of [
+      ["max", "enabled"],
+      ["none", "disabled"],
+    ]) {
       const request = adapter.buildRequest({
-        modelId: "gpt-test", context: { messages: [] }, stream: false, options: {},
+        modelId: "gpt-test",
+        context: { messages: [] },
+        stream: false,
+        options: {},
         _rawBody: { model: "gpt-test", input: "ping", reasoning: { effort } },
       });
       expect(JSON.parse(request.body).reasoning.effort).toBe(expected);
@@ -151,48 +176,87 @@ describe("Responses configured reasoning effort boundary", () => {
 
   test("configured model ladders clamp effort without changing unrelated models", () => {
     const adapter = createResponsesPassthroughAdapter({
-      adapter: "openai-responses", baseUrl: "https://provider.example/v1",
+      adapter: "openai-responses",
+      baseUrl: "https://provider.example/v1",
       modelReasoningEfforts: { "gpt-test": ["low", "high"] },
     });
-    for (const [modelId, expected] of [["gpt-test", "high"], ["other-model", "max"]]) {
+    for (const [modelId, expected] of [
+      ["gpt-test", "high"],
+      ["other-model", "max"],
+    ]) {
       const request = adapter.buildRequest({
-        modelId, context: { messages: [] }, stream: true, options: {},
-        _rawBody: { model: modelId, input: "ping", reasoning: { effort: "max", summary: "auto" } },
+        modelId,
+        context: { messages: [] },
+        stream: true,
+        options: {},
+        _rawBody: {
+          model: modelId,
+          input: "ping",
+          reasoning: { effort: "max", summary: "auto" },
+        },
       });
-      expect(JSON.parse(request.body).reasoning).toEqual({ effort: expected, summary: "auto" });
+      expect(JSON.parse(request.body).reasoning).toEqual({
+        effort: expected,
+        summary: "auto",
+      });
     }
   });
 
   test("vendor wire values survive normalization, but Codex boundaries and opt-outs win", () => {
     for (const noReasoningModels of [undefined, ["gpt-test"]]) {
       const adapter = createResponsesPassthroughAdapter({
-        adapter: "openai-responses", baseUrl: "https://provider.example/v1",
-        modelReasoningEffortMap: { "gpt-test": { high: "enabled", ultra: "ultra", max: "high" } },
+        adapter: "openai-responses",
+        baseUrl: "https://provider.example/v1",
+        modelReasoningEffortMap: {
+          "gpt-test": { high: "enabled", ultra: "ultra", max: "high" },
+        },
         noReasoningModels,
       });
-      for (const [effort, expected] of [["enabled", "enabled"], ["high", "enabled"], ["ultra", "high"]]) {
+      for (const [effort, expected] of [
+        ["enabled", "enabled"],
+        ["high", "enabled"],
+        ["ultra", "high"],
+      ]) {
         const request = adapter.buildRequest({
-          modelId: "gpt-test", context: { messages: [] }, stream: false, options: {},
-          _rawBody: { model: "gpt-test", input: "ping", reasoning: { effort, summary: "auto" } },
+          modelId: "gpt-test",
+          context: { messages: [] },
+          stream: false,
+          options: {},
+          _rawBody: {
+            model: "gpt-test",
+            input: "ping",
+            reasoning: { effort, summary: "auto" },
+          },
         });
-        expect(JSON.parse(request.body).reasoning).toEqual(noReasoningModels
-          ? { summary: "auto" } : { effort: expected, summary: "auto" });
+        expect(JSON.parse(request.body).reasoning).toEqual(
+          noReasoningModels
+            ? { summary: "auto" }
+            : { effort: expected, summary: "auto" },
+        );
       }
     }
   });
 
   test("configured wire aliases are applied without injecting absent effort", () => {
     const adapter = createResponsesPassthroughAdapter({
-      adapter: "openai-responses", baseUrl: "https://provider.example/v1",
+      adapter: "openai-responses",
+      baseUrl: "https://provider.example/v1",
       modelReasoningEffortMap: { "gpt-test": { xhigh: "high" } },
     });
-    for (const reasoning of [{ effort: "xhigh", summary: "auto" }, { summary: "auto" }]) {
+    for (const reasoning of [
+      { effort: "xhigh", summary: "auto" },
+      { summary: "auto" },
+    ]) {
       const request = adapter.buildRequest({
-        modelId: "gpt-test", context: { messages: [] }, stream: false, options: {},
+        modelId: "gpt-test",
+        context: { messages: [] },
+        stream: false,
+        options: {},
         _rawBody: { model: "gpt-test", input: "ping", reasoning },
       });
-      expect(JSON.parse(request.body).reasoning).toEqual("effort" in reasoning
-        ? { effort: "high", summary: "auto" } : reasoning);
+      expect(JSON.parse(request.body).reasoning).toEqual(
+        "effort" in reasoning ? { effort: "high", summary: "auto" } : reasoning,
+      );
     }
   });
 });
@@ -1833,7 +1897,10 @@ describe("OpenAI Responses forward-mode unsupported param stripping", () => {
         context: { messages: [] },
         stream: true,
         options: {},
-        _rawBody: { ...rawBody, safety_identifier: "0273e01a-47eb-4d7b-813c-6051ca353919" },
+        _rawBody: {
+          ...rawBody,
+          safety_identifier: "0273e01a-47eb-4d7b-813c-6051ca353919",
+        },
       },
       meta,
     );
@@ -1965,18 +2032,37 @@ test("routed parseStream counts malformed frames and logs them by length only", 
   try {
     const adapter = createResponsesPassthroughAdapter(provider);
     const events = [];
-    for await (const event of adapter.parseStream(new Response([
-      "data: {private-frame-body\n\n",
-      'data: {"type":"response.output_text.delta","delta":"ok"}\n\n',
-      'data: {"type":"response.completed","response":{}}\n\n',
-    ].join("")))) events.push(event);
+    for await (const event of adapter.parseStream(
+      new Response(
+        [
+          "data: {private-frame-body\n\n",
+          'data: {"type":"response.output_text.delta","delta":"ok"}\n\n',
+          'data: {"type":"response.completed","response":{}}\n\n',
+        ].join(""),
+      ),
+    ))
+      events.push(event);
 
     expect(events).toContainEqual({ type: "text_delta", text: "ok" });
     expect(events.at(-1)?.type).toBe("done");
-    const lines = getDebugLogEntries().map(entry => entry.line);
-    expect(lines.some(line => line.includes("[ocx:frame-drop] openai-responses") && line.includes("bytes=19"))).toBe(true);
-    expect(lines.some(line => line.includes("[ocx:openai-responses:malformed-frames]") && line.includes('"count":1'))).toBe(true);
-    expect(lines.some(line => line.includes("private-frame-body"))).toBe(false);
+    const lines = getDebugLogEntries().map((entry) => entry.line);
+    expect(
+      lines.some(
+        (line) =>
+          line.includes("[ocx:frame-drop] openai-responses") &&
+          line.includes("bytes=19"),
+      ),
+    ).toBe(true);
+    expect(
+      lines.some(
+        (line) =>
+          line.includes("[ocx:openai-responses:malformed-frames]") &&
+          line.includes('"count":1'),
+      ),
+    ).toBe(true);
+    expect(lines.some((line) => line.includes("private-frame-body"))).toBe(
+      false,
+    );
   } finally {
     resetDebugSettingsForTests();
     resetDebugLogBufferForTests();

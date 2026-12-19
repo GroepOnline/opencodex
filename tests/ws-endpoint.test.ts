@@ -60,7 +60,9 @@ describe("WS endpoint re-framer (120/132)", () => {
       "finalizeLog(turnAbort.signal.aborted ? 499 : response.status);",
     );
     expect(source).toContain("await beginTrace(logCtx, traceReq);");
-    expect(source).toContain("const response = await runWithTrace(logCtx, () =>");
+    expect(source).toContain(
+      "const response = await runWithTrace(logCtx, () =>",
+    );
   });
 
   test("generate=false warmup completes locally without upstream and forces full next request", () => {

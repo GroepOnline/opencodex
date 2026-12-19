@@ -23,7 +23,11 @@ const DEFAULT_DEVICE_FLOW_TTL_MS = 15 * 60 * 1000;
 const OAUTH_EXPIRY_SKEW_MS = 2 * 60 * 1000;
 const MIN_POLL_MS = 1000;
 /** OAuth error codes that make a refresh terminally dead (safe to surface verbatim). */
-const TERMINAL_OAUTH_ERROR_CODES = new Set(["invalid_grant", "access_denied", "expired_token"]);
+const TERMINAL_OAUTH_ERROR_CODES = new Set([
+  "invalid_grant",
+  "access_denied",
+  "expired_token",
+]);
 const IDENTITY_RETRY_DELAY_MS = 500;
 
 /** Honest OpenCodex client fingerprint; VS Code-shaped values only if API requires them later. */
@@ -73,10 +77,14 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error("Login cancelled"));
     const t = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => {
-      clearTimeout(t);
-      reject(new Error("Login cancelled"));
-    }, { once: true });
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(t);
+        reject(new Error("Login cancelled"));
+      },
+      { once: true },
+    );
   });
 }
 
@@ -115,7 +123,9 @@ export function isAllowedGithubDeviceVerifyUrl(url: string): boolean {
  * Tight allowlist for Copilot API hosts from token `endpoints.api`.
  * Rejects IPs, localhost, non-HTTPS, userinfo, and non-default ports.
  */
-export function validateCopilotApiBaseUrl(raw: string | undefined | null): string | undefined {
+export function validateCopilotApiBaseUrl(
+  raw: string | undefined | null,
+): string | undefined {
   if (raw === undefined || raw === null) return undefined;
   const trimmed = String(raw).trim();
   if (!trimmed) return undefined;
@@ -129,16 +139,25 @@ export function validateCopilotApiBaseUrl(raw: string | undefined | null): strin
   if (parsed.username || parsed.password) return undefined;
   if (parsed.port && parsed.port !== "443") return undefined;
   const host = parsed.hostname.toLowerCase();
-  if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost")) {
+  if (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host.endsWith(".localhost")
+  ) {
     return undefined;
   }
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) return undefined;
-  if (host !== "api.githubcopilot.com" && !host.endsWith(".githubcopilot.com")) return undefined;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":"))
+    return undefined;
+  if (host !== "api.githubcopilot.com" && !host.endsWith(".githubcopilot.com"))
+    return undefined;
   // Normalize to origin only (no path/query from the network).
   return `https://${host}`;
 }
 
-export function resolveCopilotApiBaseUrl(raw: string | undefined | null): string {
+export function resolveCopilotApiBaseUrl(
+  raw: string | undefined | null,
+): string {
   return validateCopilotApiBaseUrl(raw) ?? GITHUB_COPILOT_DEFAULT_API_BASE;
 }
 
@@ -162,10 +181,13 @@ async function requestDeviceAuthorization(signal?: AbortSignal): Promise<{
     }),
     signal,
   });
-  if (!response.ok) throw githubCopilotHttpError("device authorization", response.status);
+  if (!response.ok)
+    throw githubCopilotHttpError("device authorization", response.status);
   const payload = (await response.json()) as DeviceAuthorizationResponse;
   if (!payload.user_code || !payload.device_code) {
-    throw new Error("GitHub Copilot device authorization response missing required fields");
+    throw new Error(
+      "GitHub Copilot device authorization response missing required fields",
+    );
   }
   // Construct verify URL ourselves — never trust verification_uri_complete for openUrl.
   const verifyUrl = buildGithubDeviceVerifyUrl(payload.user_code);
@@ -173,10 +195,14 @@ async function requestDeviceAuthorization(signal?: AbortSignal): Promise<{
     userCode: payload.user_code,
     deviceCode: payload.device_code,
     verifyUrl,
-    expiresInMs: typeof payload.expires_in === "number" ? payload.expires_in * 1000 : DEFAULT_DEVICE_FLOW_TTL_MS,
-    intervalMs: typeof payload.interval === "number" && payload.interval > 0
-      ? payload.interval * 1000
-      : DEFAULT_POLL_INTERVAL_MS,
+    expiresInMs:
+      typeof payload.expires_in === "number"
+        ? payload.expires_in * 1000
+        : DEFAULT_DEVICE_FLOW_TTL_MS,
+    intervalMs:
+      typeof payload.interval === "number" && payload.interval > 0
+        ? payload.interval * 1000
+        : DEFAULT_POLL_INTERVAL_MS,
   };
 }
 
@@ -208,10 +234,15 @@ async function pollGithubDeviceToken(
       }),
       // Bound each poll by the remaining lifetime so a hung fetch cannot outlive the flow.
       signal: signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(Math.max(MIN_POLL_MS, deadline - Date.now()))])
+        ? AbortSignal.any([
+            signal,
+            AbortSignal.timeout(Math.max(MIN_POLL_MS, deadline - Date.now())),
+          ])
         : AbortSignal.timeout(Math.max(MIN_POLL_MS, deadline - Date.now())),
     });
-    const payload = (await response.json().catch(() => ({}))) as GithubTokenResponse;
+    const payload = (await response
+      .json()
+      .catch(() => ({}))) as GithubTokenResponse;
     if (response.ok && payload.access_token) {
       // Classic OAuth apps issue a non-expiring `gho_` access token with NO refresh token;
       // expiring-token apps add `ghr_`. Both are valid device-flow successes.
@@ -227,24 +258,36 @@ async function pollGithubDeviceToken(
     if (error === "slow_down") {
       // RFC 8628 §3.5: slow_down means increase the interval by 5 seconds; the
       // server-provided `interval` wins when it demands even more.
-      const retryAfter = typeof payload.interval === "number" && payload.interval > 0
-        ? payload.interval * 1000
-        : 0;
+      const retryAfter =
+        typeof payload.interval === "number" && payload.interval > 0
+          ? payload.interval * 1000
+          : 0;
       waitMs = Math.max(waitMs + 5000, retryAfter);
       continue;
     }
-    if (error === "expired_token") throw new Error("GitHub Copilot device authorization expired");
-    if (error === "access_denied") throw new Error("GitHub Copilot device authorization denied");
-    if (error === "unsupported_grant_type" || error === "incorrect_device_code") {
+    if (error === "expired_token")
+      throw new Error("GitHub Copilot device authorization expired");
+    if (error === "access_denied")
+      throw new Error("GitHub Copilot device authorization denied");
+    if (
+      error === "unsupported_grant_type" ||
+      error === "incorrect_device_code"
+    ) {
       throw new Error(`GitHub Copilot device flow failed (${error})`);
     }
-    if (!response.ok) throw githubCopilotHttpError("device token poll", response.status);
-    throw new Error(`GitHub Copilot device flow failed (${error ?? "unknown"})`);
+    if (!response.ok)
+      throw githubCopilotHttpError("device token poll", response.status);
+    throw new Error(
+      `GitHub Copilot device flow failed (${error ?? "unknown"})`,
+    );
   }
   throw new Error("GitHub Copilot device flow timed out");
 }
 
-async function refreshGithubAccessToken(refreshToken: string, signal?: AbortSignal): Promise<{ access: string; refresh: string }> {
+async function refreshGithubAccessToken(
+  refreshToken: string,
+  signal?: AbortSignal,
+): Promise<{ access: string; refresh: string }> {
   const response = await fetch(ACCESS_TOKEN_URL, {
     method: "POST",
     headers: {
@@ -259,26 +302,35 @@ async function refreshGithubAccessToken(refreshToken: string, signal?: AbortSign
     }),
     signal,
   });
-  const payload = (await response.json().catch(() => ({}))) as GithubTokenResponse;
+  const payload = (await response
+    .json()
+    .catch(() => ({}))) as GithubTokenResponse;
   if (!response.ok) {
     // Extract ONLY the allowlisted OAuth error code — never the body or error_description,
     // which can echo credential material. The code lets the shared terminal-refresh
     // detector mark the account needsReauth instead of retrying a revoked grant forever.
-    const code = payload.error && TERMINAL_OAUTH_ERROR_CODES.has(payload.error) ? payload.error : undefined;
+    const code =
+      payload.error && TERMINAL_OAUTH_ERROR_CODES.has(payload.error)
+        ? payload.error
+        : undefined;
     throw new Error(
       code
         ? `GitHub Copilot token refresh failed: ${code} (HTTP ${response.status})`
         : `GitHub Copilot token refresh failed (${response.status})`,
     );
   }
-  if (!payload.access_token) throw new Error("GitHub Copilot token refresh missing access token");
+  if (!payload.access_token)
+    throw new Error("GitHub Copilot token refresh missing access token");
   return {
     access: payload.access_token,
     refresh: payload.refresh_token ?? refreshToken,
   };
 }
 
-async function exchangeCopilotToken(githubAccessToken: string, signal?: AbortSignal): Promise<{
+async function exchangeCopilotToken(
+  githubAccessToken: string,
+  signal?: AbortSignal,
+): Promise<{
   access: string;
   expires: number;
   apiBaseUrl: string;
@@ -291,13 +343,19 @@ async function exchangeCopilotToken(githubAccessToken: string, signal?: AbortSig
     },
     signal,
   });
-  if (!response.ok) throw githubCopilotHttpError("token exchange", response.status);
-  const payload = (await response.json().catch(() => ({}))) as CopilotTokenResponse;
+  if (!response.ok)
+    throw githubCopilotHttpError("token exchange", response.status);
+  const payload = (await response
+    .json()
+    .catch(() => ({}))) as CopilotTokenResponse;
   if (!payload.token || typeof payload.token !== "string") {
     throw new Error("GitHub Copilot token exchange missing token");
   }
   let expires: number;
-  if (typeof payload.expires_at === "number" && Number.isFinite(payload.expires_at)) {
+  if (
+    typeof payload.expires_at === "number" &&
+    Number.isFinite(payload.expires_at)
+  ) {
     // expires_at is unix seconds from GitHub.
     expires = payload.expires_at * 1000 - OAUTH_EXPIRY_SKEW_MS;
   } else if (typeof payload.refresh_in === "number" && payload.refresh_in > 0) {
@@ -312,7 +370,10 @@ async function exchangeCopilotToken(githubAccessToken: string, signal?: AbortSig
   };
 }
 
-async function fetchGithubIdentityOnce(githubAccessToken: string, signal?: AbortSignal): Promise<{
+async function fetchGithubIdentityOnce(
+  githubAccessToken: string,
+  signal?: AbortSignal,
+): Promise<{
   email?: string;
   accountId?: string;
 }> {
@@ -325,14 +386,21 @@ async function fetchGithubIdentityOnce(githubAccessToken: string, signal?: Abort
     },
     signal,
   });
-  if (!response.ok) throw githubCopilotHttpError("identity lookup", response.status);
+  if (!response.ok)
+    throw githubCopilotHttpError("identity lookup", response.status);
   const user = (await response.json()) as GithubUserResponse;
   // Prefer numeric id for multiauth stability. Only persist email when GitHub returns one —
   // do not fabricate noreply addresses (privacy-scan + PII hygiene).
-  const accountId = typeof user.id === "number"
-    ? String(user.id)
-    : (typeof user.login === "string" && user.login ? user.login : undefined);
-  const email = typeof user.email === "string" && user.email.includes("@") ? user.email : undefined;
+  const accountId =
+    typeof user.id === "number"
+      ? String(user.id)
+      : typeof user.login === "string" && user.login
+        ? user.login
+        : undefined;
+  const email =
+    typeof user.email === "string" && user.email.includes("@")
+      ? user.email
+      : undefined;
   return {
     ...(email ? { email } : {}),
     ...(accountId ? { accountId } : {}),
@@ -345,18 +413,25 @@ async function fetchGithubIdentityOnce(githubAccessToken: string, signal?: Abort
  * retry covers transient /user failures; a persistent failure fails the login rather
  * than persisting an anonymous credential.
  */
-async function fetchGithubIdentity(githubAccessToken: string, signal?: AbortSignal): Promise<{
+async function fetchGithubIdentity(
+  githubAccessToken: string,
+  signal?: AbortSignal,
+): Promise<{
   email?: string;
   accountId?: string;
 }> {
   try {
     const identity = await fetchGithubIdentityOnce(githubAccessToken, signal);
     if (identity.accountId) return identity;
-  } catch { /* retry once below */ }
+  } catch {
+    /* retry once below */
+  }
   await sleep(IDENTITY_RETRY_DELAY_MS, signal);
   const identity = await fetchGithubIdentityOnce(githubAccessToken, signal);
   if (!identity.accountId) {
-    throw new Error("Could not verify GitHub account identity — retry the login");
+    throw new Error(
+      "Could not verify GitHub account identity — retry the login",
+    );
   }
   return identity;
 }
@@ -387,10 +462,14 @@ async function credentialsFromGithubAccess(
   };
 }
 
-export async function loginGithubCopilot(ctrl: OAuthController): Promise<OAuthCredentials> {
+export async function loginGithubCopilot(
+  ctrl: OAuthController,
+): Promise<OAuthCredentials> {
   const device = await requestDeviceAuthorization(ctrl.signal);
   if (!isAllowedGithubDeviceVerifyUrl(device.verifyUrl)) {
-    throw new Error("GitHub Copilot refused to open a non-allowlisted verification URL");
+    throw new Error(
+      "GitHub Copilot refused to open a non-allowlisted verification URL",
+    );
   }
   ctrl.onAuth?.({
     url: device.verifyUrl,
@@ -407,7 +486,11 @@ export async function loginGithubCopilot(ctrl: OAuthController): Promise<OAuthCr
   ctrl.onProgress?.("Exchanging GitHub token for Copilot access…");
   // Access-only responses (classic gho_ tokens) store the access token itself as the
   // durable grant; expiring-token apps store the ghr_ refresh token.
-  return credentialsFromGithubAccess(github.access, github.refresh ?? github.access, ctrl.signal);
+  return credentialsFromGithubAccess(
+    github.access,
+    github.refresh ?? github.access,
+    ctrl.signal,
+  );
 }
 
 /**

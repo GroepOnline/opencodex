@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { createOpenAIChatAdapter } from "../src/adapters/openai-chat";
 import { KEY_LOGIN_PROVIDERS } from "../src/oauth/key-providers";
-import { deriveJawcodeAliases, deriveProviderPresets } from "../src/providers/derive";
+import {
+  deriveJawcodeAliases,
+  deriveProviderPresets,
+} from "../src/providers/derive";
 import { PROVIDER_REGISTRY } from "../src/providers/registry";
 import { routeModel } from "../src/router";
 import type { OcxConfig } from "../src/types";
@@ -23,7 +26,10 @@ function xiaomiConfig(): OcxConfig {
   };
 }
 
-async function buildBody(modelRef: string, reasoning: string): Promise<Record<string, unknown>> {
+async function buildBody(
+  modelRef: string,
+  reasoning: string,
+): Promise<Record<string, unknown>> {
   const route = routeModel(xiaomiConfig(), modelRef);
   const adapter = createOpenAIChatAdapter(route.provider);
   const request = await adapter.buildRequest({
@@ -37,7 +43,9 @@ async function buildBody(modelRef: string, reasoning: string): Promise<Record<st
 
 describe("Xiaomi MiMo provider", () => {
   test("publishes the pay-as-you-go OpenAI chat contract", () => {
-    const entry = PROVIDER_REGISTRY.find(provider => provider.id === "xiaomi");
+    const entry = PROVIDER_REGISTRY.find(
+      (provider) => provider.id === "xiaomi",
+    );
     expect(entry).toMatchObject({
       label: "Xiaomi MiMo",
       baseUrl: PAYG_URL,
@@ -54,10 +62,20 @@ describe("Xiaomi MiMo provider", () => {
     expect(entry?.modelContextWindows?.["mimo-v2.5"]).toBe(1_048_576);
     expect(entry?.modelMaxOutputTokens?.["mimo-v2.5-pro"]).toBe(131_072);
     expect(entry?.modelInputModalities?.["mimo-v2.5-pro"]).toEqual(["text"]);
-    expect(entry?.modelInputModalities?.["mimo-v2.5"]).toEqual(["text", "image"]);
-    expect(entry?.noVisionModels).toEqual(["mimo-v2.5-pro", "mimo-v2.5-pro-ultraspeed"]);
+    expect(entry?.modelInputModalities?.["mimo-v2.5"]).toEqual([
+      "text",
+      "image",
+    ]);
+    expect(entry?.noVisionModels).toEqual([
+      "mimo-v2.5-pro",
+      "mimo-v2.5-pro-ultraspeed",
+    ]);
     expect(entry?.noVisionModels).not.toContain("mimo-v2.5");
-    expect(entry?.thinkingToggleModels).toEqual(["mimo-v2.5-pro", "mimo-v2.5", "mimo-v2.5-pro-ultraspeed"]);
+    expect(entry?.thinkingToggleModels).toEqual([
+      "mimo-v2.5-pro",
+      "mimo-v2.5",
+      "mimo-v2.5-pro-ultraspeed",
+    ]);
     expect(entry?.preserveReasoningContentModels).toContain("mimo-v2.5-pro");
   });
 
@@ -80,7 +98,9 @@ describe("Xiaomi MiMo provider", () => {
   });
 
   test("keeps Token Plan on its own host and does not retarget pay-as-you-go keys", () => {
-    const token = PROVIDER_REGISTRY.find(provider => provider.id === "xiaomi-token-plan");
+    const token = PROVIDER_REGISTRY.find(
+      (provider) => provider.id === "xiaomi-token-plan",
+    );
     expect(token).toMatchObject({
       label: "Xiaomi MiMo Token Plan",
       baseUrl: TOKEN_PLAN_URL,
@@ -93,12 +113,24 @@ describe("Xiaomi MiMo provider", () => {
       port: 10100,
       defaultProvider: "xiaomi",
       providers: {
-        xiaomi: { adapter: "openai-chat", baseUrl: PAYG_URL, apiKey: "sk-payg" },
-        "xiaomi-token-plan": { adapter: "openai-chat", baseUrl: TOKEN_PLAN_URL, apiKey: "tp-plan" },
+        xiaomi: {
+          adapter: "openai-chat",
+          baseUrl: PAYG_URL,
+          apiKey: "sk-payg",
+        },
+        "xiaomi-token-plan": {
+          adapter: "openai-chat",
+          baseUrl: TOKEN_PLAN_URL,
+          apiKey: "tp-plan",
+        },
       },
     };
-    expect(routeModel(config, "xiaomi/mimo-v2.5-pro").provider.baseUrl).toBe(PAYG_URL);
-    expect(routeModel(config, "xiaomi-token-plan/mimo-v2.5-pro").provider.baseUrl).toBe(TOKEN_PLAN_URL);
+    expect(routeModel(config, "xiaomi/mimo-v2.5-pro").provider.baseUrl).toBe(
+      PAYG_URL,
+    );
+    expect(
+      routeModel(config, "xiaomi-token-plan/mimo-v2.5-pro").provider.baseUrl,
+    ).toBe(TOKEN_PLAN_URL);
   });
 
   test("maps reasoning effort onto Xiaomi thinking toggle instead of reasoning_effort", async () => {
@@ -124,7 +156,9 @@ describe("Xiaomi MiMo provider", () => {
       adapter: "openai-chat",
       baseUrl: TOKEN_PLAN_URL,
     });
-    expect(deriveProviderPresets().find(preset => preset.id === "xiaomi")).toMatchObject({
+    expect(
+      deriveProviderPresets().find((preset) => preset.id === "xiaomi"),
+    ).toMatchObject({
       auth: "key",
       defaultModel: "mimo-v2.5-pro",
     });

@@ -18,26 +18,38 @@ describe("Models page provider grouping", () => {
       ],
     );
 
-    expect(groups.map(group => [group.provider, group.rows.length, group.liveModels])).toEqual([
+    expect(
+      groups.map((group) => [
+        group.provider,
+        group.rows.length,
+        group.liveModels,
+      ]),
+    ).toEqual([
       ["openai", 1, true],
       ["empty-live", 0, true],
       ["empty-static", 0, false],
     ]);
     expect(groups[0]?.native).toBe(true);
     expect(groups[1]?.native).toBe(false);
-    expect(groups[1]?.discovery).toEqual({ status: "failed", reason: "http", httpStatus: 401 });
+    expect(groups[1]?.discovery).toEqual({
+      status: "failed",
+      reason: "http",
+      httpStatus: 401,
+    });
   });
 
   test("passes through client hide reason for admin Models badges", () => {
     const groups = buildProviderModelGroups<Row>(
       [{ provider: "dead", id: "m1" }],
-      [{
-        name: "dead",
-        liveModels: true,
-        clientHideReason: "discovery_failed",
-        clientHideReasonLabel: "Model discovery failed repeatedly",
-        clientHidden: true,
-      }],
+      [
+        {
+          name: "dead",
+          liveModels: true,
+          clientHideReason: "discovery_failed",
+          clientHideReasonLabel: "Model discovery failed repeatedly",
+          clientHidden: true,
+        },
+      ],
     );
     expect(groups[0]?.clientHideReason).toBe("discovery_failed");
     expect(groups[0]?.clientHidden).toBe(true);
@@ -58,7 +70,12 @@ describe("Models page provider grouping", () => {
       ],
     );
 
-    expect(groups.map(group => group.provider)).toEqual(["combo", "configured"]);
-    expect(groups.find(group => group.provider === "configured")?.configuredModels).toEqual(["m1"]);
+    expect(groups.map((group) => group.provider)).toEqual([
+      "combo",
+      "configured",
+    ]);
+    expect(
+      groups.find((group) => group.provider === "configured")?.configuredModels,
+    ).toEqual(["m1"]);
   });
 });

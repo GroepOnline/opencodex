@@ -11,7 +11,14 @@ import { seedDicts } from "./helpers/locales";
 
 await seedDicts();
 
-const globals = ["document", "window", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT", "ResizeObserver"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "IS_REACT_ACT_ENVIRONMENT",
+  "ResizeObserver",
+] as const;
 /** Survives afterEach restore so a late React 19 dispatchSetState can read window.event. */
 const WINDOW_EVENT_STUB: { event: undefined } = { event: undefined };
 let previousGlobals: Record<(typeof globals)[number], unknown>;
@@ -29,61 +36,122 @@ const BASE_SETTINGS: DebugSettings = {
 
 function installLayoutStubs(win: Window): void {
   const proto = win.HTMLElement.prototype as unknown as HTMLElement;
-  Object.defineProperty(proto, "clientHeight", { configurable: true, get() { return 800; } });
-  Object.defineProperty(proto, "clientWidth", { configurable: true, get() { return 1200; } });
-  Object.defineProperty(proto, "offsetHeight", { configurable: true, get() { return 800; } });
-  Object.defineProperty(proto, "offsetWidth", { configurable: true, get() { return 1200; } });
-  Object.defineProperty(proto, "scrollHeight", { configurable: true, get() { return 800; } });
+  Object.defineProperty(proto, "clientHeight", {
+    configurable: true,
+    get() {
+      return 800;
+    },
+  });
+  Object.defineProperty(proto, "clientWidth", {
+    configurable: true,
+    get() {
+      return 1200;
+    },
+  });
+  Object.defineProperty(proto, "offsetHeight", {
+    configurable: true,
+    get() {
+      return 800;
+    },
+  });
+  Object.defineProperty(proto, "offsetWidth", {
+    configurable: true,
+    get() {
+      return 1200;
+    },
+  });
+  Object.defineProperty(proto, "scrollHeight", {
+    configurable: true,
+    get() {
+      return 800;
+    },
+  });
   Object.defineProperty(proto, "getBoundingClientRect", {
     configurable: true,
     value() {
       return {
-        x: 0, y: 0, top: 0, left: 0, bottom: 800, right: 1200, width: 1200, height: 800,
-        toJSON() { return this; },
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        bottom: 800,
+        right: 1200,
+        width: 1200,
+        height: 800,
+        toJSON() {
+          return this;
+        },
       };
     },
   });
 
   class ResizeObserverStub {
     #cb: ResizeObserverCallback;
-    constructor(cb: ResizeObserverCallback) { this.#cb = cb; }
+    constructor(cb: ResizeObserverCallback) {
+      this.#cb = cb;
+    }
     observe(target: Element) {
       this.#cb(
-        [{
-          target,
-          contentRect: {
-            x: 0, y: 0, top: 0, left: 0, bottom: 800, right: 1200, width: 1200, height: 800,
-            toJSON() { return this; },
-          },
-          borderBoxSize: [],
-          contentBoxSize: [],
-          devicePixelContentBoxSize: [],
-        } as unknown as ResizeObserverEntry],
+        [
+          {
+            target,
+            contentRect: {
+              x: 0,
+              y: 0,
+              top: 0,
+              left: 0,
+              bottom: 800,
+              right: 1200,
+              width: 1200,
+              height: 800,
+              toJSON() {
+                return this;
+              },
+            },
+            borderBoxSize: [],
+            contentBoxSize: [],
+            devicePixelContentBoxSize: [],
+          } as unknown as ResizeObserverEntry,
+        ],
         this as unknown as ResizeObserver,
       );
     }
     unobserve() {}
     disconnect() {}
   }
-  Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: ResizeObserverStub });
-  Object.defineProperty(win, "ResizeObserver", { configurable: true, value: ResizeObserverStub });
+  Object.defineProperty(globalThis, "ResizeObserver", {
+    configurable: true,
+    value: ResizeObserverStub,
+  });
+  Object.defineProperty(win, "ResizeObserver", {
+    configurable: true,
+    value: ResizeObserverStub,
+  });
 }
 
 beforeEach(() => {
   // Prior Debug tests share `debug-settings:http://localhost`; a warm module cache skips
   // the cold-start GET and leaves pollCount at 0 (seen on Windows CI after mutation-busy).
   clearClientResourceStoresForTests();
-  previousGlobals = Object.fromEntries(globals.map(key => [key, Reflect.get(globalThis, key)])) as typeof previousGlobals;
+  previousGlobals = Object.fromEntries(
+    globals.map((key) => [key, Reflect.get(globalThis, key)]),
+  ) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/#debug" });
   // React 19 resolveUpdatePriority reads window.event; happy-dom omits the IE legacy field.
-  Object.defineProperty(testWindow, "event", { configurable: true, writable: true, value: undefined });
+  Object.defineProperty(testWindow, "event", {
+    configurable: true,
+    writable: true,
+    value: undefined,
+  });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
     window: { configurable: true, value: testWindow },
     navigator: { configurable: true, value: testWindow.navigator },
     localStorage: { configurable: true, value: testWindow.localStorage },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
   installLayoutStubs(testWindow);
 });
 
@@ -92,7 +160,7 @@ afterEach(async () => {
   // Drain deferred React 19 work before restoring globals (same pattern as rail-hover).
   await act(async () => {
     for (let i = 0; i < 5; i++) {
-      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
       await Promise.resolve();
     }
   });
@@ -119,12 +187,15 @@ afterEach(async () => {
   }
 });
 
-async function waitFor(predicate: () => boolean, timeoutMs = 1500): Promise<void> {
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMs = 1500,
+): Promise<void> {
   const start = Date.now();
   while (!predicate()) {
     if (Date.now() - start > timeoutMs) throw new Error("waitFor timed out");
     await act(async () => {
-      await new Promise<void>(resolve => testWindow.setTimeout(resolve, 10));
+      await new Promise<void>((resolve) => testWindow.setTimeout(resolve, 10));
     });
   }
 }
@@ -143,7 +214,11 @@ test("the PUT response is installed before controls re-enable", async () => {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
-    if (url.includes("/api/debug/logs") || url.includes("/api/debug/usage-logs") || url.includes("/api/debug/injection-logs")) {
+    if (
+      url.includes("/api/debug/logs") ||
+      url.includes("/api/debug/usage-logs") ||
+      url.includes("/api/debug/injection-logs")
+    ) {
       return Response.json([]);
     }
     if (url.endsWith("/api/debug") && method === "GET") {
@@ -154,7 +229,9 @@ test("the PUT response is installed before controls re-enable", async () => {
       return Response.json(BASE_SETTINGS);
     }
     if (url.endsWith("/api/debug") && method === "PUT") {
-      await new Promise<void>(resolve => { resolvePut = resolve; });
+      await new Promise<void>((resolve) => {
+        resolvePut = resolve;
+      });
       return Response.json({
         ...BASE_SETTINGS,
         usage: true,
@@ -173,12 +250,21 @@ test("the PUT response is installed before controls re-enable", async () => {
       </LanguageProvider>,
     );
   });
-  await waitFor(() => container.querySelector('button.switch[aria-label="Usage extraction"]') != null);
+  await waitFor(
+    () =>
+      container.querySelector('button.switch[aria-label="Usage extraction"]') !=
+      null,
+  );
 
-  const usageSwitch = () => container.querySelector<HTMLButtonElement>('button.switch[aria-label="Usage extraction"]');
+  const usageSwitch = () =>
+    container.querySelector<HTMLButtonElement>(
+      'button.switch[aria-label="Usage extraction"]',
+    );
   expect(usageSwitch()?.getAttribute("aria-pressed")).toBe("false");
 
-  await act(async () => { usageSwitch()?.click(); });
+  await act(async () => {
+    usageSwitch()?.click();
+  });
   await waitFor(() => usageSwitch()?.disabled === true);
 
   await act(async () => {
@@ -192,6 +278,8 @@ test("the PUT response is installed before controls re-enable", async () => {
   expect(usageSwitch()?.getAttribute("aria-pressed")).toBe("true");
   expect(pollCount).toBeGreaterThan(0);
 
-  await act(async () => { root.unmount(); });
+  await act(async () => {
+    root.unmount();
+  });
   container.remove();
 });

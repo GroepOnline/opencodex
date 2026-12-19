@@ -27,27 +27,37 @@ function arbitrarilyChunkedResponse(text = kimiCompatibleSse): Response {
   const encoder = new TextEncoder();
   const bytes = encoder.encode(text);
   const cuts = [3, 19, 47, 101, 173, 251, 337, 419, bytes.length];
-  return new Response(new ReadableStream<Uint8Array>({
-    start(controller) {
-      let offset = 0;
-      for (const end of cuts) {
-        if (end <= offset) continue;
-        controller.enqueue(bytes.slice(offset, Math.min(end, bytes.length)));
-        offset = end;
-        if (offset >= bytes.length) break;
-      }
-      controller.close();
-    },
-  }));
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        let offset = 0;
+        for (const end of cuts) {
+          if (end <= offset) continue;
+          controller.enqueue(bytes.slice(offset, Math.min(end, bytes.length)));
+          offset = end;
+          if (offset >= bytes.length) break;
+        }
+        controller.close();
+      },
+    }),
+  );
 }
 
-async function collectAdapterEvents(response: Response): Promise<AdapterEvent[]> {
+async function collectAdapterEvents(
+  response: Response,
+): Promise<AdapterEvent[]> {
   const events: AdapterEvent[] = [];
-  for await (const event of createAnthropicAdapter(provider).parseStream(response)) events.push(event);
+  for await (const event of createAnthropicAdapter(provider).parseStream(
+    response,
+  ))
+    events.push(event);
   return events;
 }
 
-function liveCommentResponse(intervalMs: number): { response: Response; stop: () => void } {
+function liveCommentResponse(intervalMs: number): {
+  response: Response;
+  stop: () => void;
+} {
   const encoder = new TextEncoder();
   let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -56,32 +66,46 @@ function liveCommentResponse(intervalMs: number): { response: Response; stop: ()
     if (stopped) return;
     stopped = true;
     if (timer) clearInterval(timer);
-    try { controller?.close(); } catch { /* already closed */ }
+    try {
+      controller?.close();
+    } catch {
+      /* already closed */
+    }
   };
   const body = new ReadableStream<Uint8Array>({
     start(streamController) {
       controller = streamController;
       streamController.enqueue(encoder.encode(": keepalive\n\n"));
       timer = setInterval(() => {
-        try { streamController.enqueue(encoder.encode(": keepalive\n\n")); } catch { stop(); }
+        try {
+          streamController.enqueue(encoder.encode(": keepalive\n\n"));
+        } catch {
+          stop();
+        }
       }, intervalMs);
     },
     cancel: stop,
   });
   return {
-    response: new Response(body, { headers: { "content-type": "text/event-stream" } }),
+    response: new Response(body, {
+      headers: { "content-type": "text/event-stream" },
+    }),
     stop,
   };
 }
 
 describe("Anthropic-compatible reasoning stream termination (#312)", () => {
   test("comment-only stream records become adapter heartbeat events", async () => {
-    const events = await collectAdapterEvents(new Response(
-      ": keepalive\n\n: still-alive\n\n",
-      { headers: { "content-type": "text/event-stream" } },
-    ));
+    const events = await collectAdapterEvents(
+      new Response(": keepalive\n\n: still-alive\n\n", {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    );
 
-    expect(events.slice(0, 2)).toEqual([{ type: "heartbeat" }, { type: "heartbeat" }]);
+    expect(events.slice(0, 2)).toEqual([
+      { type: "heartbeat" },
+      { type: "heartbeat" },
+    ]);
   });
 
   test("comment-only live upstream does not trip the bridge stall watchdog", async () => {
@@ -99,7 +123,9 @@ describe("Anthropic-compatible reasoning stream termination (#312)", () => {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
     let text = "";
-    const probeElapsed = new Promise<null>(resolve => setTimeout(() => resolve(null), 1_200));
+    const probeElapsed = new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), 1_200),
+    );
 
     while (true) {
       const result = await Promise.race([reader.read(), probeElapsed]);
@@ -118,14 +144,19 @@ describe("Anthropic-compatible reasoning stream termination (#312)", () => {
   test("preserves reasoning and visible text, then emits done from final message_stop", async () => {
     const events = await collectAdapterEvents(arbitrarilyChunkedResponse());
 
-    expect(events).toContainEqual({ type: "thinking_delta", thinking: "think" });
+    expect(events).toContainEqual({
+      type: "thinking_delta",
+      thinking: "think",
+    });
     expect(events).toContainEqual({ type: "text_delta", text: "visible" });
     expect(events.at(-1)).toEqual({ type: "done", usage: undefined });
   });
 
   test("Responses bridge completes instead of reporting adapter_eof", async () => {
     const responses = bridgeToResponsesSSE(
-      createAnthropicAdapter(provider).parseStream(arbitrarilyChunkedResponse()),
+      createAnthropicAdapter(provider).parseStream(
+        arbitrarilyChunkedResponse(),
+      ),
       "kimi/k3",
       undefined,
       undefined,
@@ -144,7 +175,9 @@ describe("Anthropic-compatible reasoning stream termination (#312)", () => {
 
   test("Claude Messages translation keeps content blocks and message_stop", async () => {
     const responses = bridgeToResponsesSSE(
-      createAnthropicAdapter(provider).parseStream(arbitrarilyChunkedResponse()),
+      createAnthropicAdapter(provider).parseStream(
+        arbitrarilyChunkedResponse(),
+      ),
       "kimi/k3",
       undefined,
       undefined,
@@ -152,7 +185,9 @@ describe("Anthropic-compatible reasoning stream termination (#312)", () => {
       undefined,
       0,
     );
-    const anthropic = responsesSseToAnthropicSse(responses, "k3", { pingIntervalMs: 0 });
+    const anthropic = responsesSseToAnthropicSse(responses, "k3", {
+      pingIntervalMs: 0,
+    });
     const text = await new Response(anthropic).text();
 
     expect(text).toContain('"type":"thinking_delta","thinking":"think"');
@@ -161,35 +196,44 @@ describe("Anthropic-compatible reasoning stream termination (#312)", () => {
   });
 
   test("message_start followed by clean EOF fails closed before message_stop", async () => {
-    const events = await collectAdapterEvents(arbitrarilyChunkedResponse(
-      'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":2}}}\n\n',
-    ));
+    const events = await collectAdapterEvents(
+      arbitrarilyChunkedResponse(
+        'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":2}}}\n\n',
+      ),
+    );
 
     expect(events.at(-1)).toEqual({
       type: "error",
-      message: "upstream stream ended before message_stop — possible truncation",
+      message:
+        "upstream stream ended before message_stop — possible truncation",
     });
-    expect(events.some(event => event.type === "done")).toBe(false);
+    expect(events.some((event) => event.type === "done")).toBe(false);
   });
 
   test("compatible provider can omit message_stop after reporting max_tokens", async () => {
-    const events = await collectAdapterEvents(arbitrarilyChunkedResponse([
-      'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":2}}}',
-      'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":3}}',
-    ].join("\n\n")));
+    const events = await collectAdapterEvents(
+      arbitrarilyChunkedResponse(
+        [
+          'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":2}}}',
+          'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":3}}',
+        ].join("\n\n"),
+      ),
+    );
 
     expect(events.at(-1)).toEqual({
       type: "done",
       usage: { inputTokens: 2, outputTokens: 3 },
       stopReason: "max_tokens",
     });
-    expect(events.some(event => event.type === "error")).toBe(false);
+    expect(events.some((event) => event.type === "error")).toBe(false);
   });
 
   test("compatible provider EOF maps refusal to content_filter locally", async () => {
-    const events = await collectAdapterEvents(arbitrarilyChunkedResponse(
-      'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"refusal"}}',
-    ));
+    const events = await collectAdapterEvents(
+      arbitrarilyChunkedResponse(
+        'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"refusal"}}',
+      ),
+    );
 
     expect(events.at(-1)).toEqual({
       type: "done",
@@ -199,19 +243,27 @@ describe("Anthropic-compatible reasoning stream termination (#312)", () => {
   });
 
   test("non-streaming compatible reasoning blocks map without hiding later text", async () => {
-    const events = await createAnthropicAdapter(provider).parseResponse(new Response(JSON.stringify({
-      content: [
-        { type: "reasoning", reasoning: "think" },
-        { type: "text", text: "visible" },
-      ],
-      usage: { input_tokens: 2, output_tokens: 3 },
-      stop_reason: "end_turn",
-    })));
+    const events = await createAnthropicAdapter(provider).parseResponse(
+      new Response(
+        JSON.stringify({
+          content: [
+            { type: "reasoning", reasoning: "think" },
+            { type: "text", text: "visible" },
+          ],
+          usage: { input_tokens: 2, output_tokens: 3 },
+          stop_reason: "end_turn",
+        }),
+      ),
+    );
 
     expect(events).toEqual([
       { type: "thinking_delta", thinking: "think" },
       { type: "text_delta", text: "visible" },
-      { type: "done", usage: { inputTokens: 2, outputTokens: 3 }, stopReason: "end_turn" },
+      {
+        type: "done",
+        usage: { inputTokens: 2, outputTokens: 3 },
+        stopReason: "end_turn",
+      },
     ]);
   });
 });

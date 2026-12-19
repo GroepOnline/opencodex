@@ -8,7 +8,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handleResponses, handleResponsesCompact } from "../src/server/responses";
+import {
+  handleResponses,
+  handleResponsesCompact,
+} from "../src/server/responses";
 import { saveCodexAccountCredential } from "../src/codex/account-store";
 import {
   CODEX_QUOTA_PROBE_INTERVAL_MS,
@@ -32,7 +35,9 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function keyProviderConfig(overrides: Partial<OcxProviderConfig> = {}): OcxConfig {
+function keyProviderConfig(
+  overrides: Partial<OcxProviderConfig> = {},
+): OcxConfig {
   return {
     defaultProvider: "gw",
     providers: {
@@ -59,16 +64,21 @@ function nativePoolConfig(): OcxConfig {
         codexAccountMode: "pool",
       },
     },
-    codexAccounts: [{
-      id: "pool-a",
-      email: "pool@example.test",
-      isMain: false,
-      chatgptAccountId: "pool_acc",
-    }],
+    codexAccounts: [
+      {
+        id: "pool-a",
+        email: "pool@example.test",
+        isMain: false,
+        chatgptAccountId: "pool_acc",
+      },
+    ],
   } as OcxConfig;
 }
 
-function compactionRequest(body: Record<string, unknown>, signal?: AbortSignal): Request {
+function compactionRequest(
+  body: Record<string, unknown>,
+  signal?: AbortSignal,
+): Request {
   return new Request("http://localhost/v1/responses", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -77,12 +87,18 @@ function compactionRequest(body: Record<string, unknown>, signal?: AbortSignal):
   });
 }
 
-function baseCompactionBody(extra: Record<string, unknown> = {}): Record<string, unknown> {
+function baseCompactionBody(
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
   return {
     model: "gw/some-model",
     stream: false,
     input: [
-      { type: "message", role: "user", content: [{ type: "input_text", text: "earlier turn" }] },
+      {
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: "earlier turn" }],
+      },
       { type: "compaction_trigger" },
     ],
     tools: [{ type: "function", name: "shell" }],
@@ -103,13 +119,21 @@ function completedPayload(text: string): Record<string, unknown> {
   return {
     id: "resp_1",
     status: "completed",
-    output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text }] }],
+    output: [
+      {
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text }],
+      },
+    ],
     usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
   };
 }
 
 function sseResponse(events: Array<Record<string, unknown>>): Response {
-  const body = events.map(e => `event: ${String(e.type)}\ndata: ${JSON.stringify(e)}\n\n`).join("");
+  const body = events
+    .map((e) => `event: ${String(e.type)}\ndata: ${JSON.stringify(e)}\n\n`)
+    .join("");
   return new Response(body, {
     status: 200,
     headers: { "content-type": "text/event-stream" },
@@ -129,34 +153,48 @@ describe("supportsNativeResponsesCompactEndpoint (#422)", () => {
   } as OcxProviderConfig;
 
   test("accepts the canonical ChatGPT backend and the official OpenAI API", () => {
-    expect(supportsNativeResponsesCompactEndpoint("openai", canonicalForward)).toBe(true);
-    expect(supportsNativeResponsesCompactEndpoint("openai-apikey", officialApi)).toBe(true);
-    expect(supportsNativeResponsesCompactEndpoint("openai-apikey", {
-      ...officialApi,
-      baseUrl: "https://api.openai.com/v1/",
-    })).toBe(true);
+    expect(
+      supportsNativeResponsesCompactEndpoint("openai", canonicalForward),
+    ).toBe(true);
+    expect(
+      supportsNativeResponsesCompactEndpoint("openai-apikey", officialApi),
+    ).toBe(true);
+    expect(
+      supportsNativeResponsesCompactEndpoint("openai-apikey", {
+        ...officialApi,
+        baseUrl: "https://api.openai.com/v1/",
+      }),
+    ).toBe(true);
   });
 
   test("rejects any other Responses-shaped gateway", () => {
-    expect(supportsNativeResponsesCompactEndpoint("gw", {
-      adapter: "openai-responses",
-      baseUrl: "https://gateway.example/v1",
-      authMode: "key",
-    } as OcxProviderConfig)).toBe(false);
+    expect(
+      supportsNativeResponsesCompactEndpoint("gw", {
+        adapter: "openai-responses",
+        baseUrl: "https://gateway.example/v1",
+        authMode: "key",
+      } as OcxProviderConfig),
+    ).toBe(false);
     // Right provider id, wrong destination.
-    expect(supportsNativeResponsesCompactEndpoint("openai-apikey", {
-      ...officialApi,
-      baseUrl: "https://gateway.example/v1",
-    })).toBe(false);
+    expect(
+      supportsNativeResponsesCompactEndpoint("openai-apikey", {
+        ...officialApi,
+        baseUrl: "https://gateway.example/v1",
+      }),
+    ).toBe(false);
   });
 
   test("keeps remote v2, dedicated v1, and synthetic support distinct", () => {
-    expect(responsesCompactionCapabilities("openai", canonicalForward)).toEqual({
-      nativeRemoteV2: true,
-      nativeCompactV1: true,
-      synthetic: true,
-    });
-    expect(responsesCompactionCapabilities("openai-apikey", officialApi)).toEqual({
+    expect(responsesCompactionCapabilities("openai", canonicalForward)).toEqual(
+      {
+        nativeRemoteV2: true,
+        nativeCompactV1: true,
+        synthetic: true,
+      },
+    );
+    expect(
+      responsesCompactionCapabilities("openai-apikey", officialApi),
+    ).toEqual({
       nativeRemoteV2: false,
       nativeCompactV1: true,
       synthetic: true,
@@ -171,7 +209,9 @@ describe("supportsNativeResponsesCompactEndpoint (#422)", () => {
       nativeCompactV1: false,
       synthetic: true,
     });
-    expect(supportsNativeRemoteCompactionV2("openai-apikey", officialApi)).toBe(false);
+    expect(supportsNativeRemoteCompactionV2("openai-apikey", officialApi)).toBe(
+      false,
+    );
   });
 });
 
@@ -206,7 +246,9 @@ describe("native OpenAI API compact auth", () => {
           session_id: "sess_caller",
           "x-codex-parent-thread-id": "thread_caller",
         },
-        body: JSON.stringify(baseCompactionBody({ model: "openai-apikey/gpt-5.6-sol" })),
+        body: JSON.stringify(
+          baseCompactionBody({ model: "openai-apikey/gpt-5.6-sol" }),
+        ),
       }),
       config,
       { model: "", provider: "" },
@@ -226,18 +268,28 @@ describe("native compact unsupported fallback", () => {
   for (const unsupportedStatus of [404, 405]) {
     test(`falls back to synthetic compaction after native ${unsupportedStatus}`, async () => {
       const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
-      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-        const url = typeof input === "string"
-          ? input
-          : input instanceof URL
-            ? input.toString()
-            : input.url;
-        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      globalThis.fetch = (async (
+        input: string | URL | Request,
+        init?: RequestInit,
+      ) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<
+          string,
+          unknown
+        >;
         calls.push({ url, body });
         if (url.endsWith("/responses/compact")) {
-          return Response.json({ error: { message: "compact endpoint unsupported" } }, {
-            status: unsupportedStatus,
-          });
+          return Response.json(
+            { error: { message: "compact endpoint unsupported" } },
+            {
+              status: unsupportedStatus,
+            },
+          );
         }
         return jsonResponse(completedPayload("safe synthetic handoff"));
       }) as typeof fetch;
@@ -255,7 +307,9 @@ describe("native compact unsupported fallback", () => {
         },
       } as unknown as OcxConfig;
       const res = await handleResponsesCompact(
-        compactionRequest(baseCompactionBody({ model: "openai-apikey/gpt-5.6-sol" })),
+        compactionRequest(
+          baseCompactionBody({ model: "openai-apikey/gpt-5.6-sol" }),
+        ),
         config,
         { model: "", provider: "" },
       );
@@ -264,59 +318,79 @@ describe("native compact unsupported fallback", () => {
       expect(calls).toHaveLength(2);
       expect(calls[0]!.url).toBe("https://api.openai.com/v1/responses/compact");
       expect(calls[1]!.url).toBe("https://api.openai.com/v1/responses");
-      const fallbackInput = calls[1]!.body.input as Array<Record<string, unknown>>;
-      expect(fallbackInput.some(item => item.type === "compaction_trigger")).toBe(false);
+      const fallbackInput = calls[1]!.body.input as Array<
+        Record<string, unknown>
+      >;
+      expect(
+        fallbackInput.some((item) => item.type === "compaction_trigger"),
+      ).toBe(false);
       expect(JSON.stringify(fallbackInput)).toContain("earlier turn");
-      expect(JSON.stringify(fallbackInput)).toContain("CONTEXT CHECKPOINT COMPACTION");
-      const json = await res.json() as { output?: Array<{ type?: string; role?: string; content?: unknown }> };
+      expect(JSON.stringify(fallbackInput)).toContain(
+        "CONTEXT CHECKPOINT COMPACTION",
+      );
+      const json = (await res.json()) as {
+        output?: Array<{ type?: string; role?: string; content?: unknown }>;
+      };
       expect(json.output).toHaveLength(2);
       expect(JSON.stringify(json.output?.[0])).toContain("earlier turn");
-      expect(JSON.stringify(json.output?.[1])).toContain("safe synthetic handoff");
+      expect(JSON.stringify(json.output?.[1])).toContain(
+        "safe synthetic handoff",
+      );
     });
   }
 
-  test.each(["model not found", "route not found for model gpt-x", "model gpt-x not implemented"])(
+  test.each([
+    "model not found",
+    "route not found for model gpt-x",
+    "model gpt-x not implemented",
+  ])(
     "preserves a model-level 404 without synthetic fallback: %s",
-    async message => {
-    let calls = 0;
-    globalThis.fetch = (async () => {
-      calls += 1;
-      return Response.json({ error: { message } }, { status: 404 });
-    }) as typeof fetch;
+    async (message) => {
+      let calls = 0;
+      globalThis.fetch = (async () => {
+        calls += 1;
+        return Response.json({ error: { message } }, { status: 404 });
+      }) as typeof fetch;
 
-    const config = {
-      defaultProvider: "openai-apikey",
-      providers: {
-        "openai-apikey": {
-          adapter: "openai-responses",
-          baseUrl: "https://api.openai.com/v1",
-          authMode: "key",
-          apiKey: "sk-provider-key",
-          models: ["gpt-5.6-sol"],
+      const config = {
+        defaultProvider: "openai-apikey",
+        providers: {
+          "openai-apikey": {
+            adapter: "openai-responses",
+            baseUrl: "https://api.openai.com/v1",
+            authMode: "key",
+            apiKey: "sk-provider-key",
+            models: ["gpt-5.6-sol"],
+          },
         },
-      },
-    } as unknown as OcxConfig;
-    const res = await handleResponsesCompact(
-      compactionRequest(baseCompactionBody({ model: "openai-apikey/gpt-5.6-sol" })),
-      config,
-      { model: "", provider: "" },
-    );
+      } as unknown as OcxConfig;
+      const res = await handleResponsesCompact(
+        compactionRequest(
+          baseCompactionBody({ model: "openai-apikey/gpt-5.6-sol" }),
+        ),
+        config,
+        { model: "", provider: "" },
+      );
 
-    expect(res.status).toBe(404);
-    expect(await res.json()).toMatchObject({ error: { message } });
-    expect(calls).toBe(1);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: { message } });
+      expect(calls).toBe(1);
     },
   );
 
   test("rejects an empty synthetic result after native compact is unsupported", async () => {
     globalThis.fetch = (async (input: string | URL | Request) => {
-      const url = typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
       if (url.endsWith("/responses/compact")) {
-        return Response.json({ error: { message: "compact endpoint unsupported" } }, { status: 404 });
+        return Response.json(
+          { error: { message: "compact endpoint unsupported" } },
+          { status: 404 },
+        );
       }
       return jsonResponse(completedPayload("   "));
     }) as typeof fetch;
@@ -334,13 +408,15 @@ describe("native compact unsupported fallback", () => {
       },
     } as unknown as OcxConfig;
     const res = await handleResponsesCompact(
-      compactionRequest(baseCompactionBody({ model: "openai-apikey/gpt-5.6-sol" })),
+      compactionRequest(
+        baseCompactionBody({ model: "openai-apikey/gpt-5.6-sol" }),
+      ),
       config,
       { model: "", provider: "" },
     );
 
     expect(res.status).toBe(502);
-    const json = await res.json() as { output?: unknown[]; error?: unknown };
+    const json = (await res.json()) as { output?: unknown[]; error?: unknown };
     expect(json.output).toBeUndefined();
     expect(json.error).toBeDefined();
   });
@@ -350,7 +426,10 @@ describe("native compact unsupported fallback", () => {
       let calls = 0;
       globalThis.fetch = (async () => {
         calls += 1;
-        return Response.json({ error: { message: "native compact failed" } }, { status });
+        return Response.json(
+          { error: { message: "native compact failed" } },
+          { status },
+        );
       }) as typeof fetch;
 
       const config = {
@@ -366,7 +445,9 @@ describe("native compact unsupported fallback", () => {
         },
       } as unknown as OcxConfig;
       const res = await handleResponsesCompact(
-        compactionRequest(baseCompactionBody({ model: "openai-apikey/gpt-5.6-sol" })),
+        compactionRequest(
+          baseCompactionBody({ model: "openai-apikey/gpt-5.6-sol" }),
+        ),
         config,
         { model: "", provider: "" },
       );
@@ -397,10 +478,13 @@ describe("native Codex pool compaction", () => {
       });
       globalThis.fetch = (async () => {
         if (sparkPhase) {
-          return Response.json({ error: { message: "Spark quota exhausted" } }, {
-            status: 429,
-            headers: { "x-codex-primary-reset-at": String(resetAt) },
-          });
+          return Response.json(
+            { error: { message: "Spark quota exhausted" } },
+            {
+              status: 429,
+              headers: { "x-codex-primary-reset-at": String(resetAt) },
+            },
+          );
         }
         return jsonResponse(completedPayload("Terra compact response"));
       }) as typeof fetch;
@@ -429,7 +513,8 @@ describe("native Codex pool compaction", () => {
       globalThis.fetch = originalFetch;
       clearCodexUpstreamHealth();
       rmSync(testDir, { recursive: true, force: true });
-      if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
+      if (previousOpencodexHome === undefined)
+        delete process.env.OPENCODEX_HOME;
       else process.env.OPENCODEX_HOME = previousOpencodexHome;
       if (previousCodexHome === undefined) delete process.env.CODEX_HOME;
       else process.env.CODEX_HOME = previousCodexHome;
@@ -447,8 +532,12 @@ describe("native Codex pool compaction", () => {
     const abort = new AbortController();
     let markReadStarted!: () => void;
     let releaseBody!: () => void;
-    const readStarted = new Promise<void>(resolve => { markReadStarted = resolve; });
-    const bodyReleased = new Promise<void>(resolve => { releaseBody = resolve; });
+    const readStarted = new Promise<void>((resolve) => {
+      markReadStarted = resolve;
+    });
+    const bodyReleased = new Promise<void>((resolve) => {
+      releaseBody = resolve;
+    });
     try {
       process.env.OPENCODEX_HOME = testDir;
       process.env.CODEX_HOME = testDir;
@@ -466,16 +555,23 @@ describe("native Codex pool compaction", () => {
         modelId: "gpt-5.3-codex-spark",
       });
       Date.now = () => probeAt;
-      globalThis.fetch = (async () => new Response(new ReadableStream<Uint8Array>({
-        async pull(controller) {
-          markReadStarted();
-          await bodyReleased;
-          controller.enqueue(new TextEncoder().encode("{\"partial\":"));
-          controller.close();
-        },
-      }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
+      globalThis.fetch = (async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            async pull(controller) {
+              markReadStarted();
+              await bodyReleased;
+              controller.enqueue(new TextEncoder().encode('{"partial":'));
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        )) as typeof fetch;
       const pending = handleResponsesCompact(
-        compactionRequest(baseCompactionBody({ model: "gpt-5.3-codex-spark" }), abort.signal),
+        compactionRequest(
+          baseCompactionBody({ model: "gpt-5.3-codex-spark" }),
+          abort.signal,
+        ),
         config,
         { model: "", provider: "" },
       );
@@ -499,7 +595,8 @@ describe("native Codex pool compaction", () => {
       globalThis.fetch = originalFetch;
       clearCodexUpstreamHealth();
       rmSync(testDir, { recursive: true, force: true });
-      if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
+      if (previousOpencodexHome === undefined)
+        delete process.env.OPENCODEX_HOME;
       else process.env.OPENCODEX_HOME = previousOpencodexHome;
       if (previousCodexHome === undefined) delete process.env.CODEX_HOME;
       else process.env.CODEX_HOME = previousCodexHome;
@@ -516,7 +613,9 @@ describe("native Codex pool compaction", () => {
     const config = nativePoolConfig();
     const abort = new AbortController();
     let markFetchStarted!: () => void;
-    const fetchStarted = new Promise<void>(resolve => { markFetchStarted = resolve; });
+    const fetchStarted = new Promise<void>((resolve) => {
+      markFetchStarted = resolve;
+    });
     try {
       process.env.OPENCODEX_HOME = testDir;
       process.env.CODEX_HOME = testDir;
@@ -534,14 +633,20 @@ describe("native Codex pool compaction", () => {
         modelId: "gpt-5.3-codex-spark",
       });
       Date.now = () => probeAt;
-      globalThis.fetch = ((_url: string | URL | Request, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
-        const signal = init?.signal;
-        if (!signal) throw new Error("expected compact request abort signal");
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-        markFetchStarted();
-      })) as typeof fetch;
+      globalThis.fetch = ((_url: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          if (!signal) throw new Error("expected compact request abort signal");
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+          markFetchStarted();
+        })) as typeof fetch;
       const pending = handleResponsesCompact(
-        compactionRequest(baseCompactionBody({ model: "gpt-5.3-codex-spark" }), abort.signal),
+        compactionRequest(
+          baseCompactionBody({ model: "gpt-5.3-codex-spark" }),
+          abort.signal,
+        ),
         config,
         { model: "", provider: "" },
       );
@@ -564,7 +669,8 @@ describe("native Codex pool compaction", () => {
       globalThis.fetch = originalFetch;
       clearCodexUpstreamHealth();
       rmSync(testDir, { recursive: true, force: true });
-      if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
+      if (previousOpencodexHome === undefined)
+        delete process.env.OPENCODEX_HOME;
       else process.env.OPENCODEX_HOME = previousOpencodexHome;
       if (previousCodexHome === undefined) delete process.env.CODEX_HOME;
       else process.env.CODEX_HOME = previousCodexHome;
@@ -576,7 +682,9 @@ describe("routed compaction for key-mode openai-responses (#422)", () => {
   test("rewrites the wire: no trigger, no tools, summarizer prompt present", async () => {
     const bodies: Array<Record<string, unknown>> = [];
     globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
-      bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+      bodies.push(
+        JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+      );
       return jsonResponse(completedPayload("handoff summary"));
     }) as typeof fetch;
 
@@ -590,38 +698,52 @@ describe("routed compaction for key-mode openai-responses (#422)", () => {
     const sent = bodies[0]!;
     const input = sent.input as Array<Record<string, unknown>>;
     // The adapter builds from _rawBody, so checking parsed.context would miss this.
-    expect(input.some(item => item.type === "compaction_trigger")).toBe(false);
+    expect(input.some((item) => item.type === "compaction_trigger")).toBe(
+      false,
+    );
     expect(sent.tools).toBeUndefined();
     expect(sent.tool_choice).toBeUndefined();
     expect(sent.parallel_tool_calls).toBeUndefined();
     expect(JSON.stringify(input)).toContain("CONTEXT CHECKPOINT COMPACTION");
 
-    const json = await res.json() as { output?: Array<{ type?: string }> };
-    const compactionItems = (json.output ?? []).filter(item => item.type === "compaction");
+    const json = (await res.json()) as { output?: Array<{ type?: string }> };
+    const compactionItems = (json.output ?? []).filter(
+      (item) => item.type === "compaction",
+    );
     expect(compactionItems.length).toBe(1);
   });
 
   test("strips additional_tools even when top-level tools are absent", async () => {
     const bodies: Array<Record<string, unknown>> = [];
     globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
-      bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+      bodies.push(
+        JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+      );
       return jsonResponse(completedPayload("summary"));
     }) as typeof fetch;
 
     const body = baseCompactionBody();
     delete body.tools;
-    (body.input as unknown[]).splice(1, 0, { type: "additional_tools", tools: [{ name: "shell" }] });
+    (body.input as unknown[]).splice(1, 0, {
+      type: "additional_tools",
+      tools: [{ name: "shell" }],
+    });
 
-    await handleResponses(compactionRequest(body), keyProviderConfig(), { model: "", provider: "" });
+    await handleResponses(compactionRequest(body), keyProviderConfig(), {
+      model: "",
+      provider: "",
+    });
 
     const input = bodies[0]!.input as Array<Record<string, unknown>>;
-    expect(input.some(item => item.type === "additional_tools")).toBe(false);
+    expect(input.some((item) => item.type === "additional_tools")).toBe(false);
   });
 
   test("raw input_image never reaches the upstream", async () => {
     const bodies: Array<Record<string, unknown>> = [];
     globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
-      bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+      bodies.push(
+        JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+      );
       return jsonResponse(completedPayload("summary"));
     }) as typeof fetch;
 
@@ -629,15 +751,24 @@ describe("routed compaction for key-mode openai-responses (#422)", () => {
     (body.input as unknown[]).unshift({
       type: "message",
       role: "user",
-      content: [{ type: "input_image", image_url: "data:image/png;base64,AAAA" }],
+      content: [
+        { type: "input_image", image_url: "data:image/png;base64,AAAA" },
+      ],
     });
     // Also nested inside a tool result, which the recursive strip must reach.
     (body.input as unknown[]).unshift({
       type: "function_call_output",
-      output: { content: [{ type: "input_image", image_url: "data:image/png;base64,BBBB" }] },
+      output: {
+        content: [
+          { type: "input_image", image_url: "data:image/png;base64,BBBB" },
+        ],
+      },
     });
 
-    await handleResponses(compactionRequest(body), keyProviderConfig(), { model: "", provider: "" });
+    await handleResponses(compactionRequest(body), keyProviderConfig(), {
+      model: "",
+      provider: "",
+    });
 
     expect(JSON.stringify(bodies[0]!.input)).not.toContain("input_image");
     expect(JSON.stringify(bodies[0]!.input)).not.toContain("base64,AAAA");
@@ -646,7 +777,9 @@ describe("routed compaction for key-mode openai-responses (#422)", () => {
   test("noncanonical forward providers still get the rewrite", async () => {
     const bodies: Array<Record<string, unknown>> = [];
     globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
-      bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+      bodies.push(
+        JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+      );
       return jsonResponse(completedPayload("summary"));
     }) as typeof fetch;
 
@@ -659,19 +792,22 @@ describe("routed compaction for key-mode openai-responses (#422)", () => {
     );
 
     const input = bodies[0]!.input as Array<Record<string, unknown>>;
-    expect(input.some(item => item.type === "compaction_trigger")).toBe(false);
+    expect(input.some((item) => item.type === "compaction_trigger")).toBe(
+      false,
+    );
     expect(bodies[0]!.tools).toBeUndefined();
   });
 });
 
 describe("compaction terminal handling (#422)", () => {
   test("an upstream failure does not become an empty compaction", async () => {
-    globalThis.fetch = (async () => jsonResponse({
-      id: "resp_1",
-      status: "failed",
-      error: { message: "upstream exploded" },
-      output: [],
-    })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      jsonResponse({
+        id: "resp_1",
+        status: "failed",
+        error: { message: "upstream exploded" },
+        output: [],
+      })) as typeof fetch;
 
     const res = await handleResponses(
       compactionRequest(baseCompactionBody()),
@@ -679,17 +815,29 @@ describe("compaction terminal handling (#422)", () => {
       { model: "", provider: "" },
     );
 
-    const json = await res.json() as { status?: string; output?: Array<{ type?: string }> };
-    expect((json.output ?? []).some(item => item.type === "compaction")).toBe(false);
+    const json = (await res.json()) as {
+      status?: string;
+      output?: Array<{ type?: string }>;
+    };
+    expect((json.output ?? []).some((item) => item.type === "compaction")).toBe(
+      false,
+    );
   });
 
   test("an incomplete turn produces no compaction item", async () => {
-    globalThis.fetch = (async () => jsonResponse({
-      id: "resp_1",
-      status: "incomplete",
-      incomplete_details: { reason: "max_output_tokens" },
-      output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "partial" }] }],
-    })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      jsonResponse({
+        id: "resp_1",
+        status: "incomplete",
+        incomplete_details: { reason: "max_output_tokens" },
+        output: [
+          {
+            type: "message",
+            role: "assistant",
+            content: [{ type: "output_text", text: "partial" }],
+          },
+        ],
+      })) as typeof fetch;
 
     const res = await handleResponses(
       compactionRequest(baseCompactionBody()),
@@ -697,16 +845,22 @@ describe("compaction terminal handling (#422)", () => {
       { model: "", provider: "" },
     );
 
-    const json = await res.json() as { output?: Array<{ type?: string }> };
+    const json = (await res.json()) as { output?: Array<{ type?: string }> };
     // A truncated summary must not be installed as replacement history.
-    expect((json.output ?? []).some(item => item.type === "compaction")).toBe(false);
+    expect((json.output ?? []).some((item) => item.type === "compaction")).toBe(
+      false,
+    );
   });
 
   test("streamed text is recovered from output_text.done without deltas", async () => {
-    globalThis.fetch = (async () => sseResponse([
-      { type: "response.output_text.done", text: "summary from done" },
-      { type: "response.completed", response: { id: "r", status: "completed", output: [] } },
-    ])) as typeof fetch;
+    globalThis.fetch = (async () =>
+      sseResponse([
+        { type: "response.output_text.done", text: "summary from done" },
+        {
+          type: "response.completed",
+          response: { id: "r", status: "completed", output: [] },
+        },
+      ])) as typeof fetch;
 
     const res = await handleResponses(
       compactionRequest(baseCompactionBody({ stream: true })),
@@ -716,16 +870,17 @@ describe("compaction terminal handling (#422)", () => {
     const text = await res.text();
 
     // A delta-only parser would emit an empty compaction and silently drop the context.
-    expect(text).toContain("\"type\":\"compaction\"");
+    expect(text).toContain('"type":"compaction"');
   });
 
   test("streamed text is recovered from the completed snapshot", async () => {
-    globalThis.fetch = (async () => sseResponse([
-      {
-        type: "response.completed",
-        response: completedPayload("summary from snapshot"),
-      },
-    ])) as typeof fetch;
+    globalThis.fetch = (async () =>
+      sseResponse([
+        {
+          type: "response.completed",
+          response: completedPayload("summary from snapshot"),
+        },
+      ])) as typeof fetch;
 
     const res = await handleResponses(
       compactionRequest(baseCompactionBody({ stream: true })),
@@ -733,6 +888,6 @@ describe("compaction terminal handling (#422)", () => {
       { model: "", provider: "" },
     );
 
-    expect(await res.text()).toContain("\"type\":\"compaction\"");
+    expect(await res.text()).toContain('"type":"compaction"');
   });
 });

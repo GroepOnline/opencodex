@@ -9,7 +9,10 @@ import {
   clearCodexQuotaPrimeState,
 } from "../src/codex/auth-api";
 import { saveCodexAccountCredential } from "../src/codex/account-store";
-import { resolveCodexAccountForThread, clearThreadAccountMap } from "../src/codex/routing";
+import {
+  resolveCodexAccountForThread,
+  clearThreadAccountMap,
+} from "../src/codex/routing";
 import type { OcxConfig } from "../src/types";
 
 // Phase 20 (260630_wsl-account-autoswitch): startup/lazy quota priming.
@@ -50,11 +53,14 @@ function seedPoolAccount(config: OcxConfig, id: string, plan?: string): void {
 }
 
 function whamResponse(weekly: number) {
-  return new Response(JSON.stringify({
-    rate_limit: {
-      secondary_window: { used_percent: weekly, reset_at: 1782000000 },
-    },
-  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  return new Response(
+    JSON.stringify({
+      rate_limit: {
+        secondary_window: { used_percent: weekly, reset_at: 1782000000 },
+      },
+    }),
+    { status: 200, headers: { "Content-Type": "application/json" } },
+  );
 }
 
 describe("primeCodexPoolQuotas", () => {
@@ -90,7 +96,8 @@ describe("primeCodexPoolQuotas", () => {
     const originalFetch = globalThis.fetch;
     try {
       globalThis.fetch = async (input: RequestInfo | URL) => {
-        if (String(input).includes("/backend-api/wham/usage")) return whamResponse(20);
+        if (String(input).includes("/backend-api/wham/usage"))
+          return whamResponse(20);
         return originalFetch(input);
       };
       expect(getAccountQuota("p1")).toBeNull();
@@ -112,9 +119,30 @@ describe("primeCodexPoolQuotas", () => {
     };
     try {
       for (const providers of [
-        { openai: { adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex", authMode: "forward" as const, codexAccountMode: "direct" as const } },
-        { "openai-apikey": { adapter: "openai-responses", baseUrl: "https://api.openai.com/v1", apiKey: "sk-test" } },
-        { openai: { adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex", authMode: "forward" as const, codexAccountMode: "pool" as const, disabled: true } },
+        {
+          openai: {
+            adapter: "openai-responses",
+            baseUrl: "https://chatgpt.com/backend-api/codex",
+            authMode: "forward" as const,
+            codexAccountMode: "direct" as const,
+          },
+        },
+        {
+          "openai-apikey": {
+            adapter: "openai-responses",
+            baseUrl: "https://api.openai.com/v1",
+            apiKey: "sk-test",
+          },
+        },
+        {
+          openai: {
+            adapter: "openai-responses",
+            baseUrl: "https://chatgpt.com/backend-api/codex",
+            authMode: "forward" as const,
+            codexAccountMode: "pool" as const,
+            disabled: true,
+          },
+        },
       ]) {
         const cfg = makeConfig({ providers });
         seedPoolAccount(cfg, `disabled-${calls}-${Object.keys(providers)[0]}`);
@@ -136,7 +164,7 @@ describe("primeCodexPoolQuotas", () => {
       globalThis.fetch = async (input: RequestInfo | URL) => {
         if (String(input).includes("/backend-api/wham/usage")) {
           calls += 1;
-          await new Promise(r => setTimeout(r, 5));
+          await new Promise((r) => setTimeout(r, 5));
           return whamResponse(20);
         }
         return originalFetch(input);
@@ -158,7 +186,10 @@ describe("primeCodexPoolQuotas", () => {
     let calls = 0;
     try {
       globalThis.fetch = async (input: RequestInfo | URL) => {
-        if (String(input).includes("/backend-api/wham/usage")) { calls += 1; return whamResponse(99); }
+        if (String(input).includes("/backend-api/wham/usage")) {
+          calls += 1;
+          return whamResponse(99);
+        }
         return originalFetch(input);
       };
       await primeCodexPoolQuotas(config, "test");
@@ -171,13 +202,18 @@ describe("primeCodexPoolQuotas", () => {
 
   test("credential-less pool accounts are skipped and stay unknown", async () => {
     const config = makeConfig({
-      codexAccounts: [{ id: "nocred", email: "nocred@example.test", isMain: false }],
+      codexAccounts: [
+        { id: "nocred", email: "nocred@example.test", isMain: false },
+      ],
     });
     const originalFetch = globalThis.fetch;
     let calls = 0;
     try {
       globalThis.fetch = async (input: RequestInfo | URL) => {
-        if (String(input).includes("/backend-api/wham/usage")) { calls += 1; return whamResponse(20); }
+        if (String(input).includes("/backend-api/wham/usage")) {
+          calls += 1;
+          return whamResponse(20);
+        }
         return originalFetch(input);
       };
       await primeCodexPoolQuotas(config, "test");
@@ -194,9 +230,14 @@ describe("primeCodexPoolQuotas", () => {
     seedPoolAccount(config, "blocked");
     const originalFetch = globalThis.fetch;
     try {
-      globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      globalThis.fetch = async (
+        input: RequestInfo | URL,
+        init?: RequestInit,
+      ) => {
         if (String(input).includes("/backend-api/wham/usage")) {
-          const auth = (init?.headers as Record<string, string> | undefined)?.Authorization ?? "";
+          const auth =
+            (init?.headers as Record<string, string> | undefined)
+              ?.Authorization ?? "";
           if (auth.includes("blocked")) throw new Error("network blocked");
           return whamResponse(20);
         }
@@ -211,14 +252,22 @@ describe("primeCodexPoolQuotas", () => {
   });
 
   test("priming defuses the Phase 10 all-unknown deadlock", async () => {
-    const config = makeConfig({ activeCodexAccountId: "p1", autoSwitchThreshold: 80 });
+    const config = makeConfig({
+      activeCodexAccountId: "p1",
+      autoSwitchThreshold: 80,
+    });
     seedPoolAccount(config, "p1");
     seedPoolAccount(config, "p2");
     const originalFetch = globalThis.fetch;
     try {
-      globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      globalThis.fetch = async (
+        input: RequestInfo | URL,
+        init?: RequestInit,
+      ) => {
         if (String(input).includes("/backend-api/wham/usage")) {
-          const auth = (init?.headers as Record<string, string> | undefined)?.Authorization ?? "";
+          const auth =
+            (init?.headers as Record<string, string> | undefined)
+              ?.Authorization ?? "";
           // p1 hot (over threshold), p2 cool -> strict pick should choose p2.
           return auth.includes("p2") ? whamResponse(10) : whamResponse(90);
         }

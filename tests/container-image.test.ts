@@ -68,6 +68,14 @@ describe("container image", () => {
     expect(dockerfile).toContain(
       "FROM oven/bun:${BUN_VERSION}-slim@${BUN_IMAGE_DIGEST} AS runtime",
     );
+    expect(dockerfile).toContain(
+      "COPY scripts/prepare-hooks.mjs ./scripts/prepare-hooks.mjs",
+    );
+    expect(dockerfile).toContain("RUN bun install --frozen-lockfile\n");
+    expect(dockerfile).toContain(
+      "RUN bun install --production --frozen-lockfile \\",
+    );
+    expect(dockerfile).not.toContain("--ignore-scripts");
     expect(dockerfile).toContain("OPENCODEX_GIT_SHA=${VCS_REF}");
     // The base image is digest-pinned; the pin must stay a full sha256 manifest-list digest.
     expect(dockerfile).toMatch(/ARG BUN_IMAGE_DIGEST=sha256:[0-9a-f]{64}\n/);

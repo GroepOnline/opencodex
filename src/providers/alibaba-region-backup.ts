@@ -1,4 +1,10 @@
-import { copyFileSync, existsSync, linkSync, readFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  linkSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { getConfigPath } from "../config";
 
 export interface AlibabaBackupIO {
@@ -12,10 +18,10 @@ export interface AlibabaBackupIO {
 
 const DEFAULT_IO: AlibabaBackupIO = {
   exists: existsSync,
-  read: path => readFileSync(path),
+  read: (path) => readFileSync(path),
   copy: (source, destination) => copyFileSync(source, destination),
   publishNoReplace: linkSync,
-  remove: path => rmSync(path, { force: true }),
+  remove: (path) => rmSync(path, { force: true }),
 };
 
 export class AlibabaBackupIntegrityError extends Error {}
@@ -59,7 +65,9 @@ export function backupConfigBeforeAlibabaRegionMigration(
     io.copy(configPath, temp);
     // Verify before publishing: a short copy must never become the snapshot.
     if (!io.read(temp).equals(source)) {
-      throw new AlibabaBackupIntegrityError(`failed to write a complete backup to ${temp}`);
+      throw new AlibabaBackupIntegrityError(
+        `failed to write a complete backup to ${temp}`,
+      );
     }
     io.publishNoReplace(temp, backup);
     return "created";

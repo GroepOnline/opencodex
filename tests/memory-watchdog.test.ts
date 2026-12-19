@@ -31,7 +31,12 @@ afterEach(() => {
   getActiveMemoryWatchdog()?.stop();
 });
 
-function sampleAt(at: number, rssMb: number, externalMb = 1, arrayBuffersMb = 1): MemorySampleBase {
+function sampleAt(
+  at: number,
+  rssMb: number,
+  externalMb = 1,
+  arrayBuffersMb = 1,
+): MemorySampleBase {
   return {
     at,
     rss: rssMb * 1024 * 1024,
@@ -52,11 +57,11 @@ describe("startMemoryWatchdog", () => {
       sample: () => sampleAt(++t, 100),
       warn: () => {},
     });
-    await new Promise(resolve => setTimeout(resolve, 30));
+    await new Promise((resolve) => setTimeout(resolve, 30));
     const snap = wd.snapshot();
     expect(snap.samples.length).toBeLessThanOrEqual(5);
     expect(snap.samples.length).toBeGreaterThan(0);
-    const ats = snap.samples.map(s => s.at);
+    const ats = snap.samples.map((s) => s.at);
     expect([...ats].sort((a, b) => a - b)).toEqual(ats); // newest kept, ordered
   });
 
@@ -68,9 +73,9 @@ describe("startMemoryWatchdog", () => {
       warnThresholdBytes: 500 * 1024 * 1024,
       now: () => t,
       sample: () => sampleAt((t += 1), 600), // above threshold every tick, clock ~frozen vs 30min window
-      warn: msg => warns.push(msg),
+      warn: (msg) => warns.push(msg),
     });
-    await new Promise(resolve => setTimeout(resolve, 25));
+    await new Promise((resolve) => setTimeout(resolve, 25));
     expect(warns.length).toBe(1);
     expect(warns[0]).toContain("observed memory 600MB (rss)");
     expect(warns[0]).toContain("500MB");
@@ -87,9 +92,9 @@ describe("startMemoryWatchdog", () => {
       warnThresholdBytes: 500 * 1024 * 1024,
       now: () => t,
       sample: () => sampleAt((t += 1), 100, 600, 300),
-      warn: msg => warns.push(msg),
+      warn: (msg) => warns.push(msg),
     });
-    await new Promise(resolve => setTimeout(resolve, 25));
+    await new Promise((resolve) => setTimeout(resolve, 25));
     expect(warns.length).toBe(1);
     expect(warns[0]).toContain("observed memory 600MB (external)");
 
@@ -105,9 +110,9 @@ describe("startMemoryWatchdog", () => {
       warnThresholdBytes: 500 * 1024 * 1024,
       now: () => t,
       sample: () => sampleAt((t += 1), 100, 300, 700),
-      warn: msg => warns.push(msg),
+      warn: (msg) => warns.push(msg),
     });
-    await new Promise(resolve => setTimeout(resolve, 25));
+    await new Promise((resolve) => setTimeout(resolve, 25));
     expect(warns.length).toBe(1);
     expect(warns[0]).toContain("observed memory 700MB (arrayBuffers)");
   });
@@ -135,9 +140,9 @@ describe("startMemoryWatchdog", () => {
       warnThresholdBytes: 500 * 1024 * 1024,
       now: () => t,
       sample: () => sampleAt(++t, 100),
-      warn: msg => warns.push(msg),
+      warn: (msg) => warns.push(msg),
     });
-    await new Promise(resolve => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(warns).toEqual([]);
   });
 
@@ -168,29 +173,48 @@ describe("GET /api/system/memory", () => {
       sample: () => sampleAt(++t, 100),
       warn: () => {},
     });
-    await new Promise(resolve => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve, 20));
     const req = new Request("http://127.0.0.1:10100/api/system/memory");
     const res = await handleManagementAPI(req, new URL(req.url), config());
     expect(res).not.toBeNull();
     expect(res!.status).toBe(200);
-	    const body = await res!.json() as {
-	      pid: number; bunVersion: string; platform: string; rss: number;
-	      heapUsed: number; external: number; arrayBuffers: number; observedBytes: number; observedMetric: string;
-	      jscHeap: { heapSize: number } | null;
-	      responseState: { count: number; totalBytes: number; largestBytes: number; oldestAgeMs: number };
-	      streamMode: string; eagerRelay: unknown;
-	      watchdog: { samples: unknown[]; warnThresholdBytes: number; observedBytes: number; observedMetric: string } | null;
-	      activeTurnCount: number; isDraining: boolean;
-	    };
+    const body = (await res!.json()) as {
+      pid: number;
+      bunVersion: string;
+      platform: string;
+      rss: number;
+      heapUsed: number;
+      external: number;
+      arrayBuffers: number;
+      observedBytes: number;
+      observedMetric: string;
+      jscHeap: { heapSize: number } | null;
+      responseState: {
+        count: number;
+        totalBytes: number;
+        largestBytes: number;
+        oldestAgeMs: number;
+      };
+      streamMode: string;
+      eagerRelay: unknown;
+      watchdog: {
+        samples: unknown[];
+        warnThresholdBytes: number;
+        observedBytes: number;
+        observedMetric: string;
+      } | null;
+      activeTurnCount: number;
+      isDraining: boolean;
+    };
     expect(body.pid).toBe(process.pid);
     expect(body.bunVersion).toBe(Bun.version);
-	    expect(body.rss).toBeGreaterThan(0);
-	    expect(body.heapUsed).toBeGreaterThan(0);
-	    expect(body.external).toBeGreaterThanOrEqual(0);
-	    expect(body.arrayBuffers).toBeGreaterThanOrEqual(0);
-	    expect(body.observedBytes).toBeGreaterThan(0);
-	    expect(["rss", "external", "arrayBuffers"]).toContain(body.observedMetric);
-	    expect(body.jscHeap?.heapSize).toBeGreaterThan(0);
+    expect(body.rss).toBeGreaterThan(0);
+    expect(body.heapUsed).toBeGreaterThan(0);
+    expect(body.external).toBeGreaterThanOrEqual(0);
+    expect(body.arrayBuffers).toBeGreaterThanOrEqual(0);
+    expect(body.observedBytes).toBeGreaterThan(0);
+    expect(["rss", "external", "arrayBuffers"]).toContain(body.observedMetric);
+    expect(body.jscHeap?.heapSize).toBeGreaterThan(0);
     // responseState is a scalar-only continuation-store attribution block: every field is a
     // finite number (no paths, tokens, or account identifiers), so it is safe on this surface.
     expect(typeof body.responseState.count).toBe("number");
@@ -202,20 +226,22 @@ describe("GET /api/system/memory", () => {
     // Non-win32 test runners report no gate decision; win32 reports one.
     if (process.platform === "win32") expect(body.eagerRelay).not.toBeNull();
     else expect(body.eagerRelay).toBeNull();
-	    expect(body.watchdog).not.toBeNull();
-	    expect(body.watchdog!.samples.length).toBeLessThanOrEqual(60);
-	    expect(typeof body.watchdog!.observedBytes).toBe("number");
-	    expect(["rss", "external", "arrayBuffers"]).toContain(body.watchdog!.observedMetric);
-	    expect(typeof body.activeTurnCount).toBe("number");
-	    expect(body.activeTurnCount).toBeGreaterThanOrEqual(0);
-	    expect(typeof body.isDraining).toBe("boolean");
-	  });
+    expect(body.watchdog).not.toBeNull();
+    expect(body.watchdog!.samples.length).toBeLessThanOrEqual(60);
+    expect(typeof body.watchdog!.observedBytes).toBe("number");
+    expect(["rss", "external", "arrayBuffers"]).toContain(
+      body.watchdog!.observedMetric,
+    );
+    expect(typeof body.activeTurnCount).toBe("number");
+    expect(body.activeTurnCount).toBeGreaterThanOrEqual(0);
+    expect(typeof body.isDraining).toBe("boolean");
+  });
 
   test("watchdog null when no instance is running", async () => {
     getActiveMemoryWatchdog()?.stop();
     const req = new Request("http://127.0.0.1:10100/api/system/memory");
     const res = await handleManagementAPI(req, new URL(req.url), config());
-    const body = await res!.json() as { watchdog: unknown };
+    const body = (await res!.json()) as { watchdog: unknown };
     expect(body.watchdog).toBeNull();
   });
 });

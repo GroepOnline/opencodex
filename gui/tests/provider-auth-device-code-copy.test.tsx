@@ -5,7 +5,10 @@ import type { Root } from "react-dom/client";
 import { LanguageProvider } from "../src/i18n/provider";
 import ProviderAuthPanel from "../src/components/provider-workspace/ProviderAuthPanel";
 import type { WorkspaceItem } from "../src/provider-workspace/catalog";
-import type { LoginHint, ProviderAuthHandlers } from "../src/components/provider-workspace/types";
+import type {
+  LoginHint,
+  ProviderAuthHandlers,
+} from "../src/components/provider-workspace/types";
 
 import { seedDicts } from "./helpers/locales";
 
@@ -20,7 +23,13 @@ await seedDicts();
 
 const DEVICE_CODE = "WDJB-MJHT";
 
-const globals = ["document", "window", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 let previous: Record<(typeof globals)[number], unknown>;
 let win: Window;
 let host: HTMLElement;
@@ -51,27 +60,41 @@ function useClipboard(available: boolean) {
   Object.defineProperty(win.navigator, "clipboard", {
     configurable: true,
     value: available
-      ? { writeText: async (text: string) => { clipboardWrites.push(text); } }
+      ? {
+          writeText: async (text: string) => {
+            clipboardWrites.push(text);
+          },
+        }
       : undefined,
   });
 }
 
 /** happy-dom ships no execCommand, so the legacy path must be stubbed explicitly. */
 function useExecCommand(value: unknown) {
-  Object.defineProperty(win.document, "execCommand", { configurable: true, value });
+  Object.defineProperty(win.document, "execCommand", {
+    configurable: true,
+    value,
+  });
 }
 
 beforeEach(() => {
-  previous = Object.fromEntries(globals.map((k) => [k, Reflect.get(globalThis, k)])) as typeof previous;
+  previous = Object.fromEntries(
+    globals.map((k) => [k, Reflect.get(globalThis, k)]),
+  ) as typeof previous;
   win = new Window({ url: "http://192.168.0.10:10100/" });
-  Object.defineProperty(win.navigator, "language", { configurable: true, value: "en-US" });
+  Object.defineProperty(win.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: win.document },
     window: { configurable: true, value: win },
     navigator: { configurable: true, value: win.navigator },
     localStorage: { configurable: true, value: win.localStorage },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
   useClipboard(true);
   useExecCommand(undefined);
   host = win.document.createElement("div") as unknown as HTMLElement;
@@ -82,11 +105,16 @@ afterEach(async () => {
   jest.useRealTimers();
   if (root) {
     const current = root;
-    await act(async () => { current.unmount(); });
+    await act(async () => {
+      current.unmount();
+    });
     root = null;
   }
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previous[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previous[key],
+    });
   }
   await win.happyDOM?.close?.();
 });
@@ -118,7 +146,9 @@ function copyCodeButton(): HTMLButtonElement {
 
 async function clickCopy() {
   await act(async () => {
-    copyCodeButton().dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    copyCodeButton().dispatchEvent(
+      new win.MouseEvent("click", { bubbles: true }),
+    );
     // Microtask flush: works under real AND fake timers (setTimeout(0) would
     // stall under jest.useFakeTimers).
     await Promise.resolve();

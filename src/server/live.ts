@@ -34,8 +34,14 @@ import { signalWithTimeout } from "../lib/abort";
 import { sidecarEnter } from "../lib/sidecar-tracker";
 import { appendTraceResponse, noteOutboundRequestBody } from "../trace/capture";
 import type { OcxConfig } from "../types";
-import { resolveFirstUsableOpenAiSidecar, selectOpenAiImagesProvider } from "../providers/openai-sidecar";
-import { ForwardAdmissionCredentialError, validateForwardAdmissionCredential } from "./auth-cors";
+import {
+  resolveFirstUsableOpenAiSidecar,
+  selectOpenAiImagesProvider,
+} from "../providers/openai-sidecar";
+import {
+  ForwardAdmissionCredentialError,
+  validateForwardAdmissionCredential,
+} from "./auth-cors";
 import type { RequestLogContext } from "./request-log";
 import { codexLogAccountId } from "./responses";
 
@@ -107,7 +113,11 @@ export function logLiveSidebandFrame(dir: "c2u" | "u2c", data: unknown): void {
       bytes = data.byteLength;
       context = fffdContext(new TextDecoder().decode(new Uint8Array(data)));
     } else if (ArrayBuffer.isView(data)) {
-      const view = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      const view = new Uint8Array(
+        data.buffer,
+        data.byteOffset,
+        data.byteLength,
+      );
       bytes = data.byteLength;
       context = fffdContext(new TextDecoder().decode(view));
     } else {
@@ -157,14 +167,19 @@ function isChatGptBackendBaseUrl(baseUrl: string): boolean {
 
 function withAvasQuery(url: string): string {
   if (/[?&]intent=/.test(url) && /[?&]architecture=/.test(url)) return url;
-  return url.includes("?") ? `${url}&${LIVE_AVAS_QUERY}` : `${url}?${LIVE_AVAS_QUERY}`;
+  return url.includes("?")
+    ? `${url}&${LIVE_AVAS_QUERY}`
+    : `${url}?${LIVE_AVAS_QUERY}`;
 }
 
 export function keyedLiveUrl(baseUrl: string): string {
   return withAvasQuery(`${baseUrl.replace(/\/v1\/?$/, "")}/v1/realtime/calls`);
 }
 
-export function forwardLiveUrl(baseUrl: string, usesBackendShape: boolean): string {
+export function forwardLiveUrl(
+  baseUrl: string,
+  usesBackendShape: boolean,
+): string {
   const root = baseUrl.replace(/\/$/, "");
   if (usesBackendShape) return withAvasQuery(`${root}/realtime/calls`);
   // Frameless API shape posts to /live without the AVAS query (codex RealtimeCallClient).
@@ -172,12 +187,17 @@ export function forwardLiveUrl(baseUrl: string, usesBackendShape: boolean): stri
 }
 
 function httpsToWss(httpUrl: string): string {
-  if (httpUrl.startsWith("https://")) return `wss://${httpUrl.slice("https://".length)}`;
-  if (httpUrl.startsWith("http://")) return `ws://${httpUrl.slice("http://".length)}`;
+  if (httpUrl.startsWith("https://"))
+    return `wss://${httpUrl.slice("https://".length)}`;
+  if (httpUrl.startsWith("http://"))
+    return `ws://${httpUrl.slice("http://".length)}`;
   return httpUrl;
 }
 
-export function parseLiveSidebandTarget(pathname: string, searchParams: URLSearchParams): LiveSidebandTarget | null {
+export function parseLiveSidebandTarget(
+  pathname: string,
+  searchParams: URLSearchParams,
+): LiveSidebandTarget | null {
   const liveMatch = pathname.match(/^\/v1\/live\/([^/]+)\/?$/);
   if (liveMatch) {
     const callId = decodeURIComponent(liveMatch[1]!);
@@ -215,7 +235,9 @@ export function buildLiveSidebandUpstreamWsUrl(
       return httpsToWss(`${LIVE_SIDEBAND_API_ROOT}/live/${target.callId}`);
     }
     if (target.style === "realtime-calls-path") {
-      return httpsToWss(`${LIVE_SIDEBAND_API_ROOT}/realtime/calls/${target.callId}`);
+      return httpsToWss(
+        `${LIVE_SIDEBAND_API_ROOT}/realtime/calls/${target.callId}`,
+      );
     }
     return httpsToWss(
       `${LIVE_SIDEBAND_API_ROOT}/realtime?intent=quicksilver&call_id=${encodeURIComponent(target.callId)}`,
@@ -243,7 +265,9 @@ async function backendJsonBodyFromApiMultipart(
 ): Promise<{ body: Uint8Array; contentType: string } | Response> {
   let form: FormData;
   try {
-    form = await new Response(body, { headers: { "content-type": contentType } }).formData();
+    form = await new Response(body, {
+      headers: { "content-type": contentType },
+    }).formData();
   } catch {
     return formatErrorResponse(
       400,
@@ -303,7 +327,11 @@ export async function readBodyCapped(
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel().catch(() => {});
-        return formatErrorResponse(502, "upstream_error", tooLargeMessage(total));
+        return formatErrorResponse(
+          502,
+          "upstream_error",
+          tooLargeMessage(total),
+        );
       }
       chunks.push(value);
     }
@@ -317,7 +345,10 @@ export async function readBodyCapped(
   if (chunks.length === 0) return new ArrayBuffer(0);
   if (chunks.length === 1) {
     const only = chunks[0]!;
-    return only.buffer.slice(only.byteOffset, only.byteOffset + only.byteLength) as ArrayBuffer;
+    return only.buffer.slice(
+      only.byteOffset,
+      only.byteOffset + only.byteLength,
+    ) as ArrayBuffer;
   }
   const merged = new Uint8Array(total);
   let offset = 0;
@@ -328,21 +359,32 @@ export async function readBodyCapped(
   return merged.buffer;
 }
 
-async function readRequestBodyCapped(req: Request, maxBytes: number): Promise<ArrayBuffer | Response> {
+async function readRequestBodyCapped(
+  req: Request,
+  maxBytes: number,
+): Promise<ArrayBuffer | Response> {
   try {
     const result = await readBodyCapped(
       req.body,
       maxBytes,
-      total => `live request body too large (${total} bytes)`,
+      (total) => `live request body too large (${total} bytes)`,
     );
     if (result instanceof Response) {
       // Oversize inbound is a client error, not an upstream failure.
-      return formatErrorResponse(413, "invalid_request_error", `live request body too large`);
+      return formatErrorResponse(
+        413,
+        "invalid_request_error",
+        `live request body too large`,
+      );
     }
     return result;
   } catch (err) {
     if (req.signal.aborted) {
-      return formatErrorResponse(499, "client_closed_request", "live request canceled by client");
+      return formatErrorResponse(
+        499,
+        "client_closed_request",
+        "live request canceled by client",
+      );
     }
     return formatErrorResponse(
       400,
@@ -375,16 +417,21 @@ export async function resolveLiveRelay(
     return formatErrorResponse(
       400,
       "invalid_request_error",
-      "Built-in ChatGPT voice needs an OpenAI upstream (ChatGPT login or an OpenAI API-key provider), "
-        + "but none is configured in opencodex. Routed providers cannot serve voice call-create.",
+      "Built-in ChatGPT voice needs an OpenAI upstream (ChatGPT login or an OpenAI API-key provider), " +
+        "but none is configured in opencodex. Routed providers cannot serve voice call-create.",
     );
   }
 
-  let forward: Awaited<ReturnType<typeof resolveFirstUsableOpenAiSidecar>> | undefined;
+  let forward:
+    Awaited<ReturnType<typeof resolveFirstUsableOpenAiSidecar>> | undefined;
   let forwardAuthError: Response | undefined;
   if (candidates.forwardCandidates.length > 0) {
     try {
-      forward = await resolveFirstUsableOpenAiSidecar(candidates.forwardCandidates, req.headers, config);
+      forward = await resolveFirstUsableOpenAiSidecar(
+        candidates.forwardCandidates,
+        req.headers,
+        config,
+      );
       if (forward) {
         logCtx.provider = formatCodexProviderForLog(
           forward.providerName,
@@ -402,15 +449,25 @@ export async function resolveLiveRelay(
           "Codex thread account affinity expired; start a new session",
         );
       } else if (err instanceof CodexAuthContextError) {
-        const safeAccountLabel = formatCodexProviderForLog("openai", err.accountId, config);
-        console.error(`[live] Pool account ${safeAccountLabel} token failed; reauthentication required`);
+        const safeAccountLabel = formatCodexProviderForLog(
+          "openai",
+          err.accountId,
+          config,
+        );
+        console.error(
+          `[live] Pool account ${safeAccountLabel} token failed; reauthentication required`,
+        );
         forwardAuthError = formatErrorResponse(
           401,
           "authentication_error",
           "Selected Codex account needs reauthentication",
         );
       } else if (err instanceof CodexPoolAuthenticationError) {
-        forwardAuthError = formatErrorResponse(401, "authentication_error", err.message);
+        forwardAuthError = formatErrorResponse(
+          401,
+          "authentication_error",
+          err.message,
+        );
       } else {
         throw err;
       }
@@ -429,7 +486,7 @@ export async function resolveLiveRelay(
       providerBaseUrl: provider.baseUrl,
       usesBackendShape: isChatGptBackendBaseUrl(provider.baseUrl),
       keyed: false,
-      recordOutcome: status => forward.recordOutcome?.(status),
+      recordOutcome: (status) => forward.recordOutcome?.(status),
     };
   }
   if (forwardAuthError) return forwardAuthError;
@@ -458,8 +515,12 @@ export async function handleLive(
   config: OcxConfig,
   logCtx: RequestLogContext,
 ): Promise<Response> {
-  const inboundContentType = req.headers.get("content-type") ?? "application/octet-stream";
-  const inboundBodyOrError = await readRequestBodyCapped(req, LIVE_REQUEST_MAX_BYTES);
+  const inboundContentType =
+    req.headers.get("content-type") ?? "application/octet-stream";
+  const inboundBodyOrError = await readRequestBodyCapped(
+    req,
+    LIVE_REQUEST_MAX_BYTES,
+  );
   if (inboundBodyOrError instanceof Response) return inboundBodyOrError;
   const inboundBody = inboundBodyOrError;
 
@@ -473,8 +534,14 @@ export async function handleLive(
 
   if (!relay.keyed) {
     url = forwardLiveUrl(relay.providerBaseUrl, relay.usesBackendShape);
-    if (relay.usesBackendShape && inboundContentType.toLowerCase().includes("multipart/form-data")) {
-      const rewritten = await backendJsonBodyFromApiMultipart(inboundBody, inboundContentType);
+    if (
+      relay.usesBackendShape &&
+      inboundContentType.toLowerCase().includes("multipart/form-data")
+    ) {
+      const rewritten = await backendJsonBodyFromApiMultipart(
+        inboundBody,
+        inboundContentType,
+      );
       if (rewritten instanceof Response) return rewritten;
       outboundBody = rewritten.body.buffer.slice(
         rewritten.body.byteOffset,
@@ -504,7 +571,7 @@ export async function handleLive(
     const payload = await readBodyCapped(
       upstreamResponse.body,
       LIVE_RESPONSE_MAX_BYTES,
-      total => `live response too large (${total} bytes)`,
+      (total) => `live response too large (${total} bytes)`,
     );
     if (payload instanceof Response) return payload;
     appendTraceResponse(logCtx.trace, new TextDecoder().decode(payload));
@@ -513,14 +580,25 @@ export async function handleLive(
       const value = upstreamResponse.headers.get(name);
       if (value) relayHeaders[name] = value;
     }
-    return new Response(payload, { status: upstreamResponse.status, headers: relayHeaders });
+    return new Response(payload, {
+      status: upstreamResponse.status,
+      headers: relayHeaders,
+    });
   } catch (err) {
     if (req.signal.aborted) {
-      return formatErrorResponse(499, "client_closed_request", "live request canceled by client");
+      return formatErrorResponse(
+        499,
+        "client_closed_request",
+        "live request canceled by client",
+      );
     }
     if (err instanceof Error && err.name === "TimeoutError") {
       relay.recordOutcome?.("timeout");
-      return formatErrorResponse(504, "upstream_error", "live upstream timed out");
+      return formatErrorResponse(
+        504,
+        "upstream_error",
+        "live upstream timed out",
+      );
     }
     relay.recordOutcome?.("connect_error");
     return formatErrorResponse(
@@ -540,12 +618,23 @@ export async function resolveLiveSidebandUpgrade(
   config: OcxConfig,
   logCtx: RequestLogContext,
   target: LiveSidebandTarget,
-): Promise<{ headers: Record<string, string>; upstreamWsUrl: string; recordOutcome?: LiveRelayTarget["recordOutcome"] } | Response> {
+): Promise<
+  | {
+      headers: Record<string, string>;
+      upstreamWsUrl: string;
+      recordOutcome?: LiveRelayTarget["recordOutcome"];
+    }
+  | Response
+> {
   const relay = await resolveLiveRelay(req, config, logCtx);
   if (relay instanceof Response) return relay;
   return {
     headers: relay.headers,
-    upstreamWsUrl: buildLiveSidebandUpstreamWsUrl(relay.providerBaseUrl, relay.usesBackendShape, target),
+    upstreamWsUrl: buildLiveSidebandUpstreamWsUrl(
+      relay.providerBaseUrl,
+      relay.usesBackendShape,
+      target,
+    ),
     recordOutcome: relay.recordOutcome,
   };
 }

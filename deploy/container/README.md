@@ -4,15 +4,15 @@ This directory contains generic deployment examples for the OpenCodex proxy.
 It deliberately does not describe any ChefGroep production host, private
 network address, release-tree path, credential location or live cutover state.
 
-| Path | Role |
-| --- | --- |
-| [`compose.example.yml`](./compose.example.yml) | Digest-pinned Compose reference. |
-| [`opencodex-proxy.service`](./opencodex-proxy.service) | Example systemd wrapper for the Compose deployment. |
-| [`../../compose.yml`](../../compose.yml) | Local/dev Compose using this repository's Dockerfile. |
-| [`../../.env.example`](../../.env.example) | Secret-free environment template. |
-| [`model-catalog.example.json`](./model-catalog.example.json) | Generic, key-free provider catalog example. |
-| [`../oidc/CUTOVER-CHECKLIST.md`](../oidc/CUTOVER-CHECKLIST.md) | Generic OIDC cutover checklist. |
-| [`../../scripts/healthz-smoke.sh`](../../scripts/healthz-smoke.sh) | `/healthz` identity smoke. |
+| Path                                                               | Role                                                  |
+| ------------------------------------------------------------------ | ----------------------------------------------------- |
+| [`compose.example.yml`](./compose.example.yml)                     | Digest-pinned Compose reference.                      |
+| [`opencodex-proxy.service`](./opencodex-proxy.service)             | Example systemd wrapper for the Compose deployment.   |
+| [`../../compose.yml`](../../compose.yml)                           | Local/dev Compose using this repository's Dockerfile. |
+| [`../../.env.example`](../../.env.example)                         | Secret-free environment template.                     |
+| [`model-catalog.example.json`](./model-catalog.example.json)       | Generic, key-free provider catalog example.           |
+| [`../oidc/CUTOVER-CHECKLIST.md`](../oidc/CUTOVER-CHECKLIST.md)     | Generic OIDC cutover checklist.                       |
+| [`../../scripts/healthz-smoke.sh`](../../scripts/healthz-smoke.sh) | `/healthz` identity smoke.                            |
 
 ## Local/dev
 

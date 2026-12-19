@@ -1,5 +1,8 @@
 import { codexAutoStartEnabled } from "../config";
-import { diagnoseLiveCheckout, type LiveCheckoutDiagnostic } from "../lib/live-checkout";
+import {
+  diagnoseLiveCheckout,
+  type LiveCheckoutDiagnostic,
+} from "../lib/live-checkout";
 import { diagnoseService, type ServiceDiagnostic } from "../service";
 import type { OcxConfig } from "../types";
 import { resolveGatewayMode, type GatewayMode } from "../server/gateway-mode";
@@ -64,40 +67,47 @@ const COMMANDS = {
   restoreNative: "ocx restore",
 } as const;
 
-export function deriveStartupHealth(inputs: StartupHealthInputs): StartupHealth {
+export function deriveStartupHealth(
+  inputs: StartupHealthInputs,
+): StartupHealth {
   const shimEffective = inputs.autostartEnabled && inputs.shimHealthy;
   const routingInjected = inputs.routingKind === "opencodex-local";
-  const localRoutingDependency = inputs.routingKind === "opencodex-local"
-    || inputs.routingKind === "custom-local"
-    || inputs.routingKind === "unknown";
+  const localRoutingDependency =
+    inputs.routingKind === "opencodex-local" ||
+    inputs.routingKind === "custom-local" ||
+    inputs.routingKind === "unknown";
   // Script launchers never cover Codex Desktop/app-server surfaces. This is
   // intentionally conservative on every OS and for WSL-shared Codex homes.
-  const shimCoverage: ShimCoverage = !shimEffective
-    ? "none"
-    : "cli-only";
+  const shimCoverage: ShimCoverage = !shimEffective ? "none" : "cli-only";
   // We can only credit an opencodex service/shim for routing that opencodex owns.
   // An arbitrary localhost gateway has an independent lifecycle that OCX cannot repair.
-  const ownsLocalRouting = inputs.routingKind === "opencodex-local" && inputs.gatewayMode !== "external";
-  const protection: StartupProtection = ownsLocalRouting && inputs.serviceViable
-    ? "service"
-    : ownsLocalRouting && shimEffective
-      ? "shim"
-      : "none";
-  const rebootSafe = !localRoutingDependency || (ownsLocalRouting && inputs.serviceViable);
+  const ownsLocalRouting =
+    inputs.routingKind === "opencodex-local" &&
+    inputs.gatewayMode !== "external";
+  const protection: StartupProtection =
+    ownsLocalRouting && inputs.serviceViable
+      ? "service"
+      : ownsLocalRouting && shimEffective
+        ? "shim"
+        : "none";
+  const rebootSafe =
+    !localRoutingDependency || (ownsLocalRouting && inputs.serviceViable);
   const status: StartupHealthStatus = !localRoutingDependency
     ? "native"
     : rebootSafe
       ? "protected"
       : "at-risk";
-  const recommendedCommand = status !== "at-risk"
-    ? null
-    : inputs.gatewayMode === "external" || inputs.routingKind === "custom-local"
-      ? null // Only the external service owner can repair this lifecycle.
-      : inputs.routingKind === "unknown"
-        ? COMMANDS.restoreNative
-        : inputs.serviceSupported
-          ? COMMANDS.installService
-          : COMMANDS.restoreNative;
+  const recommendedCommand =
+    status !== "at-risk"
+      ? null
+      : inputs.gatewayMode === "external" ||
+          inputs.routingKind === "custom-local"
+        ? null // Only the external service owner can repair this lifecycle.
+        : inputs.routingKind === "unknown"
+          ? COMMANDS.restoreNative
+          : inputs.serviceSupported
+            ? COMMANDS.installService
+            : COMMANDS.restoreNative;
   return {
     ...inputs,
     diagnosticStale: inputs.diagnosticStale ?? false,
@@ -146,17 +156,25 @@ export function collectStartupHealth(
 }
 
 export function startupHealthSummary(health: StartupHealth): string {
-  if (health.status === "native") return health.routingKind === "custom-remote"
-    ? "custom remote Codex routing (no local restart dependency)"
-    : "native Codex routing (no opencodex restart dependency)";
-  if (health.gatewayMode === "external") return "AT RISK after restart (externally managed gateway; verify the tunnel and upstream startup lifecycle)";
+  if (health.status === "native")
+    return health.routingKind === "custom-remote"
+      ? "custom remote Codex routing (no local restart dependency)"
+      : "native Codex routing (no opencodex restart dependency)";
+  if (health.gatewayMode === "external")
+    return "AT RISK after restart (externally managed gateway; verify the tunnel and upstream startup lifecycle)";
   if (health.protection === "service") return "protected by background service";
   const command = health.recommendedCommand ?? health.commands.restoreNative;
-  if (health.routingKind === "unknown") return `AT RISK after restart (Codex routing could not be verified; run '${command}')`;
-  if (health.routingKind === "custom-local") return "AT RISK after restart (externally managed local gateway; verify its own startup service and upstream availability)";
-  if (health.shimCoverage === "cli-only") return `AT RISK for Codex Desktop after restart (launcher shim covers CLI scripts only; run '${command}')`;
-  if (health.serviceConflict) return `AT RISK after restart (background service managers conflict; run '${command}')`;
-  if (health.serviceStale) return `AT RISK after restart (background service files are stale; run '${command}')`;
-  if (health.serviceInstalled && !health.serviceViable) return `AT RISK after restart (installed service is disabled, stopped, or unhealthy; run '${command}')`;
+  if (health.routingKind === "unknown")
+    return `AT RISK after restart (Codex routing could not be verified; run '${command}')`;
+  if (health.routingKind === "custom-local")
+    return "AT RISK after restart (externally managed local gateway; verify its own startup service and upstream availability)";
+  if (health.shimCoverage === "cli-only")
+    return `AT RISK for Codex Desktop after restart (launcher shim covers CLI scripts only; run '${command}')`;
+  if (health.serviceConflict)
+    return `AT RISK after restart (background service managers conflict; run '${command}')`;
+  if (health.serviceStale)
+    return `AT RISK after restart (background service files are stale; run '${command}')`;
+  if (health.serviceInstalled && !health.serviceViable)
+    return `AT RISK after restart (installed service is disabled, stopped, or unhealthy; run '${command}')`;
   return `AT RISK after restart (no viable background service; run '${command}')`;
 }

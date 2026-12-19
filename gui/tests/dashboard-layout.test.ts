@@ -8,10 +8,16 @@ test("Dashboard composes from PageHeader, runtime strip, panels, and Empty", asy
     new URL("../src/components/dashboard/runtime-summary.tsx", import.meta.url),
   ).text();
   const providers = await Bun.file(
-    new URL("../src/components/dashboard/provider-usage-list.tsx", import.meta.url),
+    new URL(
+      "../src/components/dashboard/provider-usage-list.tsx",
+      import.meta.url,
+    ),
   ).text();
   const traffic = await Bun.file(
-    new URL("../src/components/dashboard/request-activity-list.tsx", import.meta.url),
+    new URL(
+      "../src/components/dashboard/request-activity-list.tsx",
+      import.meta.url,
+    ),
   ).text();
 
   expect(page).toContain("<PageHeader");

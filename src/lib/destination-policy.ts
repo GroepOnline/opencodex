@@ -15,9 +15,7 @@ const BLOCKED_METADATA_IPV4 = new Set([
   "169.254.170.2",
 ]);
 
-const BLOCKED_METADATA_IPV6 = new Set([
-  "fd00:ec2::254",
-]);
+const BLOCKED_METADATA_IPV6 = new Set(["fd00:ec2::254"]);
 
 export type DestinationKind =
   | "public"
@@ -36,35 +34,53 @@ interface DestinationAssessment {
 
 function normalizeHostname(hostname: string): string {
   const trimmed = hostname.trim().toLowerCase().replace(/\.+$/, "");
-  return trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
+  return trimmed.startsWith("[") && trimmed.endsWith("]")
+    ? trimmed.slice(1, -1)
+    : trimmed;
 }
 
 function parseIpv4(hostname: string): number[] | null {
   const parts = hostname.split(".");
   if (parts.length !== 4) return null;
-  const octets = parts.map(part => Number(part));
-  return octets.every(octet => Number.isInteger(octet) && octet >= 0 && octet <= 255) ? octets : null;
+  const octets = parts.map((part) => Number(part));
+  return octets.every(
+    (octet) => Number.isInteger(octet) && octet >= 0 && octet <= 255,
+  )
+    ? octets
+    : null;
 }
 
 function classifyIpv4(hostname: string): DestinationAssessment {
-  if (BLOCKED_METADATA_IPV4.has(hostname)) return { kind: "metadata", detail: "blocked metadata endpoint" };
+  if (BLOCKED_METADATA_IPV4.has(hostname))
+    return { kind: "metadata", detail: "blocked metadata endpoint" };
   const octets = parseIpv4(hostname);
   if (!octets) return { kind: "public", detail: "public IP" };
   const [a, b, c] = octets;
   if (a === 127) return { kind: "loopback", detail: "loopback address" };
-  if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)) {
+  if (
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127)
+  ) {
     return { kind: "private", detail: "private-network address" };
   }
-  if (a === 169 && b === 254) return { kind: "link-local", detail: "link-local address" };
+  if (a === 169 && b === 254)
+    return { kind: "link-local", detail: "link-local address" };
   if (a === 0) return { kind: "unspecified", detail: "unspecified address" };
   // Reserved / non-public ranges (review finding, PR #96): protocol-assignment,
   // documentation, benchmark, multicast, and reserved-future space never name a
   // legitimate provider endpoint.
-  if (a === 192 && b === 0 && (c === 0 || c === 2)) return { kind: "private", detail: "reserved address" };
-  if (a === 198 && (b === 18 || b === 19)) return { kind: "private", detail: "benchmark address" };
-  if (a === 198 && b === 51 && c === 100) return { kind: "private", detail: "documentation address" };
-  if (a === 203 && b === 0 && c === 113) return { kind: "private", detail: "documentation address" };
-  if (a >= 224) return { kind: "private", detail: "multicast/reserved address" };
+  if (a === 192 && b === 0 && (c === 0 || c === 2))
+    return { kind: "private", detail: "reserved address" };
+  if (a === 198 && (b === 18 || b === 19))
+    return { kind: "private", detail: "benchmark address" };
+  if (a === 198 && b === 51 && c === 100)
+    return { kind: "private", detail: "documentation address" };
+  if (a === 203 && b === 0 && c === 113)
+    return { kind: "private", detail: "documentation address" };
+  if (a >= 224)
+    return { kind: "private", detail: "multicast/reserved address" };
   return { kind: "public", detail: "public IP" };
 }
 
@@ -76,7 +92,8 @@ function firstIpv6Hextet(hostname: string): number | null {
 }
 
 function classifyIpv6(hostname: string): DestinationAssessment {
-  if (BLOCKED_METADATA_IPV6.has(hostname)) return { kind: "metadata", detail: "blocked metadata endpoint" };
+  if (BLOCKED_METADATA_IPV6.has(hostname))
+    return { kind: "metadata", detail: "blocked metadata endpoint" };
   const mappedIpv4 = hostname.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)?.[1];
   if (mappedIpv4) return classifyIpv4(mappedIpv4);
   // Decode hex IPv4-mapped IPv6: ::ffff:7f00:1 → 127.0.0.1
@@ -89,22 +106,29 @@ function classifyIpv6(hostname: string): DestinationAssessment {
     const ipv4 = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
     return classifyIpv4(ipv4);
   }
-  if (hostname === "::1") return { kind: "loopback", detail: "loopback address" };
-  if (hostname === "::") return { kind: "unspecified", detail: "unspecified address" };
+  if (hostname === "::1")
+    return { kind: "loopback", detail: "loopback address" };
+  if (hostname === "::")
+    return { kind: "unspecified", detail: "unspecified address" };
   const hextet = firstIpv6Hextet(hostname);
   if (hextet === null) return { kind: "private", detail: "non-global address" };
   // Multicast ff00::/8, deprecated site-local fec0::/10, ULA fc00::/7, link-local fe80::/10.
   if (hextet >= 0xff00) return { kind: "private", detail: "multicast address" };
-  if (hextet >= 0xfe80 && hextet <= 0xfebf) return { kind: "link-local", detail: "link-local address" };
-  if (hextet >= 0xfec0 && hextet <= 0xfeff) return { kind: "private", detail: "site-local address" };
-  if (hextet >= 0xfc00 && hextet <= 0xfdff) return { kind: "private", detail: "private-network address" };
+  if (hextet >= 0xfe80 && hextet <= 0xfebf)
+    return { kind: "link-local", detail: "link-local address" };
+  if (hextet >= 0xfec0 && hextet <= 0xfeff)
+    return { kind: "private", detail: "site-local address" };
+  if (hextet >= 0xfc00 && hextet <= 0xfdff)
+    return { kind: "private", detail: "private-network address" };
   // Documentation 2001:db8::/32 (inside global-unicast 2000::/3).
   if (hextet === 0x2001) {
     const second = Number.parseInt(hostname.split(":")[1] || "0", 16);
-    if (second === 0xdb8) return { kind: "private", detail: "documentation address" };
+    if (second === 0xdb8)
+      return { kind: "private", detail: "documentation address" };
   }
   // Only global unicast 2000::/3 is treated as a public image/CDN peer.
-  if (hextet >= 0x2000 && hextet <= 0x3fff) return { kind: "public", detail: "public IP" };
+  if (hextet >= 0x2000 && hextet <= 0x3fff)
+    return { kind: "public", detail: "public IP" };
   return { kind: "private", detail: "non-global address" };
 }
 
@@ -113,7 +137,8 @@ function assessDestination(baseUrl: string): DestinationAssessment | null {
     const parsed = new URL(baseUrl.trim());
     const hostname = normalizeHostname(parsed.hostname);
     if (!hostname) return null;
-    if (BLOCKED_METADATA_HOSTS.has(hostname)) return { kind: "metadata", detail: "blocked metadata endpoint" };
+    if (BLOCKED_METADATA_HOSTS.has(hostname))
+      return { kind: "metadata", detail: "blocked metadata endpoint" };
     if (hostname === "localhost" || hostname.endsWith(".localhost")) {
       return { kind: "localhost", detail: "localhost destination" };
     }
@@ -130,17 +155,25 @@ function registryAllowsPrivateNetwork(name: string): boolean {
   return getProviderRegistryEntry(name)?.allowPrivateNetworkByDefault === true;
 }
 
-export function providerDestinationConfigError(name: string, provider: Pick<OcxProviderConfig, "baseUrl" | "allowPrivateNetwork">): string | null {
+export function providerDestinationConfigError(
+  name: string,
+  provider: Pick<OcxProviderConfig, "baseUrl" | "allowPrivateNetwork">,
+): string | null {
   const assessment = assessDestination(provider.baseUrl);
   if (!assessment) return null;
-  if (assessment.kind === "public" || assessment.kind === "hostname") return null;
-  if (assessment.kind === "metadata") return "baseUrl targets a blocked metadata endpoint";
+  if (assessment.kind === "public" || assessment.kind === "hostname")
+    return null;
+  if (assessment.kind === "metadata")
+    return "baseUrl targets a blocked metadata endpoint";
   if (registryAllowsPrivateNetwork(name)) return null;
   if (provider.allowPrivateNetwork === true) return null;
   return `baseUrl points to a ${assessment.detail}; set allowPrivateNetwork:true only for intentionally local/self-hosted providers`;
 }
 
-export function assertProviderDestinationAllowed(name: string, provider: Pick<OcxProviderConfig, "baseUrl" | "allowPrivateNetwork">): void {
+export function assertProviderDestinationAllowed(
+  name: string,
+  provider: Pick<OcxProviderConfig, "baseUrl" | "allowPrivateNetwork">,
+): void {
   const error = providerDestinationConfigError(name, provider);
   if (error) throw new Error(`provider ${name} ${error}`);
 }
@@ -171,10 +204,19 @@ export async function providerDestinationResolvedError(
   } catch {
     return null;
   }
-  if (!hostname || isIP(hostname) !== 0 || hostname === "localhost" || hostname.endsWith(".localhost")) {
+  if (
+    !hostname ||
+    isIP(hostname) !== 0 ||
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost")
+  ) {
     return null; // literals and localhost are fully handled by the sync path
   }
-  if (registryAllowsPrivateNetwork(name) || provider.allowPrivateNetwork === true) return null;
+  if (
+    registryAllowsPrivateNetwork(name) ||
+    provider.allowPrivateNetwork === true
+  )
+    return null;
   let addresses: { address: string }[];
   try {
     addresses = await lookup(hostname, { all: true, verbatim: true });
@@ -183,17 +225,23 @@ export async function providerDestinationResolvedError(
   }
   for (const { address } of addresses) {
     const ipKind = isIP(address);
-    const assessment = ipKind === 4 ? classifyIpv4(address) : ipKind === 6 ? classifyIpv6(normalizeHostname(address)) : null;
+    const assessment =
+      ipKind === 4
+        ? classifyIpv4(address)
+        : ipKind === 6
+          ? classifyIpv6(normalizeHostname(address))
+          : null;
     if (!assessment || assessment.kind === "public") continue;
     // Clash fake-IP only: 198.18/19 benchmark detail. Mixed dangerous sets still reject.
     if (
-      options?.allowBenchmarkAddresses
-      && assessment.kind === "private"
-      && assessment.detail === "benchmark address"
+      options?.allowBenchmarkAddresses &&
+      assessment.kind === "private" &&
+      assessment.detail === "benchmark address"
     ) {
       continue;
     }
-    if (assessment.kind === "metadata") return `baseUrl hostname ${hostname} resolves to a blocked metadata endpoint (${address})`;
+    if (assessment.kind === "metadata")
+      return `baseUrl hostname ${hostname} resolves to a blocked metadata endpoint (${address})`;
     return `baseUrl hostname ${hostname} resolves to a ${assessment.detail} (${address}); set allowPrivateNetwork:true only for intentionally local/self-hosted providers`;
   }
   return null;
@@ -212,7 +260,9 @@ export class DestinationDnsResolutionError extends Error {
  * Synchronous literal URL destination assessment — classifies the hostname
  * without DNS resolution. Returns null for unparseable URLs.
  */
-export function assessUrlDestination(url: string): UrlDestinationAssessment | null {
+export function assessUrlDestination(
+  url: string,
+): UrlDestinationAssessment | null {
   return assessDestination(url);
 }
 
@@ -232,10 +282,12 @@ export async function resolvePublicAddresses(
   addresses: { address: string; family: number }[];
   privateNetwork: boolean;
 }> {
-  const context = typeof options === "string"
-    ? `${options.trim() || "image"} URL`
-    : options?.context?.trim() || "image URL";
-  const privateNetworkAllowed = typeof options === "object" && options?.allowPrivateNetwork === true;
+  const context =
+    typeof options === "string"
+      ? `${options.trim() || "image"} URL`
+      : options?.context?.trim() || "image URL";
+  const privateNetworkAllowed =
+    typeof options === "object" && options?.allowPrivateNetwork === true;
   let hostname: string;
   try {
     hostname = normalizeHostname(new URL(url.trim()).hostname);
@@ -245,18 +297,28 @@ export async function resolvePublicAddresses(
   if (!hostname) throw new Error(`${context} has no hostname`);
   const literalAssessment = assessDestination(url);
   let privateNetwork = false;
-  if (literalAssessment && literalAssessment.kind !== "public" && literalAssessment.kind !== "hostname") {
-    const allowedPrivateLiteral = privateNetworkAllowed
-      && (literalAssessment.kind === "localhost"
-        || literalAssessment.kind === "loopback"
-        || literalAssessment.kind === "private");
-    if (!allowedPrivateLiteral) throw new Error(`${context} targets ${literalAssessment.detail}`);
+  if (
+    literalAssessment &&
+    literalAssessment.kind !== "public" &&
+    literalAssessment.kind !== "hostname"
+  ) {
+    const allowedPrivateLiteral =
+      privateNetworkAllowed &&
+      (literalAssessment.kind === "localhost" ||
+        literalAssessment.kind === "loopback" ||
+        literalAssessment.kind === "private");
+    if (!allowedPrivateLiteral)
+      throw new Error(`${context} targets ${literalAssessment.detail}`);
     privateNetwork = true;
   }
   // Literal public IPs: no DNS round-trip; pin the literal itself.
   const literalKind = isIP(hostname);
   if (literalKind !== 0) {
-    return { hostname, addresses: [{ address: hostname, family: literalKind }], privateNetwork };
+    return {
+      hostname,
+      addresses: [{ address: hostname, family: literalKind }],
+      privateNetwork,
+    };
   }
   let addresses: { address: string; family: number }[];
   try {
@@ -264,27 +326,42 @@ export async function resolvePublicAddresses(
   } catch {
     // If DNS fails, we can't verify — fail-closed (unlike provider config-time validation,
     // this is a runtime fetch to an untrusted URL, so be conservative).
-    throw new DestinationDnsResolutionError(`${context} hostname ${hostname} could not be resolved`);
+    throw new DestinationDnsResolutionError(
+      `${context} hostname ${hostname} could not be resolved`,
+    );
   }
   if (addresses.length === 0) {
-    throw new DestinationDnsResolutionError(`${context} hostname ${hostname} could not be resolved`);
+    throw new DestinationDnsResolutionError(
+      `${context} hostname ${hostname} could not be resolved`,
+    );
   }
   const validatedAddresses: { address: string; family: number }[] = [];
   for (const { address, family } of addresses) {
     // Prefer classifying from the address string itself — do not trust a mislabeled
     // resolver `family` that could skip IPv4/IPv6 private checks.
     const ipKind = isIP(address) || (family === 4 || family === 6 ? family : 0);
-    const assessment = ipKind === 4 ? classifyIpv4(address) : ipKind === 6 ? classifyIpv6(normalizeHostname(address)) : null;
+    const assessment =
+      ipKind === 4
+        ? classifyIpv4(address)
+        : ipKind === 6
+          ? classifyIpv6(normalizeHostname(address))
+          : null;
     if (!assessment || assessment.kind !== "public") {
-      const allowedPrivateAddress = privateNetworkAllowed
-        && assessment
-        && (assessment.kind === "loopback" || assessment.kind === "private");
+      const allowedPrivateAddress =
+        privateNetworkAllowed &&
+        assessment &&
+        (assessment.kind === "loopback" || assessment.kind === "private");
       if (!allowedPrivateAddress) {
-        throw new Error(`${context} hostname ${hostname} resolves to ${assessment?.detail ?? "an unsafe address"} (${address})`);
+        throw new Error(
+          `${context} hostname ${hostname} resolves to ${assessment?.detail ?? "an unsafe address"} (${address})`,
+        );
       }
       privateNetwork = true;
     }
-    validatedAddresses.push({ address, family: ipKind === 4 || ipKind === 6 ? ipKind : (family || 4) });
+    validatedAddresses.push({
+      address,
+      family: ipKind === 4 || ipKind === 6 ? ipKind : family || 4,
+    });
   }
   return { hostname, addresses: validatedAddresses, privateNetwork };
 }

@@ -4,7 +4,14 @@ type Schema = Record<string, unknown>;
 // properties, items, enum, anyOf, $ref, and $defs. We inline local refs and normalize anyOf, so
 // only the eight scalar/container keywords below are ever emitted. Building from an allowlist
 // prevents new MCP/JSON-Schema annotations from turning into provider-wide 400 responses.
-const ALLOWED_TYPES = new Set(["string", "integer", "number", "boolean", "array", "object"]);
+const ALLOWED_TYPES = new Set([
+  "string",
+  "integer",
+  "number",
+  "boolean",
+  "array",
+  "object",
+]);
 const MAX_SCHEMA_DEPTH = 24; // Google's documented nesting limit is 32; leave headroom for CCA.
 const MAX_DEREF_DEPTH = 16;
 
@@ -17,7 +24,9 @@ function resolveRef(ref: string, defs: Map<string, unknown>): unknown {
   const match = /^#\/(?:\$defs|definitions)\/(.+)$/.exec(ref);
   if (!match) return undefined;
   try {
-    return defs.get(decodeURIComponent(match[1].replace(/~1/g, "/").replace(/~0/g, "~")));
+    return defs.get(
+      decodeURIComponent(match[1].replace(/~1/g, "/").replace(/~0/g, "~")),
+    );
   } catch {
     return undefined;
   }
@@ -34,7 +43,11 @@ function collectDefs(root: unknown, defs: Map<string, unknown>): void {
   }
 }
 
-function normalizeType(value: unknown, out: Schema, preserveNullType: boolean): void {
+function normalizeType(
+  value: unknown,
+  out: Schema,
+  preserveNullType: boolean,
+): void {
   const candidates = Array.isArray(value) ? value : [value];
   let sawNull = false;
 
@@ -56,7 +69,11 @@ function normalizeType(value: unknown, out: Schema, preserveNullType: boolean): 
 
 function sanitizeEnum(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  const values = [...new Set(value.filter((item): item is string => typeof item === "string"))];
+  const values = [
+    ...new Set(
+      value.filter((item): item is string => typeof item === "string"),
+    ),
+  ];
   return values.length > 0 ? values : undefined;
 }
 
@@ -67,27 +84,39 @@ function normalizeAnyOf(
   refDepth: number,
 ): Schema {
   if (!Array.isArray(value) || value.length === 0) return {};
-  const schemas = value.map(item => sanitizeSchema(item, defs, depth + 1, refDepth, true));
+  const schemas = value.map((item) =>
+    sanitizeSchema(item, defs, depth + 1, refDepth, true),
+  );
 
-  const nonNullSchemas = schemas.filter(schema => schema.type !== "null");
-  const nullSchemas = schemas.filter(schema => schema.type === "null");
+  const nonNullSchemas = schemas.filter((schema) => schema.type !== "null");
+  const nullSchemas = schemas.filter((schema) => schema.type === "null");
   if (
-    nonNullSchemas.length === 1
-    && nullSchemas.length > 0
-    && nullSchemas.every(schema => Object.keys(schema).every(key => key === "type"))
+    nonNullSchemas.length === 1 &&
+    nullSchemas.length > 0 &&
+    nullSchemas.every((schema) =>
+      Object.keys(schema).every((key) => key === "type"),
+    )
   ) {
     return { ...nonNullSchemas[0], nullable: true };
   }
 
   const type = schemas[0]?.type;
-  const sameType = schemas.length > 0 && schemas.every(schema => schema.type === type);
-  const enumOnly = schemas.every(schema => {
-    const allowedKeys = type === undefined ? new Set(["enum"]) : new Set(["type", "enum"]);
-    return Array.isArray(schema.enum) && Object.keys(schema).every(key => allowedKeys.has(key));
+  const sameType =
+    schemas.length > 0 && schemas.every((schema) => schema.type === type);
+  const enumOnly = schemas.every((schema) => {
+    const allowedKeys =
+      type === undefined ? new Set(["enum"]) : new Set(["type", "enum"]);
+    return (
+      Array.isArray(schema.enum) &&
+      Object.keys(schema).every((key) => allowedKeys.has(key))
+    );
   });
   if (sameType && enumOnly && type !== "null") {
-    const values = sanitizeEnum(schemas.flatMap(schema => schema.enum as unknown[]));
-    if (values) return { ...(typeof type === "string" ? { type } : {}), enum: values };
+    const values = sanitizeEnum(
+      schemas.flatMap((schema) => schema.enum as unknown[]),
+    );
+    if (values)
+      return { ...(typeof type === "string" ? { type } : {}), enum: values };
   }
 
   // CCA's Claude bridge turns typed anyOf branches into an invalid input_schema. Widen only this
@@ -102,7 +131,10 @@ function sanitizeProperties(
   refDepth: number,
 ): Record<string, Schema> | undefined {
   if (!isRecord(value)) return undefined;
-  const properties: Record<string, Schema> = Object.create(null) as Record<string, Schema>;
+  const properties: Record<string, Schema> = Object.create(null) as Record<
+    string,
+    Schema
+  >;
   for (const [name, schema] of Object.entries(value)) {
     // Property names form a name bag and must never be interpreted as schema keywords.
     properties[name] = sanitizeSchema(schema, defs, depth + 1, refDepth, false);
@@ -126,7 +158,13 @@ function sanitizeSchema(
       for (const [key, value] of Object.entries(node)) {
         if (key !== "$ref") merged[key] = value;
       }
-      return sanitizeSchema(merged, defs, depth, refDepth + 1, preserveNullType);
+      return sanitizeSchema(
+        merged,
+        defs,
+        depth,
+        refDepth + 1,
+        preserveNullType,
+      );
     }
   }
 
@@ -137,7 +175,9 @@ function sanitizeSchema(
   if (typeof node.description === "string") out.description = node.description;
   if (typeof node.format === "string") out.format = node.format;
 
-  const enumValues = sanitizeEnum(node.enum ?? (typeof node.const === "string" ? [node.const] : undefined));
+  const enumValues = sanitizeEnum(
+    node.enum ?? (typeof node.const === "string" ? [node.const] : undefined),
+  );
   if (enumValues) out.enum = enumValues;
 
   const properties = sanitizeProperties(node.properties, defs, depth, refDepth);
@@ -148,14 +188,23 @@ function sanitizeSchema(
   }
 
   if (Array.isArray(node.required)) {
-    out.required = [...new Set(node.required.filter((item): item is string => typeof item === "string"))];
+    out.required = [
+      ...new Set(
+        node.required.filter(
+          (item): item is string => typeof item === "string",
+        ),
+      ),
+    ];
   }
 
-  if (node.anyOf !== undefined) Object.assign(out, normalizeAnyOf(node.anyOf, defs, depth, refDepth));
+  if (node.anyOf !== undefined)
+    Object.assign(out, normalizeAnyOf(node.anyOf, defs, depth, refDepth));
   return out;
 }
 
-export function sanitizeGeminiToolParameters(parameters: unknown): Record<string, unknown> {
+export function sanitizeGeminiToolParameters(
+  parameters: unknown,
+): Record<string, unknown> {
   try {
     const defs = new Map<string, unknown>();
     collectDefs(parameters, defs);

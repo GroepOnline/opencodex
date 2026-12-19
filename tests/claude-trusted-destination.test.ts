@@ -7,7 +7,14 @@ const config = {
   defaultProvider: "mock",
   providers: {},
   claudeCode: { authMode: "subscription" },
-  apiKeys: [{ id: "test", name: "test", key: "private-ocx-admission-key", createdAt: "2026-01-01" }],
+  apiKeys: [
+    {
+      id: "test",
+      name: "test",
+      key: "private-ocx-admission-key",
+      createdAt: "2026-01-01",
+    },
+  ],
 } as OcxConfig;
 
 describe("Claude admission credential destination", () => {

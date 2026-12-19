@@ -16,7 +16,9 @@ export class OAuthTokenResponseError extends Error {
 
 export function requireAccessToken(provider: string, value: unknown): string {
   if (typeof value !== "string" || value.trim().length === 0) {
-    throw new OAuthTokenResponseError(`${provider} OAuth response did not include an access token`);
+    throw new OAuthTokenResponseError(
+      `${provider} OAuth response did not include an access token`,
+    );
   }
   return value;
 }
@@ -26,14 +28,27 @@ export function requireAccessToken(provider: string, value: unknown): string {
  * field is absent and a fallback is supplied the fallback is used; a present-but-invalid value
  * is always an error.
  */
-export function requireExpiresInSeconds(provider: string, value: unknown, fallbackSeconds?: number): number {
+export function requireExpiresInSeconds(
+  provider: string,
+  value: unknown,
+  fallbackSeconds?: number,
+): number {
   if (value === undefined || value === null) {
     if (fallbackSeconds !== undefined) return fallbackSeconds;
-    throw new OAuthTokenResponseError(`${provider} OAuth response did not include expires_in`);
+    throw new OAuthTokenResponseError(
+      `${provider} OAuth response did not include expires_in`,
+    );
   }
-  const seconds = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
-  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) {
-    throw new OAuthTokenResponseError(`${provider} OAuth response included an invalid expires_in`);
+  const seconds =
+    typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  if (
+    typeof seconds !== "number" ||
+    !Number.isFinite(seconds) ||
+    seconds <= 0
+  ) {
+    throw new OAuthTokenResponseError(
+      `${provider} OAuth response included an invalid expires_in`,
+    );
   }
   return seconds;
 }
@@ -48,7 +63,11 @@ export function optionalRefreshToken(value: unknown): string | undefined {
  * lifetime. A fixed skew larger than a short-lived token's lifetime would mint credentials that
  * are already expired, triggering a refresh on every request.
  */
-export function expiryWithSkew(now: number, lifetimeSeconds: number, skewMs: number): number {
+export function expiryWithSkew(
+  now: number,
+  lifetimeSeconds: number,
+  skewMs: number,
+): number {
   const lifetimeMs = lifetimeSeconds * 1000;
   return now + lifetimeMs - Math.min(skewMs, Math.floor(lifetimeMs / 2));
 }

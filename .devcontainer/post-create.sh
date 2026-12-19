@@ -5,8 +5,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-bun install --frozen-lockfile
-bun install --frozen-lockfile --cwd gui
+bash scripts/bootstrap-env.sh
 
 if [ ! -f .env ]; then
   cp .env.example .env

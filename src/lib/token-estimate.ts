@@ -21,13 +21,21 @@ const DEFAULT_CHARS_PER_TOKEN = 4;
  */
 const KIRO_CHARS_PER_TOKEN = 3.5;
 
-const KIRO_MODEL_PREFIXES = ["kiro", "claude", "deepseek", "minimax", "glm", "qwen"];
+const KIRO_MODEL_PREFIXES = [
+  "kiro",
+  "claude",
+  "deepseek",
+  "minimax",
+  "glm",
+  "qwen",
+];
 
 /** Model-aware chars-per-token ratio. Unknown models fall back to the generic English ratio. */
 export function charsPerToken(modelId?: string): number {
   if (!modelId) return DEFAULT_CHARS_PER_TOKEN;
   const id = modelId.toLowerCase();
-  if (KIRO_MODEL_PREFIXES.some(p => id.startsWith(p))) return KIRO_CHARS_PER_TOKEN;
+  if (KIRO_MODEL_PREFIXES.some((p) => id.startsWith(p)))
+    return KIRO_CHARS_PER_TOKEN;
   return DEFAULT_CHARS_PER_TOKEN;
 }
 
@@ -40,7 +48,8 @@ export function charsPerToken(modelId?: string): number {
 const CJK_CHARS_PER_TOKEN = 2.5;
 const CJK_RATIO_THRESHOLD = 0.3;
 // Hangul syllables/jamo, CJK unified ideographs (+ext A), hiragana/katakana.
-const CJK_RE = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u30FF]/;
+const CJK_RE =
+  /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u30FF]/;
 
 function cjkRatio(text: string): number {
   if (text.length === 0) return 0;
@@ -64,6 +73,7 @@ export function estimateTokens(text: string, modelId?: string): number {
   const len = text.length;
   if (len === 0) return 0;
   let ratio = charsPerToken(modelId);
-  if (cjkRatio(text) > CJK_RATIO_THRESHOLD) ratio = Math.min(ratio, CJK_CHARS_PER_TOKEN);
+  if (cjkRatio(text) > CJK_RATIO_THRESHOLD)
+    ratio = Math.min(ratio, CJK_CHARS_PER_TOKEN);
   return Math.max(1, Math.ceil(len / ratio));
 }

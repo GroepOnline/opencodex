@@ -1,5 +1,12 @@
 import type { Rule } from "eslint";
-import type { JSXAttribute, JSXElement, JSXText, Node, Property, TemplateElement } from "estree";
+import type {
+  JSXAttribute,
+  JSXElement,
+  JSXText,
+  Node,
+  Property,
+  TemplateElement,
+} from "estree";
 import { isBrandOrModelLiteral, isTechnicalLiteral } from "./i18n-allowlist.ts";
 import { formatHardcodedSnippet, i18nLocaleFileHint } from "./i18n-locales.ts";
 
@@ -205,7 +212,8 @@ const noHardcodedUiStrings: Rule.RuleModule = {
   meta: {
     type: "problem",
     docs: {
-      description: "Disallow hardcoded user-facing UI strings; use src/i18n keys via useT/t/Trans.",
+      description:
+        "Disallow hardcoded user-facing UI strings; use src/i18n keys via useT/t/Trans.",
     },
     schema: [],
     messages: {
@@ -226,7 +234,10 @@ const noHardcodedUiStrings: Rule.RuleModule = {
         if (!UI_ATTRS.has(node.name.name)) return;
         const valueNode = node.value;
         if (!valueNode) return;
-        if (valueNode.type === "Literal" && typeof valueNode.value === "string") {
+        if (
+          valueNode.type === "Literal" &&
+          typeof valueNode.value === "string"
+        ) {
           reportLiteral(context, valueNode, valueNode.value, "uiString");
           return;
         }
@@ -242,7 +253,12 @@ const noHardcodedUiStrings: Rule.RuleModule = {
         const parent = (node as { parent?: Node }).parent;
         if (!parent) return;
         if (parent.type === "ImportDeclaration") return;
-        if (isInsideTrans(node) || isTransProp(node) || isInsideNonUiContext(node)) return;
+        if (
+          isInsideTrans(node) ||
+          isTransProp(node) ||
+          isInsideNonUiContext(node)
+        )
+          return;
         if (parent.type === "JSXAttribute") return;
         if (parent.type === "JSXExpressionContainer") return;
         if (parent.type === "Property") {
@@ -266,7 +282,8 @@ const noHardcodedDataCopy: Rule.RuleModule = {
   meta: {
     type: "problem",
     docs: {
-      description: "Disallow hardcoded label/title/description fields in data helpers.",
+      description:
+        "Disallow hardcoded label/title/description fields in data helpers.",
     },
     schema: [],
     messages: {

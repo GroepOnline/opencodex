@@ -21,17 +21,23 @@ const WORKLOAD_HEADER_WORKLOAD = "x-chef-workload-id";
 const WORKLOAD_HEADER_HOST = "x-chef-host-id";
 const WORKLOAD_HEADER_ACTOR = "x-chef-actor";
 
-export function resolveProviderSecurityUrl(env: NodeJS.ProcessEnv = process.env): string {
+export function resolveProviderSecurityUrl(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   const raw = env.CHEF_PROVIDER_SECURITY_URL?.trim();
   return raw || DEFAULT_PROVIDER_SECURITY_URL;
 }
 
-export function resolveProviderSecurityToken(env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function resolveProviderSecurityToken(
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
   const raw = env.CHEF_PROVIDER_SECURITY_TOKEN?.trim();
   return raw || undefined;
 }
 
-export function resolveWorkloadIdentity(env: NodeJS.ProcessEnv = process.env): WorkloadIdentity {
+export function resolveWorkloadIdentity(
+  env: NodeJS.ProcessEnv = process.env,
+): WorkloadIdentity {
   return {
     workloadId: env.CHEF_WORKLOAD_ID?.trim() || "opencodex",
     hostId: env.CHEF_HOST_ID?.trim() || env.HOSTNAME?.trim() || "local",
@@ -47,16 +53,21 @@ function workloadHeaders(workload: WorkloadIdentity): Record<string, string> {
   };
 }
 
-function mapAuthorityError(status: number, body: unknown): ProviderSecurityError {
-  const record = body && typeof body === "object" && !Array.isArray(body)
-    ? body as Record<string, unknown>
-    : {};
+function mapAuthorityError(
+  status: number,
+  body: unknown,
+): ProviderSecurityError {
+  const record =
+    body && typeof body === "object" && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
   const code = typeof record.code === "string" ? record.code : undefined;
-  const message = typeof record.message === "string"
-    ? record.message
-    : typeof record.error === "string"
-      ? record.error
-      : `ChefVault provider-security returned HTTP ${status}`;
+  const message =
+    typeof record.message === "string"
+      ? record.message
+      : typeof record.error === "string"
+        ? record.error
+        : `ChefVault provider-security returned HTTP ${status}`;
 
   if (code === "stale_fencing_token") {
     return new ProviderSecurityError("stale_fencing_token", message);
@@ -68,13 +79,15 @@ function mapAuthorityError(status: number, body: unknown): ProviderSecurityError
     );
   }
   if (
-    status === 403
-    || code === "identity_assertion_mismatch"
-    || code === "admin_required"
-    || code === "workload_credential_required"
+    status === 403 ||
+    code === "identity_assertion_mismatch" ||
+    code === "admin_required" ||
+    code === "workload_credential_required"
   ) {
     return new ProviderSecurityError(
-      code === "identity_assertion_mismatch" ? "identity_assertion_mismatch" : "auth_forbidden",
+      code === "identity_assertion_mismatch"
+        ? "identity_assertion_mismatch"
+        : "auth_forbidden",
       message,
     );
   }
@@ -98,20 +111,40 @@ function mapAuthorityError(status: number, body: unknown): ProviderSecurityError
   return new ProviderSecurityError("authority_error", message);
 }
 
-function parseLeaseFields(body: unknown, kind: "resolve" | "renew"): {
+function parseLeaseFields(
+  body: unknown,
+  kind: "resolve" | "renew",
+): {
   record: Record<string, unknown>;
   lease: ChefVaultRenewResponse;
 } {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    throw new ProviderSecurityError("authority_error", `${kind} response was not an object`);
+    throw new ProviderSecurityError(
+      "authority_error",
+      `${kind} response was not an object`,
+    );
   }
   const record = body as Record<string, unknown>;
   const leaseId = typeof record.leaseId === "string" ? record.leaseId : "";
   const secret = typeof record.secret === "string" ? record.secret : "";
-  const expiresAt = typeof record.expiresAt === "number" ? record.expiresAt : Number(record.expiresAt);
-  const fencingToken = typeof record.fencingToken === "number" ? record.fencingToken : Number(record.fencingToken);
-  if (!leaseId || !secret || !Number.isFinite(expiresAt) || !Number.isFinite(fencingToken)) {
-    throw new ProviderSecurityError("authority_error", `${kind} response missing required lease fields`);
+  const expiresAt =
+    typeof record.expiresAt === "number"
+      ? record.expiresAt
+      : Number(record.expiresAt);
+  const fencingToken =
+    typeof record.fencingToken === "number"
+      ? record.fencingToken
+      : Number(record.fencingToken);
+  if (
+    !leaseId ||
+    !secret ||
+    !Number.isFinite(expiresAt) ||
+    !Number.isFinite(fencingToken)
+  ) {
+    throw new ProviderSecurityError(
+      "authority_error",
+      `${kind} response missing required lease fields`,
+    );
   }
   return { record, lease: { leaseId, secret, expiresAt, fencingToken } };
 }
@@ -173,7 +206,7 @@ export class ProviderSecurityClient {
       accept: "application/json",
       "content-type": "application/json",
       ...workloadHeaders(this.workload),
-      ...(init.headers as Record<string, string> | undefined ?? {}),
+      ...((init.headers as Record<string, string> | undefined) ?? {}),
     };
     // Resolve the token before arming the abort timer: requireToken() throws for
     // unauthenticated calls, and a timer armed before that throw would leak and keep a
@@ -196,11 +229,16 @@ export class ProviderSecurityClient {
     } catch (error) {
       if (error instanceof ProviderSecurityError) throw error;
       if (error instanceof Error && error.name === "AbortError") {
-        throw new ProviderSecurityError("network_error", "ChefVault provider-security request timed out");
+        throw new ProviderSecurityError(
+          "network_error",
+          "ChefVault provider-security request timed out",
+        );
       }
       throw new ProviderSecurityError(
         "authority_unavailable",
-        error instanceof Error ? error.message : "ChefVault provider-security is unreachable",
+        error instanceof Error
+          ? error.message
+          : "ChefVault provider-security is unreachable",
       );
     } finally {
       clearTimeout(timer);
@@ -210,7 +248,11 @@ export class ProviderSecurityClient {
   /** Unauthenticated liveness probe. */
   async healthz(): Promise<{ ok: boolean; message: string }> {
     try {
-      const { ok, status } = await this.request("/healthz", { method: "GET" }, { auth: false });
+      const { ok, status } = await this.request(
+        "/healthz",
+        { method: "GET" },
+        { auth: false },
+      );
       if (!ok) {
         return { ok: false, message: `HTTP ${status}` };
       }
@@ -229,7 +271,11 @@ export class ProviderSecurityClient {
    */
   async authenticatedReady(): Promise<{ ok: boolean; message: string }> {
     try {
-      const { ok, status, body } = await this.request("/provider-security/status", { method: "GET" }, { auth: true });
+      const { ok, status, body } = await this.request(
+        "/provider-security/status",
+        { method: "GET" },
+        { auth: true },
+      );
       if (ok) {
         return { ok: true, message: "authenticated" };
       }
@@ -243,22 +289,34 @@ export class ProviderSecurityClient {
     }
   }
 
-  async resolveLease(input: ChefVaultResolveRequest): Promise<ChefVaultResolveResponse> {
-    const { ok, status, body } = await this.request("/v1/credentials/resolve", {
-      method: "POST",
-      body: JSON.stringify(input),
-    }, { auth: true });
+  async resolveLease(
+    input: ChefVaultResolveRequest,
+  ): Promise<ChefVaultResolveResponse> {
+    const { ok, status, body } = await this.request(
+      "/v1/credentials/resolve",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+      { auth: true },
+    );
     if (!ok) {
       throw mapAuthorityError(status, body);
     }
     return parseResolveResponse(body);
   }
 
-  async renewLease(input: ChefVaultRenewRequest): Promise<ChefVaultRenewResponse> {
-    const { ok, status, body } = await this.request("/v1/credentials/renew", {
-      method: "POST",
-      body: JSON.stringify(input),
-    }, { auth: true });
+  async renewLease(
+    input: ChefVaultRenewRequest,
+  ): Promise<ChefVaultRenewResponse> {
+    const { ok, status, body } = await this.request(
+      "/v1/credentials/renew",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+      { auth: true },
+    );
     if (!ok) {
       throw mapAuthorityError(status, body);
     }

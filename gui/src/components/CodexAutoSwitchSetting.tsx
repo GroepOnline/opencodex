@@ -39,7 +39,9 @@ export function CodexAutoSwitchSetting({
   const togglePointerIntentRef = useRef(false);
   const enabled = threshold > 0;
   const controlsDisabled = saving || !hydrated;
-  const feedbackMessage = saving ? t("common.saving") : feedback?.message ?? "";
+  const feedbackMessage = saving
+    ? t("common.saving")
+    : (feedback?.message ?? "");
   const feedbackTone = saving ? "pending" : feedback?.tone;
   const describedBy = feedbackMessage
     ? "codex-auto-switch-desc codex-auto-switch-feedback"
@@ -67,7 +69,8 @@ export function CodexAutoSwitchSetting({
       <div
         className="codex-auto-switch-controls"
         onBlur={(event) => {
-          if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+          if (event.currentTarget.contains(event.relatedTarget as Node | null))
+            return;
           onEditingChange(false);
           if (togglePointerIntentRef.current) {
             togglePointerIntentRef.current = false;
@@ -77,13 +80,19 @@ export function CodexAutoSwitchSetting({
         }}
       >
         {loadError && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onRetry}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onRetry}
+          >
             {t("pws.retryAccounts")}
           </button>
         )}
         {enabled && (
           <label className="codex-auto-switch-threshold">
-            <span className="field-label">{t("codexAuth.autoSwitchThreshold")}</span>
+            <span className="field-label">
+              {t("codexAuth.autoSwitchThreshold")}
+            </span>
             <span className="codex-auto-switch-input-wrap">
               <input
                 className="input mono codex-auto-switch-input"
@@ -112,7 +121,9 @@ export function CodexAutoSwitchSetting({
                   }
                 }}
               />
-              <span className="codex-auto-switch-unit" aria-hidden="true">%</span>
+              <span className="codex-auto-switch-unit" aria-hidden="true">
+                %
+              </span>
               <NumberStepper
                 disabled={controlsDisabled}
                 incrementLabel={t("codexAuth.autoSwitchThresholdInc")}

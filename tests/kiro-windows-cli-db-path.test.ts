@@ -24,7 +24,10 @@ describe("kiro-cli native session store resolution", () => {
     });
 
     expect(entries).toEqual([
-      { location: "kiro-cli-windows-data", path: "C:\\Users\\u\\AppData\\Local\\Kiro-Cli\\data.sqlite3" },
+      {
+        location: "kiro-cli-windows-data",
+        path: "C:\\Users\\u\\AppData\\Local\\Kiro-Cli\\data.sqlite3",
+      },
     ]);
   });
 
@@ -38,16 +41,30 @@ describe("kiro-cli native session store resolution", () => {
     });
 
     expect(entries).toEqual([
-      { location: "kiro-cli-windows-data", path: "C:\\Users\\u\\AppData\\Local\\Kiro-Cli\\data.sqlite3" },
+      {
+        location: "kiro-cli-windows-data",
+        path: "C:\\Users\\u\\AppData\\Local\\Kiro-Cli\\data.sqlite3",
+      },
     ]);
   });
 
   test("win32 falls back to the injected home when no Windows env var is usable", () => {
-    for (const env of [{}, { LOCALAPPDATA: "" }, { LOCALAPPDATA: "", USERPROFILE: "" }]) {
-      const entries = resolveKiroCliNativeSessionEntries({ env, platform: "win32", home: WIN_HOME });
+    for (const env of [
+      {},
+      { LOCALAPPDATA: "" },
+      { LOCALAPPDATA: "", USERPROFILE: "" },
+    ]) {
+      const entries = resolveKiroCliNativeSessionEntries({
+        env,
+        platform: "win32",
+        home: WIN_HOME,
+      });
 
       expect(entries).toEqual([
-        { location: "kiro-cli-windows-data", path: "C:\\Users\\u\\AppData\\Local\\Kiro-Cli\\data.sqlite3" },
+        {
+          location: "kiro-cli-windows-data",
+          path: "C:\\Users\\u\\AppData\\Local\\Kiro-Cli\\data.sqlite3",
+        },
       ]);
     }
   });
@@ -60,7 +77,10 @@ describe("kiro-cli native session store resolution", () => {
     });
 
     expect(entries).toEqual([
-      { location: "kiro-cli-data", path: "/Users/x/Library/Application Support/kiro-cli/data.sqlite3" },
+      {
+        location: "kiro-cli-data",
+        path: "/Users/x/Library/Application Support/kiro-cli/data.sqlite3",
+      },
     ]);
   });
 
@@ -72,21 +92,42 @@ describe("kiro-cli native session store resolution", () => {
     });
 
     expect(entries).toEqual([
-      { location: "kiro-cli-linux-data", path: "/home/u/.local/share/kiro-cli/data.sqlite3" },
+      {
+        location: "kiro-cli-linux-data",
+        path: "/home/u/.local/share/kiro-cli/data.sqlite3",
+      },
     ]);
   });
 
   // The list also feeds forced-login snapshot/rollback, which must never touch a foreign platform's
   // database: exactly one entry per platform, and Windows env vars never leak into POSIX resolution.
   test("resolution is one native store per platform and ignores foreign env vars", () => {
-    const windowsEnv = { LOCALAPPDATA: "C:\\Users\\u\\AppData\\Local", USERPROFILE: "C:\\Users\\u" };
+    const windowsEnv = {
+      LOCALAPPDATA: "C:\\Users\\u\\AppData\\Local",
+      USERPROFILE: "C:\\Users\\u",
+    };
 
     for (const platform of ["win32", "darwin", "linux"] as const) {
-      expect(resolveKiroCliNativeSessionEntries({ env: windowsEnv, platform, home: "/home/u" })).toHaveLength(1);
+      expect(
+        resolveKiroCliNativeSessionEntries({
+          env: windowsEnv,
+          platform,
+          home: "/home/u",
+        }),
+      ).toHaveLength(1);
     }
 
-    expect(resolveKiroCliNativeSessionEntries({ env: windowsEnv, platform: "linux", home: "/home/u" })).toEqual([
-      { location: "kiro-cli-linux-data", path: "/home/u/.local/share/kiro-cli/data.sqlite3" },
+    expect(
+      resolveKiroCliNativeSessionEntries({
+        env: windowsEnv,
+        platform: "linux",
+        home: "/home/u",
+      }),
+    ).toEqual([
+      {
+        location: "kiro-cli-linux-data",
+        path: "/home/u/.local/share/kiro-cli/data.sqlite3",
+      },
     ]);
   });
 
@@ -104,16 +145,24 @@ describe("kiro-cli native session store resolution", () => {
       new URL("../src/oauth/kiro-credentials.ts", import.meta.url),
       "utf-8",
     );
-    const resolver = source.slice(source.indexOf("export function resolveKiroCliNativeSessionEntries"));
+    const resolver = source.slice(
+      source.indexOf("export function resolveKiroCliNativeSessionEntries"),
+    );
     const body = resolver.slice(0, resolver.indexOf("\n}"));
 
-    const darwinLine = body.split("\n").find(line => line.includes("kiro-cli-data"))!;
-    const linuxLine = body.split("\n").find(line => line.includes("kiro-cli-linux-data"))!;
+    const darwinBlock =
+      body.match(/location:\s*"kiro-cli-data"[\s\S]*?\}/)?.[0] ?? "";
+    const linuxBlock =
+      body.match(/location:\s*"kiro-cli-linux-data"[\s\S]*?\}/)?.[0] ?? "";
 
-    expect(darwinLine).toContain("posix.join(");
-    expect(linuxLine).toContain("posix.join(");
+    expect(darwinBlock).toContain("posix.join(");
+    expect(linuxBlock).toContain("posix.join(");
     // A bare `join(` on those branches is the #718 defect.
-    expect(/[^.]\bjoin\(/.test(darwinLine.replace("posix.join(", "posix_join("))).toBe(false);
-    expect(/[^.]\bjoin\(/.test(linuxLine.replace("posix.join(", "posix_join("))).toBe(false);
+    expect(
+      /[^.]\bjoin\(/.test(darwinBlock.replace("posix.join(", "posix_join(")),
+    ).toBe(false);
+    expect(
+      /[^.]\bjoin\(/.test(linuxBlock.replace("posix.join(", "posix_join(")),
+    ).toBe(false);
   });
 });

@@ -20,7 +20,9 @@ await seedDicts();
 let previousLanguage: unknown;
 
 beforeEach(() => {
-  previousLanguage = (globalThis.navigator as { language?: unknown } | undefined)?.language;
+  previousLanguage = (
+    globalThis.navigator as { language?: unknown } | undefined
+  )?.language;
   Object.defineProperty(globalThis.navigator, "language", {
     configurable: true,
     value: "en-US",
@@ -76,8 +78,12 @@ describe("Codex account auto-switch threshold", () => {
   test("normalizes malformed server values to the existing default", () => {
     expect(normalizeAutoSwitchThreshold(0)).toBe(0);
     expect(normalizeAutoSwitchThreshold(95)).toBe(95);
-    expect(normalizeAutoSwitchThreshold(undefined)).toBe(DEFAULT_AUTO_SWITCH_THRESHOLD);
-    expect(normalizeAutoSwitchThreshold(101)).toBe(DEFAULT_AUTO_SWITCH_THRESHOLD);
+    expect(normalizeAutoSwitchThreshold(undefined)).toBe(
+      DEFAULT_AUTO_SWITCH_THRESHOLD,
+    );
+    expect(normalizeAutoSwitchThreshold(101)).toBe(
+      DEFAULT_AUTO_SWITCH_THRESHOLD,
+    );
   });
 
   test("toggle disables with zero and restores the last enabled value", () => {
@@ -87,14 +93,29 @@ describe("Codex account auto-switch threshold", () => {
   });
 
   test("toggle keeps a changed valid draft as the page restore value", () => {
-    expect(planAutoSwitchToggleWrite(90, "95", 90)).toEqual({ threshold: 0, lastEnabled: 95 });
-    expect(planAutoSwitchToggleWrite(90, "90", 90)).toEqual({ threshold: 0, lastEnabled: 90 });
-    expect(planAutoSwitchToggleWrite(0, "90", 95)).toEqual({ threshold: 95, lastEnabled: 95 });
+    expect(planAutoSwitchToggleWrite(90, "95", 90)).toEqual({
+      threshold: 0,
+      lastEnabled: 95,
+    });
+    expect(planAutoSwitchToggleWrite(90, "90", 90)).toEqual({
+      threshold: 0,
+      lastEnabled: 90,
+    });
+    expect(planAutoSwitchToggleWrite(0, "90", 95)).toEqual({
+      threshold: 95,
+      lastEnabled: 95,
+    });
   });
 
   test("toggle disables despite an invalid draft and preserves a safe restore value", () => {
-    expect(planAutoSwitchToggleWrite(90, "", 90)).toEqual({ threshold: 0, lastEnabled: 90 });
-    expect(planAutoSwitchToggleWrite(90, "50.5", 90)).toEqual({ threshold: 0, lastEnabled: 90 });
+    expect(planAutoSwitchToggleWrite(90, "", 90)).toEqual({
+      threshold: 0,
+      lastEnabled: 90,
+    });
+    expect(planAutoSwitchToggleWrite(90, "50.5", 90)).toEqual({
+      threshold: 0,
+      lastEnabled: 90,
+    });
     expect(planAutoSwitchToggleWrite(90, "abc", 0)).toEqual({
       threshold: 0,
       lastEnabled: DEFAULT_AUTO_SWITCH_THRESHOLD,
@@ -106,10 +127,14 @@ describe("Codex account auto-switch threshold", () => {
   });
 
   test("applies, defers, or ignores threshold reads by edit and revision state", () => {
-    expect(autoSwitchThresholdReadDisposition(false, false, 2, 2)).toBe("apply");
+    expect(autoSwitchThresholdReadDisposition(false, false, 2, 2)).toBe(
+      "apply",
+    );
     expect(autoSwitchThresholdReadDisposition(true, false, 2, 2)).toBe("defer");
     expect(autoSwitchThresholdReadDisposition(false, true, 2, 2)).toBe("defer");
-    expect(autoSwitchThresholdReadDisposition(false, false, 1, 2)).toBe("ignore");
+    expect(autoSwitchThresholdReadDisposition(false, false, 1, 2)).toBe(
+      "ignore",
+    );
   });
 
   test("renders the persisted custom threshold and inclusive condition", () => {
@@ -172,8 +197,15 @@ describe("Codex account auto-switch threshold", () => {
   });
 
   test("surfaces load failure without hiding the toggle", () => {
-    const failed = renderSetting(DEFAULT_AUTO_SWITCH_THRESHOLD, String(DEFAULT_AUTO_SWITCH_THRESHOLD), false, true);
-    expect(failed).toContain("Automatic switching setting could not be loaded.");
+    const failed = renderSetting(
+      DEFAULT_AUTO_SWITCH_THRESHOLD,
+      String(DEFAULT_AUTO_SWITCH_THRESHOLD),
+      false,
+      true,
+    );
+    expect(failed).toContain(
+      "Automatic switching setting could not be loaded.",
+    );
     expect(failed).toContain("Retry");
     expect(failed).toContain('aria-pressed="true"');
   });
@@ -187,12 +219,18 @@ describe("Codex account auto-switch threshold", () => {
   });
 
   test("renders contextual success and error feedback", () => {
-    const success = renderSetting(80, "80", false, false, { tone: "ok", message: "Saved here" });
+    const success = renderSetting(80, "80", false, false, {
+      tone: "ok",
+      message: "Saved here",
+    });
     expect(success).toContain('role="status"');
     expect(success).toContain("Saved here");
     expect(success).toContain("codex-auto-switch-feedback");
 
-    const failure = renderSetting(80, "80", false, false, { tone: "err", message: "Fix this value" });
+    const failure = renderSetting(80, "80", false, false, {
+      tone: "err",
+      message: "Fix this value",
+    });
     expect(failure).toContain('role="alert"');
     expect(failure).toContain("Fix this value");
     expect(failure).toContain("is-error");
@@ -205,15 +243,22 @@ describe("Codex account auto-switch threshold", () => {
       return new Response(null, { status: 204 });
     };
 
-    expect(await putAutoSwitchThreshold("http://localhost:10100", 95, fetchImpl)).toBe(true);
-    expect(request?.input).toBe("http://localhost:10100/api/codex-auth/auto-switch");
+    expect(
+      await putAutoSwitchThreshold("http://localhost:10100", 95, fetchImpl),
+    ).toBe(true);
+    expect(request?.input).toBe(
+      "http://localhost:10100/api/codex-auth/auto-switch",
+    );
     expect(request?.init.method).toBe("PUT");
     expect(request?.init.body).toBe(JSON.stringify({ threshold: 95 }));
   });
 
   test("reports HTTP and network failures without accepting the write", async () => {
-    const httpFailure: AutoSwitchFetch = async () => new Response(null, { status: 500 });
-    const networkFailure: AutoSwitchFetch = async () => { throw new Error("offline"); };
+    const httpFailure: AutoSwitchFetch = async () =>
+      new Response(null, { status: 500 });
+    const networkFailure: AutoSwitchFetch = async () => {
+      throw new Error("offline");
+    };
     expect(await putAutoSwitchThreshold("", 95, httpFailure)).toBe(false);
     expect(await putAutoSwitchThreshold("", 95, networkFailure)).toBe(false);
   });
@@ -227,7 +272,10 @@ describe("Codex account auto-switch threshold", () => {
       if (!signal) throw new Error("expected an abort signal");
       receivedSignal = signal;
       return await new Promise<Response>((_resolve, reject) => {
-        const guard = setTimeout(() => reject(new Error("abort signal did not fire")), 100);
+        const guard = setTimeout(
+          () => reject(new Error("abort signal did not fire")),
+          100,
+        );
         const rejectOnAbort = () => {
           clearTimeout(guard);
           reject(signal.reason ?? new Error("aborted"));

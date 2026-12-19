@@ -38,7 +38,10 @@ export function resolveClientRetryAfter(opts: {
   includeDefault?: boolean;
 }): string | undefined {
   const now = opts.now ?? Date.now();
-  const fromHeader = validateClientRetryAfterHeader(opts.upstreamRetryAfter, now);
+  const fromHeader = validateClientRetryAfterHeader(
+    opts.upstreamRetryAfter,
+    now,
+  );
   if (fromHeader) return fromHeader;
 
   const message = opts.message ?? "";
@@ -47,8 +50,15 @@ export function resolveClientRetryAfter(opts: {
 
   if (opts.includeDefault === false) return undefined;
   if (opts.status !== 429) return undefined;
-  const classified = classifyError(429, "rate_limit_error", message || "Too Many Requests");
-  if (classified.type === "insufficient_quota" || classified.code === "insufficient_quota") {
+  const classified = classifyError(
+    429,
+    "rate_limit_error",
+    message || "Too Many Requests",
+  );
+  if (
+    classified.type === "insufficient_quota" ||
+    classified.code === "insufficient_quota"
+  ) {
     return undefined;
   }
   return DEFAULT_RETRYABLE_429_RETRY_AFTER_SEC;

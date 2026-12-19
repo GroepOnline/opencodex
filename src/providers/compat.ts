@@ -22,7 +22,8 @@ export type MaxTokensField = "max_tokens" | "max_completion_tokens";
  * Session stickiness hint for OpenAI-compatible gateways.
  * Orthogonal to OCX OAuth account-pool affinity (Codex/Anthropic/Antigravity/Cursor).
  */
-export type SessionAffinityFormat = "none" | "prompt-cache-key" | "x-session-id";
+export type SessionAffinityFormat =
+  "none" | "prompt-cache-key" | "x-session-id";
 
 export interface ProviderCompat {
   thinkingFormat?: ThinkingFormat;
@@ -66,19 +67,29 @@ export function resolveProviderCompat(
   compat: ProviderCompat | undefined,
 ): Required<ProviderCompat> {
   return {
-    thinkingFormat: compat?.thinkingFormat ?? DEFAULT_PROVIDER_COMPAT.thinkingFormat,
-    sessionAffinity: compat?.sessionAffinity ?? DEFAULT_PROVIDER_COMPAT.sessionAffinity,
-    supportsStrictMode: compat?.supportsStrictMode ?? DEFAULT_PROVIDER_COMPAT.supportsStrictMode,
-    maxTokensField: compat?.maxTokensField ?? DEFAULT_PROVIDER_COMPAT.maxTokensField,
+    thinkingFormat:
+      compat?.thinkingFormat ?? DEFAULT_PROVIDER_COMPAT.thinkingFormat,
+    sessionAffinity:
+      compat?.sessionAffinity ?? DEFAULT_PROVIDER_COMPAT.sessionAffinity,
+    supportsStrictMode:
+      compat?.supportsStrictMode ?? DEFAULT_PROVIDER_COMPAT.supportsStrictMode,
+    maxTokensField:
+      compat?.maxTokensField ?? DEFAULT_PROVIDER_COMPAT.maxTokensField,
   };
 }
 
-export function cloneProviderCompat(compat: ProviderCompat | undefined): ProviderCompat | undefined {
+export function cloneProviderCompat(
+  compat: ProviderCompat | undefined,
+): ProviderCompat | undefined {
   if (!compat) return undefined;
   const out: ProviderCompat = {};
-  if (compat.thinkingFormat !== undefined) out.thinkingFormat = compat.thinkingFormat;
-  if (compat.sessionAffinity !== undefined) out.sessionAffinity = compat.sessionAffinity;
-  if (compat.supportsStrictMode !== undefined) out.supportsStrictMode = compat.supportsStrictMode;
-  if (compat.maxTokensField !== undefined) out.maxTokensField = compat.maxTokensField;
+  if (compat.thinkingFormat !== undefined)
+    out.thinkingFormat = compat.thinkingFormat;
+  if (compat.sessionAffinity !== undefined)
+    out.sessionAffinity = compat.sessionAffinity;
+  if (compat.supportsStrictMode !== undefined)
+    out.supportsStrictMode = compat.supportsStrictMode;
+  if (compat.maxTokensField !== undefined)
+    out.maxTokensField = compat.maxTokensField;
   return out;
 }

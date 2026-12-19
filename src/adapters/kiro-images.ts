@@ -1,5 +1,9 @@
 import type { OcxContentPart } from "../types";
-import { normalizeImageTargets, type NormalizeOptions, type NormalizeTarget } from "./anthropic-image-normalize";
+import {
+  normalizeImageTargets,
+  type NormalizeOptions,
+  type NormalizeTarget,
+} from "./anthropic-image-normalize";
 
 // CodeWhisperer native image part (matches Kiro IDE wire format): the base64 bytes live directly in
 // userInputMessage.images, NOT in userInputMessageContext. Verified against kiro-gateway.
@@ -18,13 +22,17 @@ function parseDataUrlImage(imageUrl: string): KiroImage | undefined {
   const bytes = imageUrl.slice(comma + 1);
   if (!bytes) return undefined;
   const mediaType = header.split(";")[0] || "image/jpeg";
-  const subtype = (mediaType.includes("/") ? mediaType.split("/")[1] : mediaType) || "jpeg";
+  const subtype =
+    (mediaType.includes("/") ? mediaType.split("/")[1] : mediaType) || "jpeg";
   // CodeWhisperer/Bedrock expects "jpeg", not the "jpg" alias.
-  const format = subtype.toLowerCase() === "jpg" ? "jpeg" : subtype.toLowerCase();
+  const format =
+    subtype.toLowerCase() === "jpg" ? "jpeg" : subtype.toLowerCase();
   return { format, source: { bytes } };
 }
 
-export function extractKiroImages(content: string | OcxContentPart[]): KiroImage[] {
+export function extractKiroImages(
+  content: string | OcxContentPart[],
+): KiroImage[] {
   if (typeof content === "string") return [];
   const out: KiroImage[] = [];
   for (const p of content) {
@@ -45,7 +53,8 @@ export function extractKiroImages(content: string | OcxContentPart[]): KiroImage
 export const KIRO_IMAGE_BASE64_BUDGET = 18 * 1024 * 1024;
 export const KIRO_MAX_IMAGES_PER_MESSAGE = 20;
 
-const COUNT_CAP_NOTE = "[image omitted: exceeded the 20-image per-message cap; oldest images in this message were dropped]";
+const COUNT_CAP_NOTE =
+  "[image omitted: exceeded the 20-image per-message cap; oldest images in this message were dropped]";
 
 /** A kiro wire message that can carry images (history userInputMessage or currentMessage). */
 interface KiroImageCarrier {
@@ -59,7 +68,14 @@ function isCarrier(v: unknown): v is KiroImageCarrier {
 
 /** Collect image-bearing userInputMessages in wire order (history oldest-first, then current). */
 function collectKiroImageCarriers(payload: unknown): KiroImageCarrier[] {
-  const state = (payload as { conversationState?: { history?: unknown[]; currentMessage?: { userInputMessage?: unknown } } })?.conversationState;
+  const state = (
+    payload as {
+      conversationState?: {
+        history?: unknown[];
+        currentMessage?: { userInputMessage?: unknown };
+      };
+    }
+  )?.conversationState;
   if (!state) return [];
   const carriers: KiroImageCarrier[] = [];
   for (const entry of state.history ?? []) {
@@ -103,7 +119,10 @@ export async function normalizeKiroImages(
   for (const carrier of carriers) {
     for (const img of carrier.images ?? []) {
       targets.push({
-        base64: typeof img.source?.bytes === "string" && img.source.bytes.length > 0 ? img.source.bytes : null,
+        base64:
+          typeof img.source?.bytes === "string" && img.source.bytes.length > 0
+            ? img.source.bytes
+            : null,
         mediaType: `image/${(img.format || "jpeg").toLowerCase()}`,
         replace: (data: string, mediaType: string) => {
           img.source.bytes = data;

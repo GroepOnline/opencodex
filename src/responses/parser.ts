@@ -15,8 +15,14 @@ import { responsesRequestSchema } from "./schema";
 import { compactionItemToText } from "./compaction";
 import { previousResponseReplayPrefixLength } from "./state";
 import { decodeReasoningEnvelope } from "./reasoning-envelope";
-import { extractHostedWebSearch, WEB_SEARCH_TOOL_NAME } from "../web-search/synthetic-tool";
-import { extractHostedImageGeneration, IMAGE_GEN_TOOL_NAME } from "../images/synthetic-tool";
+import {
+  extractHostedWebSearch,
+  WEB_SEARCH_TOOL_NAME,
+} from "../web-search/synthetic-tool";
+import {
+  extractHostedImageGeneration,
+  IMAGE_GEN_TOOL_NAME,
+} from "../images/synthetic-tool";
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -25,8 +31,18 @@ function isObj(v: unknown): v is Record<string, unknown> {
 type InputBlock =
   | { type: "input_text"; text: string }
   | { type: "text"; text: string }
-  | { type: "input_image"; image_url?: string; file_id?: string; detail?: string }
-  | { type: "input_file"; file_id?: string; filename?: string; file_data?: string };
+  | {
+      type: "input_image";
+      image_url?: string;
+      file_id?: string;
+      detail?: string;
+    }
+  | {
+      type: "input_file";
+      file_id?: string;
+      filename?: string;
+      file_data?: string;
+    };
 
 /** A usable reference string, or undefined. Empty strings and non-strings are not references. */
 function nonEmptyString(value: unknown): string | undefined {
@@ -46,23 +62,36 @@ function inputContentParts(blocks: unknown): string | OcxContentPart[] {
     if (!isObj(raw)) continue;
     const block = raw as InputBlock;
     if (block.type === "input_text" || block.type === "text") {
-      if (typeof raw.text === "string") parts.push({ type: "text", text: raw.text });
+      if (typeof raw.text === "string")
+        parts.push({ type: "text", text: raw.text });
     } else if (block.type === "input_image") {
-      const b = block as { image_url?: string; file_id?: string; detail?: string };
+      const b = block as {
+        image_url?: string;
+        file_id?: string;
+        detail?: string;
+      };
       const imageUrl = nonEmptyString(b.image_url);
       const fileId = nonEmptyString(b.file_id);
       const detail = nonEmptyString(b.detail);
       if (imageUrl) {
         // Preserve the image as a structured part — adapters send it as a native image block.
         // NEVER inline the (often base64 data-URL) image_url as text: that explodes the token count.
-        parts.push({ type: "image", imageUrl, ...(detail ? { detail: normalizeImageDetail(detail) } : {}) });
+        parts.push({
+          type: "image",
+          imageUrl,
+          ...(detail ? { detail: normalizeImageDetail(detail) } : {}),
+        });
       } else if (fileId) {
         parts.push({ type: "text", text: `[image: ${fileId}]` }); // file_id ref → no inline data
       }
       // No usable reference: omit the block. A "[image: ?]" marker would claim an attachment
       // the request never carried, which is worse than dropping malformed input.
     } else if (block.type === "input_file") {
-      const b = block as { file_id?: string; filename?: string; file_data?: string };
+      const b = block as {
+        file_id?: string;
+        filename?: string;
+        file_data?: string;
+      };
       const fileId = nonEmptyString(b.file_id);
       const fileData = nonEmptyString(b.file_data);
       const filename = nonEmptyString(b.filename);
@@ -70,7 +99,10 @@ function inputContentParts(blocks: unknown): string | OcxContentPart[] {
         parts.push({ type: "text", text: `[file: ${fileId}]` });
       } else if (fileData) {
         // Inline file_data is often large base64. Preserve only its presence and name, never bytes.
-        parts.push({ type: "text", text: filename ? `[file: ${filename}]` : "[file: inline data]" });
+        parts.push({
+          type: "text",
+          text: filename ? `[file: ${filename}]` : "[file: inline data]",
+        });
       }
       // A bare filename is not a file resource in the Responses schema, so omit it rather than
       // fabricating a "[file: ...]" marker for an attachment that was never sent.
@@ -81,10 +113,14 @@ function inputContentParts(blocks: unknown): string | OcxContentPart[] {
   return parts;
 }
 
-type OutputBlock = { type: "output_text"; text: string } | { type: "text"; text: string } | { type: "refusal"; refusal: string };
+type OutputBlock =
+  | { type: "output_text"; text: string }
+  | { type: "text"; text: string }
+  | { type: "refusal"; refusal: string };
 
 function outputTextOf(blocks: unknown): OcxTextContent[] {
-  if (typeof blocks === "string") return blocks.length > 0 ? [{ type: "text", text: blocks }] : [];
+  if (typeof blocks === "string")
+    return blocks.length > 0 ? [{ type: "text", text: blocks }] : [];
   if (!Array.isArray(blocks)) return [];
   const out: OcxTextContent[] = [];
   for (const raw of blocks) {
@@ -92,9 +128,11 @@ function outputTextOf(blocks: unknown): OcxTextContent[] {
     if (!isObj(raw)) continue;
     const b = raw as OutputBlock;
     if (b.type === "output_text" || b.type === "text") {
-      if (typeof raw.text === "string") out.push({ type: "text", text: raw.text });
+      if (typeof raw.text === "string")
+        out.push({ type: "text", text: raw.text });
     } else if (b.type === "refusal") {
-      if (typeof raw.refusal === "string") out.push({ type: "text", text: `[refusal: ${raw.refusal}]` });
+      if (typeof raw.refusal === "string")
+        out.push({ type: "text", text: `[refusal: ${raw.refusal}]` });
     }
   }
   return out;
@@ -102,7 +140,8 @@ function outputTextOf(blocks: unknown): OcxTextContent[] {
 
 function mapToolChoice(value: unknown): OcxRequestOptions["toolChoice"] {
   if (value === undefined || value === null) return undefined;
-  if (value === "auto" || value === "none" || value === "required") return value;
+  if (value === "auto" || value === "none" || value === "required")
+    return value;
   if (isObj(value) && "type" in value) {
     const t = (value as { type: string }).type;
     if ((t === "function" || t === "custom") && "name" in value) {
@@ -117,7 +156,10 @@ function mapToolChoice(value: unknown): OcxRequestOptions["toolChoice"] {
         .map(allowedToolName)
         .filter((name): name is string => Boolean(name));
       return names.length > 0
-        ? { allowedTools: [...new Set(names)], mode: value.mode === "required" ? "required" : "auto" }
+        ? {
+            allowedTools: [...new Set(names)],
+            mode: value.mode === "required" ? "required" : "auto",
+          }
         : "none";
     }
     return "auto";
@@ -128,8 +170,10 @@ function mapToolChoice(value: unknown): OcxRequestOptions["toolChoice"] {
 function allowedToolName(tool: unknown): string | undefined {
   if (!isObj(tool)) return undefined;
   if (typeof tool.name === "string" && tool.name.length > 0) return tool.name;
-  if (tool.type === "web_search" || tool.type === "web_search_preview") return WEB_SEARCH_TOOL_NAME;
-  if (tool.type === "image_generation" || tool.type === "image_gen") return IMAGE_GEN_TOOL_NAME;
+  if (tool.type === "web_search" || tool.type === "web_search_preview")
+    return WEB_SEARCH_TOOL_NAME;
+  if (tool.type === "image_generation" || tool.type === "image_gen")
+    return IMAGE_GEN_TOOL_NAME;
   if (tool.type === "tool_search") return "tool_search";
   return undefined;
 }
@@ -156,38 +200,64 @@ function buildTools(tools: unknown[] | undefined): OcxTool[] | undefined {
       // chat-completions models receive them (round-trip restores the namespace in the bridge).
       const ns = typeof t.name === "string" ? t.name : undefined;
       for (const inner of t.tools as unknown[]) {
-        if (isObj(inner) && inner.type === "function" && typeof inner.name === "string") pushFn(inner, ns);
+        if (
+          isObj(inner) &&
+          inner.type === "function" &&
+          typeof inner.name === "string"
+        )
+          pushFn(inner, ns);
       }
-    }
-    else if (t.type === "custom" && typeof t.name === "string") {
+    } else if (t.type === "custom" && typeof t.name === "string") {
       // Freeform custom tool (e.g. apply_patch). Chat models can't emit a lark grammar, so expose a
       // function with a single string `input` carrying the raw tool body; the bridge relays the model's
       // call back as a custom_tool_call (Codex's freeform handler rejects a function_call → fatal abort).
       out.push({
         name: t.name,
         description: (t.description as string) ?? "",
-        parameters: { type: "object", properties: { input: { type: "string", description: "Raw tool input. For apply_patch, begin exactly with `*** Begin Patch` (no trailing `***`), then use its standard patch envelope." } }, required: ["input"] },
+        parameters: {
+          type: "object",
+          properties: {
+            input: {
+              type: "string",
+              description:
+                "Raw tool input. For apply_patch, begin exactly with `*** Begin Patch` (no trailing `***`), then use its standard patch envelope.",
+            },
+          },
+          required: ["input"],
+        },
         freeform: true,
       });
-    }
-    else if (t.type === "tool_search") {
+    } else if (t.type === "tool_search") {
       // Client-executed tool discovery — the gateway to deferred tools (subagents, extra MCP tools).
       // Expose as a function so chat models can call it; the bridge relays it as a tool_search_call.
       out.push({
         name: "tool_search",
-        description: (t.description as string) ?? "Search for additional tools to load for the next turn.",
-        parameters: (isObj(t.parameters) ? t.parameters : {
-          type: "object",
-          properties: {
-            query: { type: "string", description: "Search query for tools to load." },
-            limit: { type: "number", description: "Maximum number of tools to return." },
-          },
-          required: ["query"],
-        }) as Record<string, unknown>,
+        description:
+          (t.description as string) ??
+          "Search for additional tools to load for the next turn.",
+        parameters: (isObj(t.parameters)
+          ? t.parameters
+          : {
+              type: "object",
+              properties: {
+                query: {
+                  type: "string",
+                  description: "Search query for tools to load.",
+                },
+                limit: {
+                  type: "number",
+                  description: "Maximum number of tools to return.",
+                },
+              },
+              required: ["query"],
+            }) as Record<string, unknown>,
         toolSearch: true,
       });
-    }
-    else if (typeof t.name === "string" && t.type !== "web_search" && t.type !== "image_generation") {
+    } else if (
+      typeof t.name === "string" &&
+      t.type !== "web_search" &&
+      t.type !== "image_generation"
+    ) {
       // Any OTHER named tool (e.g. a native/computer-use tool type opencodex doesn't explicitly
       // model) is client-executed — pass it through as a function so the routed model can read and
       // call it naturally; the bridge relays its call as a function_call. Previously such tools were
@@ -200,10 +270,19 @@ function buildTools(tools: unknown[] | undefined): OcxTool[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
-function ensureAssistantPlaceholder(messages: OcxMessage[], modelId: string, now: number): OcxAssistantMessage {
+function ensureAssistantPlaceholder(
+  messages: OcxMessage[],
+  modelId: string,
+  now: number,
+): OcxAssistantMessage {
   const last = messages[messages.length - 1];
   if (last && last.role === "assistant") return last;
-  const placeholder: OcxAssistantMessage = { role: "assistant", content: [], model: modelId, timestamp: now };
+  const placeholder: OcxAssistantMessage = {
+    role: "assistant",
+    content: [],
+    model: modelId,
+    timestamp: now,
+  };
   messages.push(placeholder);
   return placeholder;
 }
@@ -213,31 +292,53 @@ function ensureAssistantPlaceholder(messages: OcxMessage[], modelId: string, now
  * `input_image` items): returns content parts when any image is present, else a plain joined string.
  * Never inlines an image_url as text (that would explode the token count).
  */
-function outputToToolResultContent(output: string | unknown[] | undefined): string | OcxContentPart[] {
+function outputToToolResultContent(
+  output: string | unknown[] | undefined,
+): string | OcxContentPart[] {
   if (typeof output === "string") return output;
   if (!Array.isArray(output)) return "";
   const parts: OcxContentPart[] = [];
   let hasImage = false;
   for (const raw of output) {
     if (!isObj(raw)) continue;
-    if (raw.type === "output_text" || raw.type === "text" || raw.type === "input_text") {
-      if (typeof raw.text === "string") parts.push({ type: "text", text: raw.text });
+    if (
+      raw.type === "output_text" ||
+      raw.type === "text" ||
+      raw.type === "input_text"
+    ) {
+      if (typeof raw.text === "string")
+        parts.push({ type: "text", text: raw.text });
     } else if (raw.type === "refusal" && typeof raw.refusal === "string") {
       parts.push({ type: "text", text: `[refusal: ${raw.refusal}]` });
-    } else if (raw.type === "input_image" && typeof raw.image_url === "string") {
-      parts.push({ type: "image", imageUrl: raw.image_url, ...(typeof raw.detail === "string" ? { detail: normalizeImageDetail(raw.detail) } : {}) });
+    } else if (
+      raw.type === "input_image" &&
+      typeof raw.image_url === "string"
+    ) {
+      parts.push({
+        type: "image",
+        imageUrl: raw.image_url,
+        ...(typeof raw.detail === "string"
+          ? { detail: normalizeImageDetail(raw.detail) }
+          : {}),
+      });
       hasImage = true;
     } else if (raw.type === "encrypted_content") {
       // codex-rs FunctionCallOutputContentItem::EncryptedContent — opaque to routed models.
       parts.push({ type: "text", text: "[encrypted content omitted]" });
     }
   }
-  if (!hasImage) return parts.map(p => (p.type === "text" ? p.text : "")).join("");
+  if (!hasImage)
+    return parts.map((p) => (p.type === "text" ? p.text : "")).join("");
   return parts;
 }
 
-function toolOutputContainsEncryptedContent(output: string | unknown[] | undefined): boolean {
-  return Array.isArray(output) && output.some(raw => isObj(raw) && raw.type === "encrypted_content");
+function toolOutputContainsEncryptedContent(
+  output: string | unknown[] | undefined,
+): boolean {
+  return (
+    Array.isArray(output) &&
+    output.some((raw) => isObj(raw) && raw.type === "encrypted_content")
+  );
 }
 
 /**
@@ -248,18 +349,30 @@ function normalizeImageDetail(detail: string): string {
   return detail === "original" ? "high" : detail;
 }
 
-function findToolById(messages: OcxMessage[], callId: string): { name: string; namespace?: string } {
+function findToolById(
+  messages: OcxMessage[],
+  callId: string,
+): { name: string; namespace?: string } {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
     if (m.role !== "assistant") continue;
     for (const part of m.content) {
-      if (part.type === "toolCall" && part.id === callId) return { name: part.name, namespace: part.namespace };
+      if (part.type === "toolCall" && part.id === callId)
+        return { name: part.name, namespace: part.namespace };
     }
   }
   return { name: "" };
 }
 
-const REASONING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+const REASONING_EFFORTS = new Set([
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+]);
 
 export function parseRequest(body: unknown): OcxParsedRequest {
   const replayedInputPrefixLength = previousResponseReplayPrefixLength(body);
@@ -273,14 +386,17 @@ export function parseRequest(body: unknown): OcxParsedRequest {
   const systemPrompt: string[] = [];
   // Responses reasoning siblings belong to the following assistant, including across call items.
   // Keep them off the message list until that assistant arrives; turn boundaries clear the array.
-  const pendingReasoning: Array<{ part: OcxThinkingContent; envelopeSigned: boolean }> = [];
+  const pendingReasoning: Array<{
+    part: OcxThinkingContent;
+    envelopeSigned: boolean;
+  }> = [];
   // Assistant placeholder that first folds any pending reasoning into the same turn (official
   // grok-build preserves reasoning across call items; Anthropic replay requires thinking to
   // precede tool_use inside one assistant message).
   const assistantHolderWithReasoning = (): OcxAssistantMessage => {
     const holder = ensureAssistantPlaceholder(messages, data.model, now);
     if (pendingReasoning.length > 0) {
-      holder.content.push(...pendingReasoning.map(entry => entry.part));
+      holder.content.push(...pendingReasoning.map((entry) => entry.part));
       pendingReasoning.length = 0;
     }
     return holder;
@@ -302,7 +418,9 @@ export function parseRequest(body: unknown): OcxParsedRequest {
   } else if (data.input) {
     for (let inputIndex = 0; inputIndex < data.input.length; inputIndex++) {
       const item = data.input[inputIndex];
-      const effectiveType = (item as { type?: string }).type ?? ("role" in item ? "message" : undefined);
+      const effectiveType =
+        (item as { type?: string }).type ??
+        ("role" in item ? "message" : undefined);
 
       if (effectiveType === "compaction_trigger") {
         compactionRequest = true;
@@ -321,7 +439,11 @@ export function parseRequest(body: unknown): OcxParsedRequest {
         continue;
       }
 
-      if (effectiveType === "compaction" || effectiveType === "compaction_summary" || effectiveType === "context_compaction") {
+      if (
+        effectiveType === "compaction" ||
+        effectiveType === "compaction_summary" ||
+        effectiveType === "context_compaction"
+      ) {
         // A stored summary from a previous compaction. Decode our ocx1 envelope into plain text so
         // the routed model keeps the compacted context; real OpenAI-encrypted blobs degrade to a note.
         // `context_compaction` (encrypted_content optional) is codex-rs's local-compaction marker;
@@ -329,13 +451,21 @@ export function parseRequest(body: unknown): OcxParsedRequest {
         // is dropped silently. It must NOT flag _compactionRequest. Only a marker newly appended in
         // this request starts a provider-private context epoch; markers inside the prefix restored by
         // previous_response_id were already acknowledged on the turn that introduced them.
-        if (inputIndex >= replayedInputPrefixLength) contextCompactionBoundary = true;
-        const encrypted = (item as { encrypted_content?: unknown }).encrypted_content;
-        if (effectiveType === "context_compaction" && typeof encrypted !== "string") continue;
+        if (inputIndex >= replayedInputPrefixLength)
+          contextCompactionBoundary = true;
+        const encrypted = (item as { encrypted_content?: unknown })
+          .encrypted_content;
+        if (
+          effectiveType === "context_compaction" &&
+          typeof encrypted !== "string"
+        )
+          continue;
         pendingReasoning.length = 0;
         messages.push({
           role: "user",
-          content: compactionItemToText(typeof encrypted === "string" ? encrypted : undefined),
+          content: compactionItemToText(
+            typeof encrypted === "string" ? encrypted : undefined,
+          ),
           timestamp: now,
         });
         continue;
@@ -369,12 +499,19 @@ export function parseRequest(body: unknown): OcxParsedRequest {
       }
 
       if (effectiveType === "message") {
-        const msg = item as { role?: string; content?: unknown; phase?: "commentary" | "final_answer" };
+        const msg = item as {
+          role?: string;
+          content?: unknown;
+          phase?: "commentary" | "final_answer";
+        };
         switch (msg.role) {
           case "system": {
             pendingReasoning.length = 0;
             const text = inputContentParts(msg.content);
-            const flat = typeof text === "string" ? text : text.map(p => (p.type === "text" ? p.text : "")).join("");
+            const flat =
+              typeof text === "string"
+                ? text
+                : text.map((p) => (p.type === "text" ? p.text : "")).join("");
             if (flat.length > 0) systemPrompt.push(flat);
             break;
           }
@@ -389,9 +526,10 @@ export function parseRequest(body: unknown): OcxParsedRequest {
             const parts = outputTextOf(msg.content);
             messages.push({
               role: "assistant",
-              content: pendingReasoning.length > 0
-                ? [...pendingReasoning.map(entry => entry.part), ...parts]
-                : parts,
+              content:
+                pendingReasoning.length > 0
+                  ? [...pendingReasoning.map((entry) => entry.part), ...parts]
+                  : parts,
               ...(msg.phase ? { phase: msg.phase } : {}),
               model: data.model,
               timestamp: now,
@@ -404,12 +542,21 @@ export function parseRequest(body: unknown): OcxParsedRequest {
       }
 
       if (effectiveType === "reasoning") {
-        const reasoning = item as { id?: string; summary?: { text: string }[]; content?: { text: string }[]; encrypted_content?: string };
-        const fromSummary = (reasoning.summary ?? []).map(c => c.text).join("");
-        const text = fromSummary || (reasoning.content ?? []).map(c => c.text).join("");
-        const envelope = typeof reasoning.encrypted_content === "string"
-          ? decodeReasoningEnvelope(reasoning.encrypted_content)
-          : null;
+        const reasoning = item as {
+          id?: string;
+          summary?: { text: string }[];
+          content?: { text: string }[];
+          encrypted_content?: string;
+        };
+        const fromSummary = (reasoning.summary ?? [])
+          .map((c) => c.text)
+          .join("");
+        const text =
+          fromSummary || (reasoning.content ?? []).map((c) => c.text).join("");
+        const envelope =
+          typeof reasoning.encrypted_content === "string"
+            ? decodeReasoningEnvelope(reasoning.encrypted_content)
+            : null;
         const thinkingText = envelope?.txt || text;
 
         // Native/non-ocxr1 encrypted-only reasoning is opaque here. Do not create a detached
@@ -438,7 +585,13 @@ export function parseRequest(body: unknown): OcxParsedRequest {
       }
 
       if (effectiveType === "function_call") {
-        const call = item as { id?: string; call_id: string; name: string; arguments?: string; namespace?: string };
+        const call = item as {
+          id?: string;
+          call_id: string;
+          name: string;
+          arguments?: string;
+          namespace?: string;
+        };
         // Tolerate empty/non-JSON arguments (e.g. a no-arg tool call serialized as "") instead of
         // throwing — a single poisoned history item would otherwise 400 every subsequent turn.
         let args: Record<string, unknown> = {};
@@ -448,7 +601,9 @@ export function parseRequest(body: unknown): OcxParsedRequest {
             const parsed: unknown = JSON.parse(rawArgs);
             if (isObj(parsed)) args = parsed;
           } catch {
-            console.warn(`[parser] function_call ${call.call_id} has non-JSON arguments; defaulting to {}`);
+            console.warn(
+              `[parser] function_call ${call.call_id} has non-JSON arguments; defaulting to {}`,
+            );
           }
         }
         // Do NOT map Responses item `id` (fc_/ctc_/…) onto `thoughtSignature`. That field is
@@ -456,7 +611,10 @@ export function parseRequest(body: unknown): OcxParsedRequest {
         // thoughtSignature 400s Antigravity (Base64 / TYPE_BYTES). Continuity for CCA comes from
         // the in-process replay cache (and any already-real signature stored on the tool call).
         const toolCall: OcxToolCall = {
-          type: "toolCall", id: call.call_id, name: call.name, arguments: args,
+          type: "toolCall",
+          id: call.call_id,
+          name: call.name,
+          arguments: args,
           ...(call.namespace ? { namespace: call.namespace } : {}),
         };
         assistantHolderWithReasoning().content.push(toolCall);
@@ -464,9 +622,16 @@ export function parseRequest(body: unknown): OcxParsedRequest {
       }
 
       if (effectiveType === "custom_tool_call") {
-        const call = item as { id?: string; call_id: string; name: string; input: string };
+        const call = item as {
+          id?: string;
+          call_id: string;
+          name: string;
+          input: string;
+        };
         const toolCall: OcxToolCall = {
-          type: "toolCall", id: call.call_id, name: call.name,
+          type: "toolCall",
+          id: call.call_id,
+          name: call.name,
           arguments: { input: call.input ?? "" },
           customWireName: call.name,
         };
@@ -477,12 +642,20 @@ export function parseRequest(body: unknown): OcxParsedRequest {
       if (effectiveType === "local_shell_call") {
         // codex-rs LocalShellCall replay: pair it as an assistant toolCall so the subsequent
         // function_call_output (same call_id) doesn't become an orphaned tool result.
-        const call = item as { id?: string; call_id?: string; action?: { type?: string; command?: string[] } };
+        const call = item as {
+          id?: string;
+          call_id?: string;
+          action?: { type?: string; command?: string[] };
+        };
         const callId = call.call_id ?? call.id;
         if (callId) {
-          const command = Array.isArray(call.action?.command) ? call.action.command : [];
+          const command = Array.isArray(call.action?.command)
+            ? call.action.command
+            : [];
           assistantHolderWithReasoning().content.push({
-            type: "toolCall", id: callId, name: "shell",
+            type: "toolCall",
+            id: callId,
+            name: "shell",
             arguments: command.length > 0 ? { command } : {},
           });
         }
@@ -500,10 +673,16 @@ export function parseRequest(body: unknown): OcxParsedRequest {
       if (effectiveType === "tool_search_call") {
         // Preserve the model's prior tool_search call as an assistant tool call so multi-turn
         // history stays complete (otherwise the model re-issues tool_search forever).
-        const call = item as { id?: string; call_id?: string; arguments?: unknown };
+        const call = item as {
+          id?: string;
+          call_id?: string;
+          arguments?: unknown;
+        };
         const callId = call.call_id ?? call.id ?? "";
         assistantHolderWithReasoning().content.push({
-          type: "toolCall", id: callId, name: "tool_search",
+          type: "toolCall",
+          id: callId,
+          name: "tool_search",
           arguments: isObj(call.arguments) ? call.arguments : {},
         });
         continue;
@@ -512,8 +691,14 @@ export function parseRequest(body: unknown): OcxParsedRequest {
       if (effectiveType === "tool_search_output") {
         pendingReasoning.length = 0;
         // Pair the tool_search call with its result so the model sees what was loaded.
-        const out = item as { call_id?: string; status?: string; tools?: unknown[] };
-        const specs = Array.isArray(out.tools) ? (out.tools as Record<string, unknown>[]) : [];
+        const out = item as {
+          call_id?: string;
+          status?: string;
+          tools?: unknown[];
+        };
+        const specs = Array.isArray(out.tools)
+          ? (out.tools as Record<string, unknown>[])
+          : [];
         loadedToolSpecs.push(...specs);
         // List the EXACT wire names the model must call (flattened for namespaced specs), matching
         // how buildTools exposes them — otherwise the model guesses wrong names (e.g. the bare namespace).
@@ -521,21 +706,31 @@ export function parseRequest(body: unknown): OcxParsedRequest {
         for (const spec of specs) {
           if (spec.type === "namespace" && Array.isArray(spec.tools)) {
             for (const inner of spec.tools as Record<string, unknown>[]) {
-              if (typeof inner.name === "string") wireNames.push(namespacedToolName(spec.name as string, inner.name));
+              if (typeof inner.name === "string")
+                wireNames.push(
+                  namespacedToolName(spec.name as string, inner.name),
+                );
             }
           } else if (typeof spec.name === "string") {
             wireNames.push(spec.name);
           }
         }
-        const failed = typeof out.status === "string" && out.status !== "completed" && out.status !== "success";
+        const failed =
+          typeof out.status === "string" &&
+          out.status !== "completed" &&
+          out.status !== "success";
         messages.push({
-          role: "toolResult", toolCallId: out.call_id ?? "", toolName: "tool_search",
-          content: failed && wireNames.length === 0
-            ? `Tool search failed (status: ${out.status}).`
-            : wireNames.length
-              ? `Tool search loaded these tools — they are now in your available tools. Call one by its EXACT name: ${wireNames.join(", ")}.`
-              : "Tool search returned no tools.",
-          isError: failed && wireNames.length === 0, timestamp: now,
+          role: "toolResult",
+          toolCallId: out.call_id ?? "",
+          toolName: "tool_search",
+          content:
+            failed && wireNames.length === 0
+              ? `Tool search failed (status: ${out.status}).`
+              : wireNames.length
+                ? `Tool search loaded these tools — they are now in your available tools. Call one by its EXACT name: ${wireNames.join(", ")}.`
+                : "Tool search returned no tools.",
+          isError: failed && wireNames.length === 0,
+          timestamp: now,
         });
         continue;
       }
@@ -545,10 +740,16 @@ export function parseRequest(body: unknown): OcxParsedRequest {
         const output = item as { call_id: string; output?: string | unknown[] };
         const toolInfo = findToolById(messages, output.call_id);
         messages.push({
-          role: "toolResult", toolCallId: output.call_id,
-          toolName: toolInfo.name, toolNamespace: toolInfo.namespace,
-          content: outputToToolResultContent(output.output), isError: false, timestamp: now,
-          ...(toolOutputContainsEncryptedContent(output.output) ? { containsEncryptedContent: true } : {}),
+          role: "toolResult",
+          toolCallId: output.call_id,
+          toolName: toolInfo.name,
+          toolNamespace: toolInfo.namespace,
+          content: outputToToolResultContent(output.output),
+          isError: false,
+          timestamp: now,
+          ...(toolOutputContainsEncryptedContent(output.output)
+            ? { containsEncryptedContent: true }
+            : {}),
         });
         continue;
       }
@@ -558,12 +759,18 @@ export function parseRequest(body: unknown): OcxParsedRequest {
         const output = item as { call_id: string; output: string | unknown[] };
         const toolInfo = findToolById(messages, output.call_id);
         messages.push({
-          role: "toolResult", toolCallId: output.call_id,
-          toolName: toolInfo.name, toolNamespace: toolInfo.namespace,
+          role: "toolResult",
+          toolCallId: output.call_id,
+          toolName: toolInfo.name,
+          toolNamespace: toolInfo.namespace,
           // Same payload shape as function_call_output (codex-rs FunctionCallOutputPayload):
           // string or content items — normalize arrays instead of leaking raw wire blocks.
-          content: outputToToolResultContent(output.output), isError: false, timestamp: now,
-          ...(toolOutputContainsEncryptedContent(output.output) ? { containsEncryptedContent: true } : {}),
+          content: outputToToolResultContent(output.output),
+          isError: false,
+          timestamp: now,
+          ...(toolOutputContainsEncryptedContent(output.output)
+            ? { containsEncryptedContent: true }
+            : {}),
         });
       }
     }
@@ -571,18 +778,22 @@ export function parseRequest(body: unknown): OcxParsedRequest {
 
   const declaredTools = buildTools(data.tools as unknown[] | undefined) ?? [];
   const loadedTools = buildTools(loadedToolSpecs) ?? [];
-  const loadedToolNames = new Set(loadedTools.map(t => namespacedToolName(t.namespace, t.name)));
+  const loadedToolNames = new Set(
+    loadedTools.map((t) => namespacedToolName(t.namespace, t.name)),
+  );
   const seenTools = new Set<string>();
   const mergedTools = [...declaredTools, ...loadedTools]
-    .filter(t => {
+    .filter((t) => {
       const k = namespacedToolName(t.namespace, t.name);
       if (seenTools.has(k)) return false;
       seenTools.add(k);
       return true;
     })
-    .map(t => loadedToolNames.has(namespacedToolName(t.namespace, t.name))
-      ? { ...t, loadedFromToolSearch: true }
-      : t);
+    .map((t) =>
+      loadedToolNames.has(namespacedToolName(t.namespace, t.name))
+        ? { ...t, loadedFromToolSearch: true }
+        : t,
+    );
   const context: OcxContext = {
     ...(systemPrompt.length > 0 ? { systemPrompt } : {}),
     messages,
@@ -590,36 +801,44 @@ export function parseRequest(body: unknown): OcxParsedRequest {
   };
 
   const options: OcxRequestOptions = {};
-  if (data.max_output_tokens !== undefined) options.maxOutputTokens = data.max_output_tokens;
+  if (data.max_output_tokens !== undefined)
+    options.maxOutputTokens = data.max_output_tokens;
   if (data.temperature !== undefined) options.temperature = data.temperature;
   if (data.top_p !== undefined) options.topP = data.top_p;
   if (data.stop !== undefined && data.stop !== null) {
-    options.stopSequences = typeof data.stop === "string" ? [data.stop] : data.stop;
+    options.stopSequences =
+      typeof data.stop === "string" ? [data.stop] : data.stop;
   }
   const tc = mapToolChoice(data.tool_choice);
   if (tc !== undefined) options.toolChoice = tc;
-  if (data.parallel_tool_calls !== undefined) options.parallelToolCalls = data.parallel_tool_calls;
+  if (data.parallel_tool_calls !== undefined)
+    options.parallelToolCalls = data.parallel_tool_calls;
   // Upstream codex-rs converts "ultra" to "max" at the inference boundary (core/src/client.rs
   // `reasoning_effort_for_request`), so current clients never send it — but a catalog that
   // advertises ultra plus an older/direct caller can. Degrade it to max like upstream instead of
   // silently dropping reasoning altogether.
-  const requestedEffort = data.reasoning?.effort === "ultra" ? "max" : data.reasoning?.effort;
+  const requestedEffort =
+    data.reasoning?.effort === "ultra" ? "max" : data.reasoning?.effort;
   if (requestedEffort && REASONING_EFFORTS.has(requestedEffort)) {
     options.reasoning = requestedEffort;
   }
   const summaryMode = data.reasoning?.summary;
-  if (!summaryMode || summaryMode === "none") options.hideThinkingSummary = true;
-  if (data.presence_penalty !== undefined) options.presencePenalty = data.presence_penalty;
-  if (data.frequency_penalty !== undefined) options.frequencyPenalty = data.frequency_penalty;
+  if (!summaryMode || summaryMode === "none")
+    options.hideThinkingSummary = true;
+  if (data.presence_penalty !== undefined)
+    options.presencePenalty = data.presence_penalty;
+  if (data.frequency_penalty !== undefined)
+    options.frequencyPenalty = data.frequency_penalty;
   if (data.service_tier !== undefined) options.serviceTier = data.service_tier;
-  if (data.prompt_cache_key !== undefined) options.promptCacheKey = data.prompt_cache_key;
+  if (data.prompt_cache_key !== undefined)
+    options.promptCacheKey = data.prompt_cache_key;
 
   // Stash the hosted web_search config (if Codex enabled it) so the proxy can run searches via the
   // gpt-mini sidecar for routed providers. buildTools still drops the hosted tool; the sidecar path
   // re-injects a synthetic function tool only when it will actually handle the call.
   const webSearch = extractHostedWebSearch(data.tools as unknown[] | undefined);
   const imageGen = extractHostedImageGeneration([
-    ...(data.tools as unknown[] ?? []),
+    ...((data.tools as unknown[]) ?? []),
     ...loadedToolSpecs,
   ]);
   // Detect structured-output mode (Responses `text.format`) so the web-search sidecar can render its
@@ -628,12 +847,16 @@ export function parseRequest(body: unknown): OcxParsedRequest {
 
   return {
     modelId: data.model,
-    ...(data.previous_response_id ? { previousResponseId: data.previous_response_id } : {}),
+    ...(data.previous_response_id
+      ? { previousResponseId: data.previous_response_id }
+      : {}),
     context,
     stream: data.stream === true,
     options,
     _rawBody: body,
-    ...(replayedInputPrefixLength > 0 ? { _replayPrefixLen: replayedInputPrefixLength } : {}),
+    ...(replayedInputPrefixLength > 0
+      ? { _replayPrefixLen: replayedInputPrefixLength }
+      : {}),
     ...(webSearch ? { _webSearch: webSearch } : {}),
     ...(imageGen ? { _imageGeneration: imageGen } : {}),
     ...(structuredOutput ? { _structuredOutput: true } : {}),

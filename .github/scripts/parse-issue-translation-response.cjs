@@ -34,7 +34,10 @@ function repairInvalidJsonStringEscapes(text) {
     if (escaped) {
       if ('"\\/bfnrt'.includes(ch)) {
         out += "\\" + ch;
-      } else if (ch === "u" && /^[0-9a-fA-F]{4}$/.test(text.slice(i + 1, i + 5))) {
+      } else if (
+        ch === "u" &&
+        /^[0-9a-fA-F]{4}$/.test(text.slice(i + 1, i + 5))
+      ) {
         out += "\\u";
       } else if (ch === "'") {
         // JS-style apostrophe escape → plain apostrophe in JSON.
@@ -73,7 +76,10 @@ function parseAiResponse(raw) {
   const text = String(raw || "").trim();
   if (!text) return null;
 
-  const unfenced = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
+  const unfenced = text
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/, "")
+    .trim();
   return (
     tryParseJsonObject(text) ||
     tryParseJsonObject(unfenced) ||
@@ -104,7 +110,9 @@ function main() {
   if (!parsed) {
     // Still emit outputs so the workflow can persist rate-limit state.
     // Do not mark the source complete — invalid output must remain retryable.
-    console.warn("::warning::Issue translation AI response was empty or not valid JSON.");
+    console.warn(
+      "::warning::Issue translation AI response was empty or not valid JSON.",
+    );
     writeOutput("requires_translation", "false");
     writeOutput("detected_language", "unknown");
     writeOutput("source_complete", "false");
@@ -114,7 +122,8 @@ function main() {
   // Only boolean false is a completed no-translation decision. Strings/null/numbers
   // must not mark the source complete (remain retryable after cooldown).
   if (parsed.requires_translation === false) {
-    const lang = scrubLine(parsed.detected_language || "English", 64) || "English";
+    const lang =
+      scrubLine(parsed.detected_language || "English", 64) || "English";
     writeOutput("requires_translation", "false");
     writeOutput("detected_language", lang);
     writeOutput("source_complete", "true");
@@ -122,14 +131,17 @@ function main() {
   }
 
   if (parsed.requires_translation !== true) {
-    console.warn("::warning::Issue translation AI response had an invalid requires_translation value.");
+    console.warn(
+      "::warning::Issue translation AI response had an invalid requires_translation value.",
+    );
     writeOutput("requires_translation", "false");
     writeOutput("detected_language", "unknown");
     writeOutput("source_complete", "false");
     return;
   }
 
-  const lang = scrubLine(parsed.detected_language || "non-English", 64) || "non-English";
+  const lang =
+    scrubLine(parsed.detected_language || "non-English", 64) || "non-English";
   const title = scrubLine(parsed.translated_title, 256);
   const body = String(parsed.translated_body || "").replace(
     /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,

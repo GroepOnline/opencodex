@@ -17,22 +17,33 @@ export function LoginUrlBlock({ url }: { url: string }) {
 
   const outcome = outcomeFor(url);
 
-  const label = outcome === "copied"
-    ? t("prov.linkCopied")
-    : outcome === "unavailable"
-      ? t("prov.linkCopyUnavailable")
-      : t("prov.copyLink");
+  const label =
+    outcome === "copied"
+      ? t("prov.linkCopied")
+      : outcome === "unavailable"
+        ? t("prov.linkCopyUnavailable")
+        : t("prov.copyLink");
 
   return (
     <div className="login-url-block">
       <code className="login-url-block-text">{url}</code>
       <div className="login-url-block-actions">
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => copy(url, url)}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() => copy(url, url)}
+        >
           <IconLink style={{ width: 13, height: 13 }} aria-hidden="true" />
           <span aria-live="polite">{label}</span>
         </button>
-        <a href={url} target="_blank" rel="noreferrer" className="login-url-block-open">
-          <IconExternal style={{ width: 13, height: 13 }} aria-hidden="true" /> {t("prov.didntOpen")}
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          className="login-url-block-open"
+        >
+          <IconExternal style={{ width: 13, height: 13 }} aria-hidden="true" />{" "}
+          {t("prov.didntOpen")}
         </a>
       </div>
     </div>

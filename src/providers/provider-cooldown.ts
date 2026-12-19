@@ -32,15 +32,18 @@ function pruneProviderFamilyCooldowns(now: number): void {
   for (const [family, cooldown] of cooldowns) {
     const leaseUntil = cooldown.recoveryLease?.until ?? 0;
     if (
-      cooldown.until + PROVIDER_COOLDOWN_RETENTION_MS <= now
-      && leaseUntil <= now
-    ) cooldowns.delete(family);
+      cooldown.until + PROVIDER_COOLDOWN_RETENTION_MS <= now &&
+      leaseUntil <= now
+    )
+      cooldowns.delete(family);
   }
   if (cooldowns.size <= MAX_DORMANT_PROVIDER_COOLDOWNS) return;
 
   const dormant = [...cooldowns.entries()]
-    .filter(([, cooldown]) =>
-      cooldown.until <= now && (cooldown.recoveryLease?.until ?? 0) <= now)
+    .filter(
+      ([, cooldown]) =>
+        cooldown.until <= now && (cooldown.recoveryLease?.until ?? 0) <= now,
+    )
     .sort((a, b) => a[1].until - b[1].until);
   for (const [family] of dormant) {
     if (cooldowns.size <= MAX_DORMANT_PROVIDER_COOLDOWNS) break;
@@ -59,14 +62,18 @@ export function providerCooldownFamily(
 ): string | null {
   const name = providerName.toLowerCase();
   const host = (() => {
-    try { return new URL(provider?.baseUrl ?? "").hostname.toLowerCase(); }
-    catch { return ""; }
+    try {
+      return new URL(provider?.baseUrl ?? "").hostname.toLowerCase();
+    } catch {
+      return "";
+    }
   })();
-  const azure = provider?.adapter === "azure-openai"
-    || name.includes("azure")
-    || host.endsWith(".azure.com")
-    || host.endsWith(".azure.net")
-    || host.endsWith(".openai.azure.com");
+  const azure =
+    provider?.adapter === "azure-openai" ||
+    name.includes("azure") ||
+    host.endsWith(".azure.com") ||
+    host.endsWith(".azure.net") ||
+    host.endsWith(".openai.azure.com");
   if (!azure) return null;
   // Azure quotas are shared across deployments on one resource, not across every
   // Azure resource in this process. The normalized origin is the narrowest stable
@@ -81,10 +88,14 @@ export function coolProviderFamilyAfter429(
   retryAfter: string | null | undefined,
   now = Date.now(),
 ): void {
-  const family = providerCooldownFamily(providerName, config.providers[providerName]);
+  const family = providerCooldownFamily(
+    providerName,
+    config.providers[providerName],
+  );
   if (!family) return;
   pruneProviderFamilyCooldowns(now);
-  const duration = parseRetryAfterMs(retryAfter, now) ?? DEFAULT_PROVIDER_COOLDOWN_MS;
+  const duration =
+    parseRetryAfterMs(retryAfter, now) ?? DEFAULT_PROVIDER_COOLDOWN_MS;
   const until = now + Math.min(Math.max(duration, 1), MAX_PROVIDER_COOLDOWN_MS);
   const previous = cooldowns.get(family);
   if (!previous || previous.until < until) cooldowns.set(family, { until });
@@ -95,7 +106,10 @@ export function acquireProviderFamilyAdmission(
   providerName: string,
   now = Date.now(),
 ): ProviderFamilyAdmission {
-  const family = providerCooldownFamily(providerName, config.providers[providerName]);
+  const family = providerCooldownFamily(
+    providerName,
+    config.providers[providerName],
+  );
   if (!family) return { allowed: true };
   const cooldown = cooldowns.get(family);
   if (!cooldown) return { allowed: true };
@@ -114,12 +128,14 @@ export function isProviderFamilyCooling(
   providerName: string,
   now = Date.now(),
 ): boolean {
-  const family = providerCooldownFamily(providerName, config.providers[providerName]);
+  const family = providerCooldownFamily(
+    providerName,
+    config.providers[providerName],
+  );
   if (!family) return false;
   const cooldown = cooldowns.get(family);
   if (!cooldown) return false;
-  return cooldown.until > now
-    || (cooldown.recoveryLease?.until ?? 0) > now;
+  return cooldown.until > now || (cooldown.recoveryLease?.until ?? 0) > now;
 }
 
 export function settleProviderFamilyRecovery(

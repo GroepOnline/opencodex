@@ -7,7 +7,9 @@ export class RoutedModelInactivityError extends Error {
   readonly timeoutMs: number;
 
   constructor(timeoutMs: number) {
-    super(`Routed model generation timeout after ${timeoutMs}ms without response bytes during web-search`);
+    super(
+      `Routed model generation timeout after ${timeoutMs}ms without response bytes during web-search`,
+    );
     this.name = "RoutedModelInactivityError";
     this.timeoutMs = timeoutMs;
   }
@@ -43,14 +45,22 @@ interface PendingDelivery {
 class ProgressHandoff {
   private semantic: PendingDelivery | undefined;
   private progress = false;
-  private receiver: { resolve: Resolver<IteratorResult<AdapterEvent>>; reject: (reason: unknown) => void } | undefined;
+  private receiver:
+    | {
+        resolve: Resolver<IteratorResult<AdapterEvent>>;
+        reject: (reason: unknown) => void;
+      }
+    | undefined;
   private ended = false;
   private failed = false;
   private failure: unknown | undefined;
 
   async deliver(event: AdapterEvent): Promise<void> {
     if (this.failed) throw this.failure;
-    if (this.ended) throw new WebSearchStreamProtocolError("event delivered after collector closed");
+    if (this.ended)
+      throw new WebSearchStreamProtocolError(
+        "event delivered after collector closed",
+      );
 
     if (this.receiver) {
       const receiver = this.receiver;
@@ -109,7 +119,9 @@ class ProgressHandoff {
     if (this.ended || this.failed) return;
     this.ended = true;
     this.progress = false;
-    this.semantic?.reject(new WebSearchStreamProtocolError("collector closed with a pending event"));
+    this.semantic?.reject(
+      new WebSearchStreamProtocolError("collector closed with a pending event"),
+    );
     this.semantic = undefined;
     this.receiver?.resolve({ done: true, value: undefined });
     this.receiver = undefined;
@@ -134,14 +146,19 @@ export async function* parseStreamWithProgress(
   parseStream: ParseStream,
   options: ParseStreamWithProgressOptions,
 ): AsyncGenerator<AdapterEvent> {
-  const inactivityTimeoutMs = normalizeTimeout(options.inactivityTimeoutMs, "inactivityTimeoutMs");
+  const inactivityTimeoutMs = normalizeTimeout(
+    options.inactivityTimeoutMs,
+    "inactivityTimeoutMs",
+  );
   const postTerminalDrainTimeoutMs = normalizeTimeout(
-    options.postTerminalDrainTimeoutMs ?? DEFAULT_POST_TERMINAL_DRAIN_TIMEOUT_MS,
+    options.postTerminalDrainTimeoutMs ??
+      DEFAULT_POST_TERMINAL_DRAIN_TIMEOUT_MS,
     "postTerminalDrainTimeoutMs",
   );
   const handoff = new ProgressHandoff();
   const reader = response.body?.getReader();
-  if (!reader) throw new WebSearchStreamProtocolError("upstream response has no body");
+  if (!reader)
+    throw new WebSearchStreamProtocolError("upstream response has no body");
 
   let inactivityTimer: ReturnType<typeof setTimeout> | undefined;
   let tappedController: ReadableStreamDefaultController<Uint8Array> | undefined;
@@ -151,7 +168,9 @@ export async function* parseStreamWithProgress(
   let detachAbort = (): void => {};
   let stopSignalled = false;
   let signalStop!: (reason: unknown) => void;
-  const stopped = new Promise<unknown>(resolve => { signalStop = resolve; });
+  const stopped = new Promise<unknown>((resolve) => {
+    signalStop = resolve;
+  });
 
   const clearInactivity = (): void => {
     if (inactivityTimer !== undefined) clearTimeout(inactivityTimer);
@@ -161,7 +180,9 @@ export async function* parseStreamWithProgress(
   const cancelReader = (reason: unknown): void => {
     try {
       void reader.cancel(reason).catch(() => {});
-    } catch { /* reader cancellation is best-effort and must never replace the foreground outcome */ }
+    } catch {
+      /* reader cancellation is best-effort and must never replace the foreground outcome */
+    }
   };
 
   const closeIterator = (): void => {
@@ -170,7 +191,9 @@ export async function* parseStreamWithProgress(
     try {
       const returned = iterator.return(undefined);
       void returned.catch(() => {});
-    } catch { /* iterator return is best-effort and must never delay foreground failure */ }
+    } catch {
+      /* iterator return is best-effort and must never delay foreground failure */
+    }
   };
 
   const stop = (reason: unknown): void => {
@@ -189,48 +212,59 @@ export async function* parseStreamWithProgress(
     detachAbort();
     stop(reason);
     handoff.fail(reason);
-    try { tappedController?.error(reason); } catch { /* already closed/cancelled */ }
+    try {
+      tappedController?.error(reason);
+    } catch {
+      /* already closed/cancelled */
+    }
     cancelReader(reason);
   };
 
   const resetInactivity = (): void => {
     if (settled) return;
     clearInactivity();
-    inactivityTimer = setTimeout(() => fail(new RoutedModelInactivityError(inactivityTimeoutMs)), inactivityTimeoutMs);
+    inactivityTimer = setTimeout(
+      () => fail(new RoutedModelInactivityError(inactivityTimeoutMs)),
+      inactivityTimeoutMs,
+    );
   };
 
   const onAbort = (): void => fail(options.signal?.reason);
-  detachAbort = (): void => options.signal?.removeEventListener("abort", onAbort);
+  detachAbort = (): void =>
+    options.signal?.removeEventListener("abort", onAbort);
   if (options.signal?.aborted) fail(options.signal.reason);
   else options.signal?.addEventListener("abort", onAbort, { once: true });
 
-  const tappedBody = new ReadableStream<Uint8Array>({
-    start(controller) {
-      tappedController = controller;
-    },
-    async pull(controller) {
-      try {
-        while (!settled) {
-          const result = await reader.read();
-          if (result.done) {
-            controller.close();
+  const tappedBody = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        tappedController = controller;
+      },
+      async pull(controller) {
+        try {
+          while (!settled) {
+            const result = await reader.read();
+            if (result.done) {
+              controller.close();
+              return;
+            }
+            if (result.value.byteLength === 0) continue;
+            resetInactivity();
+            handoff.offerProgress();
+            controller.enqueue(result.value);
             return;
           }
-          if (result.value.byteLength === 0) continue;
-          resetInactivity();
-          handoff.offerProgress();
-          controller.enqueue(result.value);
-          return;
+        } catch (error) {
+          fail(error);
         }
-      } catch (error) {
-        fail(error);
-      }
+      },
+      cancel(reason) {
+        cancelReader(reason);
+        closeIterator();
+      },
     },
-    cancel(reason) {
-      cancelReader(reason);
-      closeIterator();
-    },
-  }, { highWaterMark: 0 });
+    { highWaterMark: 0 },
+  );
 
   const tappedResponse = new Response(tappedBody, {
     status: response.status,
@@ -241,7 +275,8 @@ export async function* parseStreamWithProgress(
   resetInactivity();
 
   const parserPump = (async (): Promise<void> => {
-    let heldTerminal: Extract<AdapterEvent, { type: "done" | "incomplete" }> | undefined;
+    let heldTerminal:
+      Extract<AdapterEvent, { type: "done" | "incomplete" }> | undefined;
     try {
       iterator = parseStream(tappedResponse);
       if (settled) {
@@ -253,13 +288,25 @@ export async function* parseStreamWithProgress(
         if (heldTerminal) {
           let drainTimer: ReturnType<typeof setTimeout> | undefined;
           const drainTimeout = new Promise<never>((_, reject) => {
-            drainTimer = setTimeout(() => reject(new WebSearchStreamProtocolError(
-              `adapter did not return within ${postTerminalDrainTimeoutMs}ms after ${heldTerminal?.type ?? "terminal event"}`,
-            )), postTerminalDrainTimeoutMs);
+            drainTimer = setTimeout(
+              () =>
+                reject(
+                  new WebSearchStreamProtocolError(
+                    `adapter did not return within ${postTerminalDrainTimeoutMs}ms after ${heldTerminal?.type ?? "terminal event"}`,
+                  ),
+                ),
+              postTerminalDrainTimeoutMs,
+            );
           });
-          const stoppedDuringDrain = stopped.then(reason => { throw reason; });
+          const stoppedDuringDrain = stopped.then((reason) => {
+            throw reason;
+          });
           try {
-            result = await Promise.race([iterator.next(), drainTimeout, stoppedDuringDrain]);
+            result = await Promise.race([
+              iterator.next(),
+              drainTimeout,
+              stoppedDuringDrain,
+            ]);
           } finally {
             if (drainTimer !== undefined) clearTimeout(drainTimer);
           }
@@ -268,7 +315,10 @@ export async function* parseStreamWithProgress(
         }
 
         if (result.done) {
-          if (!heldTerminal) throw new WebSearchStreamProtocolError("adapter returned without a terminal event");
+          if (!heldTerminal)
+            throw new WebSearchStreamProtocolError(
+              "adapter returned without a terminal event",
+            );
           await handoff.deliver(heldTerminal);
           if (!settled) {
             settled = true;
@@ -299,11 +349,13 @@ export async function* parseStreamWithProgress(
         await handoff.deliver(event);
       }
     } catch (error) {
-      fail(error instanceof WebSearchStreamProtocolError
-        ? error
-        : new WebSearchStreamProtocolError(
-          `adapter threw${heldTerminal ? " after its terminal event" : ""}: ${error instanceof Error ? error.message : String(error)}`,
-        ));
+      fail(
+        error instanceof WebSearchStreamProtocolError
+          ? error
+          : new WebSearchStreamProtocolError(
+              `adapter threw${heldTerminal ? " after its terminal event" : ""}: ${error instanceof Error ? error.message : String(error)}`,
+            ),
+      );
     }
   })();
   // The foreground intentionally never awaits this task during cancellation; keep every rejection observed.
@@ -326,6 +378,10 @@ export async function* parseStreamWithProgress(
       cancelReader(reason);
     }
     closeIterator();
-    try { reader.releaseLock(); } catch { /* an outstanding read may still own the lock */ }
+    try {
+      reader.releaseLock();
+    } catch {
+      /* an outstanding read may still own the lock */
+    }
   }
 }

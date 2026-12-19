@@ -32,13 +32,23 @@ export interface LaneView<T extends LaneModel> {
   noMatch: boolean;
 }
 
-export function laneView<T extends LaneModel>(models: T[], search: string, limit: number): LaneView<T> {
+export function laneView<T extends LaneModel>(
+  models: T[],
+  search: string,
+  limit: number,
+): LaneView<T> {
   const query = search.trim().toLowerCase();
   const matched = query
-    ? models.filter(model => model.label.toLowerCase().includes(query) || model.route.toLowerCase().includes(query))
+    ? models.filter(
+        (model) =>
+          model.label.toLowerCase().includes(query) ||
+          model.route.toLowerCase().includes(query),
+      )
     : models;
   // Stable partition: available first, server order preserved inside each half.
-  const ordered = matched.toSorted((a, b) => Number(!a.available) - Number(!b.available));
+  const ordered = matched.toSorted(
+    (a, b) => Number(!a.available) - Number(!b.available),
+  );
   const shown = ordered.slice(0, limit);
   return {
     total: models.length,
@@ -56,7 +66,9 @@ export function laneView<T extends LaneModel>(models: T[], search: string, limit
  * default made the vertical stack taller than the viewport once a family filled up, so the
  * page now opens compact and every list is one click away.
  */
-export function defaultCollapsedFamilies(counts: Readonly<Record<string, number>>): Set<string> {
+export function defaultCollapsedFamilies(
+  counts: Readonly<Record<string, number>>,
+): Set<string> {
   return new Set(Object.keys(counts));
 }
 
@@ -67,6 +79,9 @@ export function defaultCollapsedFamilies(counts: Readonly<Record<string, number>
  * user opens the page to change, so putting it behind a second click would fail the
  * discoverability test progressive disclosure exists to pass.
  */
-export function rowStartsOpen(route: string, familyDefault: string | null): boolean {
+export function rowStartsOpen(
+  route: string,
+  familyDefault: string | null,
+): boolean {
   return familyDefault !== null && route === familyDefault;
 }

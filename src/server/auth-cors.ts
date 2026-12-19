@@ -340,9 +340,9 @@ export function assertServerAuthConfig(config: OcxConfig): void {
 
 function secretEquals(actual: string, expected: string | undefined): boolean {
   if (!expected) return false;
-  const actualDigest = createHash("sha256").update(actual, "utf8").digest();
-  const expectedDigest = createHash("sha256").update(expected, "utf8").digest();
-  return timingSafeEqual(actualDigest, expectedDigest);
+  const a = Buffer.from(actual, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length ? timingSafeEqual(a, b) : !timingSafeEqual(b, b);
 }
 
 /** Whether `token` is a data-plane admission secret. */

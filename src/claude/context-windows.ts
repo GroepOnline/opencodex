@@ -36,7 +36,10 @@ export interface AutoContextMode {
   compactWindow: number;
 }
 
-export const AUTO_CONTEXT_OFF: AutoContextMode = { enabled: false, compactWindow: AUTO_COMPACT_WINDOW_DEFAULT };
+export const AUTO_CONTEXT_OFF: AutoContextMode = {
+  enabled: false,
+  compactWindow: AUTO_COMPACT_WINDOW_DEFAULT,
+};
 
 interface AutoContextConfigSlice {
   autoContext?: boolean;
@@ -45,7 +48,11 @@ interface AutoContextConfigSlice {
 }
 
 function inAutoCompactRange(value: number): boolean {
-  return Number.isInteger(value) && value >= AUTO_COMPACT_WINDOW_MIN && value <= AUTO_COMPACT_WINDOW_MAX;
+  return (
+    Number.isInteger(value) &&
+    value >= AUTO_COMPACT_WINDOW_MIN &&
+    value <= AUTO_COMPACT_WINDOW_MAX
+  );
 }
 
 /**
@@ -60,16 +67,25 @@ function inAutoCompactRange(value: number): boolean {
  * the model's context window or eligibility for [1m]. Out-of-range CONFIG values
  * fall back to the 350k default (the management API rejects them; this guards hand-edits).
  */
-export function resolveAutoContext(claudeCode: AutoContextConfigSlice | undefined, envOverride?: string): AutoContextMode {
+export function resolveAutoContext(
+  claudeCode: AutoContextConfigSlice | undefined,
+  envOverride?: string,
+): AutoContextMode {
   if (claudeCode?.autoContext === false) return AUTO_CONTEXT_OFF;
   const maxCtx = claudeCode?.maxContextTokens;
-  if (typeof maxCtx === "number" && Number.isFinite(maxCtx) && maxCtx > 0) return AUTO_CONTEXT_OFF;
+  if (typeof maxCtx === "number" && Number.isFinite(maxCtx) && maxCtx > 0)
+    return AUTO_CONTEXT_OFF;
   if (typeof envOverride === "string" && envOverride !== "") {
     const parsed = Number(envOverride);
-    return inAutoCompactRange(parsed) ? { enabled: true, compactWindow: parsed } : AUTO_CONTEXT_OFF;
+    return inAutoCompactRange(parsed)
+      ? { enabled: true, compactWindow: parsed }
+      : AUTO_CONTEXT_OFF;
   }
   const raw = claudeCode?.autoCompactWindow;
-  const compactWindow = typeof raw === "number" && inAutoCompactRange(raw) ? raw : AUTO_COMPACT_WINDOW_DEFAULT;
+  const compactWindow =
+    typeof raw === "number" && inAutoCompactRange(raw)
+      ? raw
+      : AUTO_COMPACT_WINDOW_DEFAULT;
   return { enabled: true, compactWindow };
 }
 
@@ -77,8 +93,15 @@ export function resolveAutoContext(claudeCode: AutoContextConfigSlice | undefine
  * [1m] asserts a full 1M client context, so only an authoritative >=1M window earns it.
  * The auto-context argument is retained for callers; compaction cannot enlarge a window.
  */
-export function shouldMarkOneMillion(window: number | undefined, _auto: AutoContextMode): boolean {
-  return typeof window === "number" && Number.isFinite(window) && window >= ONE_MILLION;
+export function shouldMarkOneMillion(
+  window: number | undefined,
+  _auto: AutoContextMode,
+): boolean {
+  return (
+    typeof window === "number" &&
+    Number.isFinite(window) &&
+    window >= ONE_MILLION
+  );
 }
 
 export function buildClaudeContextWindows(
@@ -100,7 +123,8 @@ export function buildClaudeContextWindows(
   // Bare routed ids are registered only when unambiguous across providers (audit
   // 021 #5) — natives are registered first, so a native slug always wins the bare key.
   const bareCounts = new Map<string, number>();
-  for (const m of routedModels) bareCounts.set(m.id, (bareCounts.get(m.id) ?? 0) + 1);
+  for (const m of routedModels)
+    bareCounts.set(m.id, (bareCounts.get(m.id) ?? 0) + 1);
   for (const m of routedModels) {
     const window = m.contextWindow;
     if (typeof window !== "number" || window <= 0) continue;
@@ -127,7 +151,11 @@ function bareSelector(value: string): string {
  * alive). Auto-context does not broaden eligibility. Already-marked user selectors
  * pass through for compatibility; unknown selectors stay untouched.
  */
-export function withOneMillionMarker(selector: string | undefined, windows: Record<string, number>, auto: AutoContextMode = AUTO_CONTEXT_OFF): string | undefined {
+export function withOneMillionMarker(
+  selector: string | undefined,
+  windows: Record<string, number>,
+  auto: AutoContextMode = AUTO_CONTEXT_OFF,
+): string | undefined {
   if (!selector) return selector;
   if (hasOneMillionMarker(selector)) return selector;
   const window = windows[bareSelector(selector)];
@@ -148,7 +176,16 @@ export interface ClaudeTierModels {
  * value injected into BOTH haiku variables.
  */
 export function effectiveModelEnv(
-  claudeCode: { model?: string; smallFastModel?: string; tierModels?: ClaudeTierModels; autoContext?: boolean; autoCompactWindow?: number; maxContextTokens?: number } | undefined,
+  claudeCode:
+    | {
+        model?: string;
+        smallFastModel?: string;
+        tierModels?: ClaudeTierModels;
+        autoContext?: boolean;
+        autoCompactWindow?: number;
+        maxContextTokens?: number;
+      }
+    | undefined,
   windows: Record<string, number>,
   autoOverride?: AutoContextMode,
 ): Record<string, string> {
@@ -162,7 +199,8 @@ export function effectiveModelEnv(
   set("ANTHROPIC_DEFAULT_OPUS_MODEL", claudeCode?.tierModels?.opus);
   set("ANTHROPIC_DEFAULT_SONNET_MODEL", claudeCode?.tierModels?.sonnet);
   set("ANTHROPIC_DEFAULT_FABLE_MODEL", claudeCode?.tierModels?.fable);
-  const effectiveHaiku = claudeCode?.tierModels?.haiku ?? claudeCode?.smallFastModel;
+  const effectiveHaiku =
+    claudeCode?.tierModels?.haiku ?? claudeCode?.smallFastModel;
   set("ANTHROPIC_DEFAULT_HAIKU_MODEL", effectiveHaiku);
   set("ANTHROPIC_SMALL_FAST_MODEL", effectiveHaiku);
   return out;
@@ -176,7 +214,9 @@ export async function boundedContextWindows(
   try {
     return await Promise.race([
       acquire(),
-      new Promise<null>(resolve => setTimeout(() => resolve(null), timeoutMs)),
+      new Promise<null>((resolve) =>
+        setTimeout(() => resolve(null), timeoutMs),
+      ),
     ]);
   } catch {
     return null;

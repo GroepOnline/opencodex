@@ -31,11 +31,11 @@ do not fall through to one another.
 3. **Built-in prefix patterns** — the id is matched against known model-family prefixes, then routed
    to a configured provider of that name (or name-prefix):
 
-   | Prefixes | Provider |
-   | --- | --- |
-   | `claude-`, `claude-sonnet-`, `claude-opus-`, `claude-haiku-` | `anthropic` |
-   | `gpt-`, `o1-`, `o3-`, `o4-` | bare ids use the configured `openai` account mode; use `openai-apikey/` for API-key transport |
-   | `llama-`, `mixtral-`, `gemma-` | `groq` |
+   | Prefixes                                                     | Provider                                                                                      |
+   | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+   | `claude-`, `claude-sonnet-`, `claude-opus-`, `claude-haiku-` | `anthropic`                                                                                   |
+   | `gpt-`, `o1-`, `o3-`, `o4-`                                  | bare ids use the configured `openai` account mode; use `openai-apikey/` for API-key transport |
+   | `llama-`, `mixtral-`, `gemma-`                               | `groq`                                                                                        |
 
    This matcher is name-based and, unlike the `defaultModel` / `models[]` scans, currently does not
    filter a matching provider whose `disabled` flag is true.

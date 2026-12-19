@@ -10,7 +10,9 @@ const DEFAULT_INTERVAL_MS = 60 * 60 * 1000; // 1h
 let timer: ReturnType<typeof setInterval> | null = null;
 let startupTimer: ReturnType<typeof setTimeout> | null = null;
 
-export function startStorageCleanupScheduler(intervalMs = DEFAULT_INTERVAL_MS): void {
+export function startStorageCleanupScheduler(
+  intervalMs = DEFAULT_INTERVAL_MS,
+): void {
   if (timer) return;
   timer = setInterval(() => {
     maybeRequestStorageCleanupPolicyRun("schedule");

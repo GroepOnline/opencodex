@@ -1,9 +1,11 @@
 import { redactSecretString } from "../../lib/redact";
 
-const ABSOLUTE_PATH_PATTERN = /(?:\/Users\/[^ "';,]+|\/home\/[^ "';,]+|[A-Za-z]:\\Users\\[^ "';,]+)/g;
+const ABSOLUTE_PATH_PATTERN =
+  /(?:\/Users\/[^ "';,]+|\/home\/[^ "';,]+|[A-Za-z]:\\Users\\[^ "';,]+)/g;
 // Cursor error messages can contain raw credential key=value pairs beyond what the shared
 // redactSecretString covers. We handle the additional transport-specific patterns locally.
-const CURSOR_CREDENTIAL_PATTERN = /\b(authorization|auth[_-]?token|cursor[_-]?token)=([^&\s"',;]+)/gi;
+const CURSOR_CREDENTIAL_PATTERN =
+  /\b(authorization|auth[_-]?token|cursor[_-]?token)=([^&\s"',;]+)/gi;
 
 function sanitize(value: string): string {
   return redactSecretString(value)
@@ -33,7 +35,10 @@ function errorCode(value: unknown): string {
 const CURSOR_RETRY_AFTER_KEY = "ocxCursorRetryAfter";
 
 /** Attach an upstream `Retry-After` to a Cursor error, leaving an existing value untouched. */
-export function attachCursorRetryAfter<T>(error: T, retryAfter: string | null | undefined): T {
+export function attachCursorRetryAfter<T>(
+  error: T,
+  retryAfter: string | null | undefined,
+): T {
   if (typeof error !== "object" || !error) return error;
   if (typeof retryAfter !== "string" || retryAfter.trim() === "") return error;
   const target = error as Record<string, unknown>;
@@ -79,7 +84,13 @@ export function isCursorInvalidArgumentError(value: unknown): boolean {
   return message.includes("invalid_argument");
 }
 
-const QUOTA_RATE_CUES = ["too many requests", "quota", "rate limit", "rate-limit", "throttl"];
+const QUOTA_RATE_CUES = [
+  "too many requests",
+  "quota",
+  "rate limit",
+  "rate-limit",
+  "throttl",
+];
 const REQUEST_TOO_LARGE_PATTERNS: (string | RegExp)[] = [
   "tool catalog too large",
   "tool registration too large",
@@ -101,9 +112,11 @@ const REQUEST_TOO_LARGE_PATTERNS: (string | RegExp)[] = [
  * exhausted" is rate limiting, not a too-large request, even though it mentions the catalog.
  */
 export function isCursorRequestTooLargeDetail(lowerMessage: string): boolean {
-  if (QUOTA_RATE_CUES.some(cue => lowerMessage.includes(cue))) return false;
-  return REQUEST_TOO_LARGE_PATTERNS.some(pattern =>
-    typeof pattern === "string" ? lowerMessage.includes(pattern) : pattern.test(lowerMessage),
+  if (QUOTA_RATE_CUES.some((cue) => lowerMessage.includes(cue))) return false;
+  return REQUEST_TOO_LARGE_PATTERNS.some((pattern) =>
+    typeof pattern === "string"
+      ? lowerMessage.includes(pattern)
+      : pattern.test(lowerMessage),
   );
 }
 
@@ -136,7 +149,8 @@ export function classifyCursorError(message: string): string {
     lower.includes("rate-limit") ||
     lower.includes("too many requests") ||
     lower.includes("throttling")
-  ) return "Cursor rate limit exceeded";
+  )
+    return "Cursor rate limit exceeded";
 
   if (
     lower.includes("unauthenticated") ||
@@ -148,14 +162,16 @@ export function classifyCursorError(message: string): string {
     lower.includes("expired token") ||
     lower.includes("authentication") ||
     lower.includes("access denied")
-  ) return "Cursor authentication failed";
+  )
+    return "Cursor authentication failed";
 
   if (
     lower.includes("unavailable") ||
     lower.includes("overloaded") ||
     lower.includes("temporarily") ||
     lower.includes("server is busy")
-  ) return "Cursor server overloaded";
+  )
+    return "Cursor server overloaded";
 
   if (
     lower.includes("invalid") ||
@@ -163,14 +179,16 @@ export function classifyCursorError(message: string): string {
     lower.includes("unsupported") ||
     lower.includes("malformed") ||
     lower.includes("unimplemented")
-  ) return "Cursor invalid request";
+  )
+    return "Cursor invalid request";
 
   if (
     lower.includes("timed out") ||
     lower.includes("timeout") ||
     lower.includes("etimedout") ||
     lower.includes("deadline")
-  ) return "Cursor request timed out";
+  )
+    return "Cursor request timed out";
 
   if (
     lower.includes("econnreset") ||
@@ -179,7 +197,8 @@ export function classifyCursorError(message: string): string {
     lower.includes("nghttp2") ||
     lower.includes("socket hang up") ||
     lower.includes("connection reset")
-  ) return "Cursor connection failed";
+  )
+    return "Cursor connection failed";
 
   return "Cursor upstream error";
 }

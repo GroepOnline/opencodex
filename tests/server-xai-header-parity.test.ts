@@ -6,9 +6,13 @@ import { saveConfig } from "../src/config";
 import { deriveXaiConvId } from "../src/providers/xai-transport";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
-const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_V4 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CONV_KEY = "server-parity-conversation";
 
 let testDir = "";
@@ -76,7 +80,13 @@ describe("xAI headers through /v1/responses", () => {
           object: "chat.completion",
           created: 1,
           model: "grok-test",
-          choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "ok" },
+              finish_reason: "stop",
+            },
+          ],
           usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
         });
       }
@@ -107,7 +117,11 @@ describe("xAI headers through /v1/responses", () => {
       if (url === "https://api.x.ai/v1/chat/completions") {
         accepted = true;
         return new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+          init?.signal?.addEventListener(
+            "abort",
+            () => reject(init.signal?.reason),
+            { once: true },
+          );
         });
       }
       return originalFetch(input, init);
@@ -118,7 +132,9 @@ describe("xAI headers through /v1/responses", () => {
       const response = await post(String(server.url));
       expect(accepted).toBe(true);
       expect(response.status).toBe(502);
-      expect(await response.text()).toContain("Provider connect timeout after 25ms");
+      expect(await response.text()).toContain(
+        "Provider connect timeout after 25ms",
+      );
     } finally {
       await server.stop(true);
     }

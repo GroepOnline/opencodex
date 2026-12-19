@@ -21,7 +21,10 @@ import {
   reconcileMainCodexAccountRuntimeState,
   resetMainCodexAccountIdentityTrackingForTests,
 } from "../src/codex/account-lifecycle";
-import { MAIN_CODEX_ACCOUNT_ID, setMainAccountPlan } from "../src/codex/main-account";
+import {
+  MAIN_CODEX_ACCOUNT_ID,
+  setMainAccountPlan,
+} from "../src/codex/main-account";
 import { saveCodexAccountCredential } from "../src/codex/account-store";
 import {
   clearAccountNeedsReauth,
@@ -45,7 +48,9 @@ function writeMainAuth(): void {
   mkdirSync(CODEX_DIR, { recursive: true });
   writeFileSync(
     join(CODEX_DIR, "auth.json"),
-    JSON.stringify({ tokens: { access_token: "main_access", account_id: "main_acct" } }),
+    JSON.stringify({
+      tokens: { access_token: "main_access", account_id: "main_acct" },
+    }),
   );
 }
 
@@ -76,7 +81,8 @@ describe("main account rotation (Option A)", () => {
   beforeEach(() => {
     prevOpencodexHome = process.env.OPENCODEX_HOME;
     prevCodexHome = process.env.CODEX_HOME;
-    for (const d of [STORE_DIR, CODEX_DIR]) if (existsSync(d)) rmSync(d, { recursive: true });
+    for (const d of [STORE_DIR, CODEX_DIR])
+      if (existsSync(d)) rmSync(d, { recursive: true });
     mkdirSync(STORE_DIR, { recursive: true });
     process.env.OPENCODEX_HOME = STORE_DIR;
     process.env.CODEX_HOME = CODEX_DIR;
@@ -86,7 +92,8 @@ describe("main account rotation (Option A)", () => {
     clearMainAccountInfoCache();
     resetMainCodexAccountIdentityTrackingForTests();
     setMainAccountPlan(null);
-    for (const id of ["a", "b", MAIN_CODEX_ACCOUNT_ID]) clearAccountNeedsReauth(id);
+    for (const id of ["a", "b", MAIN_CODEX_ACCOUNT_ID])
+      clearAccountNeedsReauth(id);
     saveCred("a");
     saveCred("b");
     writeMainAuth();
@@ -99,24 +106,34 @@ describe("main account rotation (Option A)", () => {
     clearMainAccountInfoCache();
     resetMainCodexAccountIdentityTrackingForTests();
     setMainAccountPlan(null);
-    for (const id of ["a", "b", MAIN_CODEX_ACCOUNT_ID]) clearAccountNeedsReauth(id);
-    for (const d of [STORE_DIR, CODEX_DIR]) if (existsSync(d)) rmSync(d, { recursive: true });
-    if (prevOpencodexHome === undefined) delete process.env.OPENCODEX_HOME; else process.env.OPENCODEX_HOME = prevOpencodexHome;
-    if (prevCodexHome === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = prevCodexHome;
+    for (const id of ["a", "b", MAIN_CODEX_ACCOUNT_ID])
+      clearAccountNeedsReauth(id);
+    for (const d of [STORE_DIR, CODEX_DIR])
+      if (existsSync(d)) rmSync(d, { recursive: true });
+    if (prevOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
+    else process.env.OPENCODEX_HOME = prevOpencodexHome;
+    if (prevCodexHome === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = prevCodexHome;
   });
 
   test("main account is usable when ~/.codex/auth.json token is present", () => {
-    expect(isCodexAccountUsable(makeConfig(), MAIN_CODEX_ACCOUNT_ID)).toBe(true);
+    expect(isCodexAccountUsable(makeConfig(), MAIN_CODEX_ACCOUNT_ID)).toBe(
+      true,
+    );
   });
 
   test("main account is not usable when auth.json is absent", () => {
     rmSync(join(CODEX_DIR, "auth.json"));
-    expect(isCodexAccountUsable(makeConfig(), MAIN_CODEX_ACCOUNT_ID)).toBe(false);
+    expect(isCodexAccountUsable(makeConfig(), MAIN_CODEX_ACCOUNT_ID)).toBe(
+      false,
+    );
   });
 
   test("main account is not usable when flagged needs-reauth", () => {
     markAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
-    expect(isCodexAccountUsable(makeConfig(), MAIN_CODEX_ACCOUNT_ID)).toBe(false);
+    expect(isCodexAccountUsable(makeConfig(), MAIN_CODEX_ACCOUNT_ID)).toBe(
+      false,
+    );
   });
 
   test("quota auto-switch can move from a hot pool account onto the main account", () => {
@@ -124,7 +141,9 @@ describe("main account rotation (Option A)", () => {
     updateAccountQuota("a", 90, 0);
     updateAccountQuota("b", 50, 0);
     updateAccountQuota(MAIN_CODEX_ACCOUNT_ID, 5, 0);
-    expect(resolveCodexAccountForThread("thread-1", config)).toBe(MAIN_CODEX_ACCOUNT_ID);
+    expect(resolveCodexAccountForThread("thread-1", config)).toBe(
+      MAIN_CODEX_ACCOUNT_ID,
+    );
   });
 
   test("pickLowestUsageCodexAccount includes main and respects excludeId", () => {
@@ -134,7 +153,9 @@ describe("main account rotation (Option A)", () => {
     updateAccountQuota(MAIN_CODEX_ACCOUNT_ID, 5, 0);
     expect(pickLowestUsageCodexAccount(config)).toBe(MAIN_CODEX_ACCOUNT_ID);
     // Excluding main falls back to the lowest-usage pool account.
-    expect(pickLowestUsageCodexAccount(config, MAIN_CODEX_ACCOUNT_ID)).toBe("b");
+    expect(pickLowestUsageCodexAccount(config, MAIN_CODEX_ACCOUNT_ID)).toBe(
+      "b",
+    );
   });
 
   test("main is excluded from rotation candidates when its token is missing", () => {
@@ -146,7 +167,11 @@ describe("main account rotation (Option A)", () => {
   });
 
   test("active __main__ resolves to an injected main-pool auth context", async () => {
-    const config = makeConfig({ activeCodexAccountId: MAIN_CODEX_ACCOUNT_ID, autoSwitchThreshold: 0, codexAccounts: [] });
+    const config = makeConfig({
+      activeCodexAccountId: MAIN_CODEX_ACCOUNT_ID,
+      autoSwitchThreshold: 0,
+      codexAccounts: [],
+    });
     const ctx = await resolveCodexAuthContext(new Headers(), config, "pool");
     expect(ctx).toEqual({
       kind: "main-pool",
@@ -161,21 +186,36 @@ describe("main account rotation (Option A)", () => {
   });
 
   test("switching the main auth identity discards runtime state from the previous account", async () => {
-    const config = makeConfig({ activeCodexAccountId: MAIN_CODEX_ACCOUNT_ID, autoSwitchThreshold: 0, codexAccounts: [] });
-    await expect(resolveCodexAuthContext(new Headers(), config, "pool")).resolves.toMatchObject({
+    const config = makeConfig({
+      activeCodexAccountId: MAIN_CODEX_ACCOUNT_ID,
+      autoSwitchThreshold: 0,
+      codexAccounts: [],
+    });
+    await expect(
+      resolveCodexAuthContext(new Headers(), config, "pool"),
+    ).resolves.toMatchObject({
       kind: "main-pool",
       chatgptAccountId: "main_acct",
     });
 
-    recordCodexUpstreamOutcome(config, MAIN_CODEX_ACCOUNT_ID, 429, { retryAfter: "3600" });
+    recordCodexUpstreamOutcome(config, MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "3600",
+    });
     markAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
     updateAccountQuota(MAIN_CODEX_ACCOUNT_ID, 100, 0);
     writeFileSync(
       join(CODEX_DIR, "auth.json"),
-      JSON.stringify({ tokens: { access_token: "replacement_access", account_id: "replacement_acct" } }),
+      JSON.stringify({
+        tokens: {
+          access_token: "replacement_access",
+          account_id: "replacement_acct",
+        },
+      }),
     );
 
-    await expect(resolveCodexAuthContext(new Headers(), config, "pool")).resolves.toEqual({
+    await expect(
+      resolveCodexAuthContext(new Headers(), config, "pool"),
+    ).resolves.toEqual({
       kind: "main-pool",
       accountId: MAIN_CODEX_ACCOUNT_ID,
       accessToken: "replacement_access",
@@ -203,18 +243,28 @@ describe("main account rotation (Option A)", () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async (input: RequestInfo | URL) => {
       if (String(input).includes("/backend-api/wham/usage")) {
-        return new Response(JSON.stringify({ email: "a@example.test", plan_type: "plus" }), { status: 200 });
+        return new Response(
+          JSON.stringify({ email: "a@example.test", plan_type: "plus" }),
+          { status: 200 },
+        );
       }
       return originalFetch(input);
     };
     try {
       await primeCodexPoolQuotas(config, "startup");
-      recordCodexUpstreamOutcome(config, MAIN_CODEX_ACCOUNT_ID, 429, { retryAfter: "3600" });
+      recordCodexUpstreamOutcome(config, MAIN_CODEX_ACCOUNT_ID, 429, {
+        retryAfter: "3600",
+      });
       markAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
       updateAccountQuota(MAIN_CODEX_ACCOUNT_ID, 100, 0);
       writeFileSync(
         join(CODEX_DIR, "auth.json"),
-        JSON.stringify({ tokens: { access_token: "replacement_access", account_id: "replacement_acct" } }),
+        JSON.stringify({
+          tokens: {
+            access_token: "replacement_access",
+            account_id: "replacement_acct",
+          },
+        }),
       );
 
       expect(reconcileMainCodexAccountRuntimeState()).toBe(true);
@@ -228,7 +278,9 @@ describe("main account rotation (Option A)", () => {
 
   test("does not treat a transient missing auth file as an account switch", () => {
     expect(reconcileMainCodexAccountRuntimeState()).toBe(false);
-    recordCodexUpstreamOutcome(makeConfig(), MAIN_CODEX_ACCOUNT_ID, 429, { retryAfter: "3600" });
+    recordCodexUpstreamOutcome(makeConfig(), MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "3600",
+    });
     markAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
     updateAccountQuota(MAIN_CODEX_ACCOUNT_ID, 100, 0);
     rmSync(join(CODEX_DIR, "auth.json"));
@@ -244,7 +296,9 @@ describe("main account rotation (Option A)", () => {
     let email = "a@example.test";
     globalThis.fetch = async (input: RequestInfo | URL) => {
       if (String(input).includes("/backend-api/wham/usage")) {
-        return new Response(JSON.stringify({ email, plan_type: "plus" }), { status: 200 });
+        return new Response(JSON.stringify({ email, plan_type: "plus" }), {
+          status: 200,
+        });
       }
       return originalFetch(input);
     };
@@ -254,7 +308,12 @@ describe("main account rotation (Option A)", () => {
       email = "b@example.test";
       writeFileSync(
         join(CODEX_DIR, "auth.json"),
-        JSON.stringify({ tokens: { access_token: "replacement_access", account_id: "replacement_acct" } }),
+        JSON.stringify({
+          tokens: {
+            access_token: "replacement_access",
+            account_id: "replacement_acct",
+          },
+        }),
       );
       expect(reconcileMainCodexAccountRuntimeState()).toBe(true);
       expect((await fetchMainAccountInfo(false)).email).toBe("b@example.test");
@@ -269,7 +328,10 @@ describe("main account rotation (Option A)", () => {
   // destructive branch for parse errors.
   for (const [label, breakAuthFile] of [
     ["a missing auth file", () => rmSync(join(CODEX_DIR, "auth.json"))],
-    ["malformed auth JSON", () => writeFileSync(join(CODEX_DIR, "auth.json"), "{")],
+    [
+      "malformed auth JSON",
+      () => writeFileSync(join(CODEX_DIR, "auth.json"), "{"),
+    ],
   ] as const) {
     test(`preserves cached main account state across ${label}`, async () => {
       const originalFetch = globalThis.fetch;
@@ -277,7 +339,10 @@ describe("main account rotation (Option A)", () => {
       globalThis.fetch = async (input: RequestInfo | URL) => {
         if (String(input).includes("/backend-api/wham/usage")) {
           usageCalls++;
-          return new Response(JSON.stringify({ email: "a@example.test", plan_type: "plus" }), { status: 200 });
+          return new Response(
+            JSON.stringify({ email: "a@example.test", plan_type: "plus" }),
+            { status: 200 },
+          );
         }
         return originalFetch(input);
       };
@@ -302,13 +367,17 @@ describe("main account rotation (Option A)", () => {
         expect(isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)).toBe(false);
 
         // 4. Routing still fails closed while the file cannot be read.
-        expect(isCodexAccountUsable(makeConfig(), MAIN_CODEX_ACCOUNT_ID)).toBe(false);
+        expect(isCodexAccountUsable(makeConfig(), MAIN_CODEX_ACCOUNT_ID)).toBe(
+          false,
+        );
 
         // 5. Restoring the credential brings the same identity back without a spurious reauth.
         writeMainAuth();
         expect(reconcileMainCodexAccountRuntimeState()).toBe(false);
         expect(isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)).toBe(false);
-        expect(isCodexAccountUsable(makeConfig(), MAIN_CODEX_ACCOUNT_ID)).toBe(true);
+        expect(isCodexAccountUsable(makeConfig(), MAIN_CODEX_ACCOUNT_ID)).toBe(
+          true,
+        );
       } finally {
         globalThis.fetch = originalFetch;
       }
@@ -321,16 +390,26 @@ describe("main account rotation (Option A)", () => {
     let resolveFirstUsage!: (response: Response) => void;
     const requestedAccountIds: string[] = [];
     globalThis.fetch = (async (input, init) => {
-      if (!String(input).includes("/backend-api/wham/usage")) return originalFetch(input, init);
-      requestedAccountIds.push(new Headers(init?.headers).get("ChatGPT-Account-Id") ?? "");
+      if (!String(input).includes("/backend-api/wham/usage"))
+        return originalFetch(input, init);
+      requestedAccountIds.push(
+        new Headers(init?.headers).get("ChatGPT-Account-Id") ?? "",
+      );
       if (requestedAccountIds.length === 1) {
-        return new Promise<Response>(resolve => { resolveFirstUsage = resolve; });
+        return new Promise<Response>((resolve) => {
+          resolveFirstUsage = resolve;
+        });
       }
-      return new Response(JSON.stringify({
-        email: "b@example.test",
-        plan_type: "pro",
-        rate_limit: { primary_window: { used_percent: 12, reset_at: 1_789_000_000 } },
-      }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          email: "b@example.test",
+          plan_type: "pro",
+          rate_limit: {
+            primary_window: { used_percent: 12, reset_at: 1_789_000_000 },
+          },
+        }),
+        { status: 200 },
+      );
     }) as typeof fetch;
     try {
       const infoPromise = fetchMainAccountInfo(true);
@@ -338,14 +417,26 @@ describe("main account rotation (Option A)", () => {
 
       writeFileSync(
         join(CODEX_DIR, "auth.json"),
-        JSON.stringify({ tokens: { access_token: "replacement_access", account_id: "replacement_acct" } }),
+        JSON.stringify({
+          tokens: {
+            access_token: "replacement_access",
+            account_id: "replacement_acct",
+          },
+        }),
       );
       expect(reconcileMainCodexAccountRuntimeState()).toBe(true);
-      resolveFirstUsage(new Response(JSON.stringify({
-        email: "a@example.test",
-        plan_type: "plus",
-        rate_limit: { primary_window: { used_percent: 91, reset_at: 1_788_000_000 } },
-      }), { status: 200 }));
+      resolveFirstUsage(
+        new Response(
+          JSON.stringify({
+            email: "a@example.test",
+            plan_type: "plus",
+            rate_limit: {
+              primary_window: { used_percent: 91, reset_at: 1_788_000_000 },
+            },
+          }),
+          { status: 200 },
+        ),
+      );
 
       await expect(infoPromise).resolves.toMatchObject({
         email: "b@example.test",
@@ -353,7 +444,9 @@ describe("main account rotation (Option A)", () => {
         quota: { weeklyPercent: 12 },
       });
       expect(requestedAccountIds).toEqual(["main_acct", "replacement_acct"]);
-      expect(getAccountQuota(MAIN_CODEX_ACCOUNT_ID)).toMatchObject({ weeklyPercent: 12 });
+      expect(getAccountQuota(MAIN_CODEX_ACCOUNT_ID)).toMatchObject({
+        weeklyPercent: 12,
+      });
       expect((await fetchMainAccountInfo(false)).email).toBe("b@example.test");
       expect(requestedAccountIds).toHaveLength(2);
     } finally {
@@ -367,19 +460,31 @@ describe("main account rotation (Option A)", () => {
     let resolveUsage!: (response: Response) => void;
     let usageCalls = 0;
     globalThis.fetch = (async (input, init) => {
-      if (!String(input).includes("/backend-api/wham/usage")) return originalFetch(input, init);
+      if (!String(input).includes("/backend-api/wham/usage"))
+        return originalFetch(input, init);
       usageCalls++;
-      expect(new Headers(init?.headers).get("ChatGPT-Account-Id")).toBe("main_acct");
-      return new Promise<Response>(resolve => { resolveUsage = resolve; });
+      expect(new Headers(init?.headers).get("ChatGPT-Account-Id")).toBe(
+        "main_acct",
+      );
+      return new Promise<Response>((resolve) => {
+        resolveUsage = resolve;
+      });
     }) as typeof fetch;
     try {
       const infoPromise = fetchMainAccountInfo(true);
       rmSync(join(CODEX_DIR, "auth.json"));
-      resolveUsage(new Response(JSON.stringify({
-        email: "a@example.test",
-        plan_type: "plus",
-        rate_limit: { primary_window: { used_percent: 23, reset_at: 1_788_000_000 } },
-      }), { status: 200 }));
+      resolveUsage(
+        new Response(
+          JSON.stringify({
+            email: "a@example.test",
+            plan_type: "plus",
+            rate_limit: {
+              primary_window: { used_percent: 23, reset_at: 1_788_000_000 },
+            },
+          }),
+          { status: 200 },
+        ),
+      );
 
       await expect(infoPromise).resolves.toMatchObject({
         email: "a@example.test",
@@ -394,75 +499,123 @@ describe("main account rotation (Option A)", () => {
   });
 
   test("no active id selects from main plus added accounts and binds main affinity", async () => {
-    const config = makeConfig({ activeCodexAccountId: undefined, autoSwitchThreshold: 0 });
+    const config = makeConfig({
+      activeCodexAccountId: undefined,
+      autoSwitchThreshold: 0,
+    });
     updateAccountQuota(MAIN_CODEX_ACCOUNT_ID, 5, 0);
     updateAccountQuota("a", 20, 0);
     updateAccountQuota("b", 30, 0);
-    const headers = new Headers({ "x-codex-parent-thread-id": "main-affinity" });
+    const headers = new Headers({
+      "x-codex-parent-thread-id": "main-affinity",
+    });
 
     const first = await resolveCodexAuthContext(headers, config, "pool");
-    expect(first).toMatchObject({ kind: "main-pool", accountId: MAIN_CODEX_ACCOUNT_ID });
+    expect(first).toMatchObject({
+      kind: "main-pool",
+      accountId: MAIN_CODEX_ACCOUNT_ID,
+    });
     expect(config.activeCodexAccountId).toBe(MAIN_CODEX_ACCOUNT_ID);
 
     // A later active-id mutation must not steal an already-bound thread.
     config.activeCodexAccountId = "a";
     const second = await resolveCodexAuthContext(headers, config, "pool");
-    expect(second).toMatchObject({ kind: "main-pool", accountId: MAIN_CODEX_ACCOUNT_ID });
+    expect(second).toMatchObject({
+      kind: "main-pool",
+      accountId: MAIN_CODEX_ACCOUNT_ID,
+    });
   });
 
   test("no active id selects an added account when the main token is unavailable", async () => {
     rmSync(join(CODEX_DIR, "auth.json"));
-    const config = makeConfig({ activeCodexAccountId: undefined, autoSwitchThreshold: 0 });
+    const config = makeConfig({
+      activeCodexAccountId: undefined,
+      autoSwitchThreshold: 0,
+    });
     updateAccountQuota("a", 10, 0);
     updateAccountQuota("b", 20, 0);
     const ctx = await resolveCodexAuthContext(new Headers(), config, "pool");
-    expect(ctx).toMatchObject({ kind: "pool", accountId: "a", accessToken: "access-a" });
+    expect(ctx).toMatchObject({
+      kind: "pool",
+      accountId: "a",
+      accessToken: "access-a",
+    });
     expect(config.activeCodexAccountId).toBe("a");
   });
 
   test("no active id fails closed for expired, reauth-marked, or cooled main-only credentials", async () => {
-    const mainOnly = () => makeConfig({ activeCodexAccountId: undefined, autoSwitchThreshold: 0, codexAccounts: [] });
-    const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 60 })).toString("base64url");
-    writeFileSync(join(CODEX_DIR, "auth.json"), JSON.stringify({
-      tokens: { access_token: `header.${payload}.signature`, account_id: "main_acct" },
-    }));
-    await expect(resolveCodexAuthContext(new Headers(), mainOnly(), "pool"))
-      .rejects.toBeInstanceOf(CodexPoolAuthenticationError);
+    const mainOnly = () =>
+      makeConfig({
+        activeCodexAccountId: undefined,
+        autoSwitchThreshold: 0,
+        codexAccounts: [],
+      });
+    const payload = Buffer.from(
+      JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 60 }),
+    ).toString("base64url");
+    writeFileSync(
+      join(CODEX_DIR, "auth.json"),
+      JSON.stringify({
+        tokens: {
+          access_token: `header.${payload}.signature`,
+          account_id: "main_acct",
+        },
+      }),
+    );
+    await expect(
+      resolveCodexAuthContext(new Headers(), mainOnly(), "pool"),
+    ).rejects.toBeInstanceOf(CodexPoolAuthenticationError);
 
     writeMainAuth();
     markAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
-    await expect(resolveCodexAuthContext(new Headers(), mainOnly(), "pool"))
-      .rejects.toBeInstanceOf(CodexPoolAuthenticationError);
+    await expect(
+      resolveCodexAuthContext(new Headers(), mainOnly(), "pool"),
+    ).rejects.toBeInstanceOf(CodexPoolAuthenticationError);
 
     clearAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
-    recordCodexUpstreamOutcome(mainOnly(), MAIN_CODEX_ACCOUNT_ID, 429, { retryAfter: "60" });
-    await expect(resolveCodexAuthContext(new Headers(), mainOnly(), "pool"))
-      .rejects.toBeInstanceOf(CodexPoolAuthenticationError);
+    recordCodexUpstreamOutcome(mainOnly(), MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "60",
+    });
+    await expect(
+      resolveCodexAuthContext(new Headers(), mainOnly(), "pool"),
+    ).rejects.toBeInstanceOf(CodexPoolAuthenticationError);
   });
 
   test("active __main__ fails closed when the pool token vanishes", async () => {
-    const config = makeConfig({ activeCodexAccountId: MAIN_CODEX_ACCOUNT_ID, autoSwitchThreshold: 0, codexAccounts: [] });
+    const config = makeConfig({
+      activeCodexAccountId: MAIN_CODEX_ACCOUNT_ID,
+      autoSwitchThreshold: 0,
+      codexAccounts: [],
+    });
     rmSync(join(CODEX_DIR, "auth.json"));
-    await expect(resolveCodexAuthContext(new Headers(), config, "pool")).rejects.toThrow(
-      "no usable account credential",
-    );
+    await expect(
+      resolveCodexAuthContext(new Headers(), config, "pool"),
+    ).rejects.toThrow("no usable account credential");
   });
 
   test("provider log label unifies the main account with the passthrough provider", () => {
     const config = makeConfig();
     // main-pool (MAIN_CODEX_ACCOUNT_ID) and the main passthrough (null) are the same physical
     // account, so both log under the base provider name and aggregate into one usage row.
-    expect(formatCodexProviderForLog("chatgpt", MAIN_CODEX_ACCOUNT_ID, config)).toBe("chatgpt");
+    expect(
+      formatCodexProviderForLog("chatgpt", MAIN_CODEX_ACCOUNT_ID, config),
+    ).toBe("chatgpt");
     expect(formatCodexProviderForLog("chatgpt", null, config)).toBe("chatgpt");
   });
 
   test("failure failover can move from a failing pool account onto the main account", () => {
-    const config = makeConfig({ autoSwitchThreshold: 0, upstreamFailoverThreshold: 3 });
+    const config = makeConfig({
+      autoSwitchThreshold: 0,
+      upstreamFailoverThreshold: 3,
+    });
     const now = 1_800_000_000_000;
     updateAccountQuota("b", 50, 0);
     updateAccountQuota(MAIN_CODEX_ACCOUNT_ID, 5, 0);
-    for (let i = 0; i < 3; i++) recordCodexUpstreamOutcome(config, "a", 500, { now });
-    expect(resolveCodexAccountForThread("failover-thread", config, now)).toBe(MAIN_CODEX_ACCOUNT_ID);
+    for (let i = 0; i < 3; i++)
+      recordCodexUpstreamOutcome(config, "a", 500, { now });
+    expect(resolveCodexAccountForThread("failover-thread", config, now)).toBe(
+      MAIN_CODEX_ACCOUNT_ID,
+    );
   });
 
   test("cooldown removes the main account from rotation candidates", () => {
@@ -471,8 +624,13 @@ describe("main account rotation (Option A)", () => {
     updateAccountQuota("a", 90, 0);
     updateAccountQuota("b", 50, 0);
     updateAccountQuota(MAIN_CODEX_ACCOUNT_ID, 5, 0);
-    expect(pickLowestUsageCodexAccount(config, undefined, now)).toBe(MAIN_CODEX_ACCOUNT_ID);
-    recordCodexUpstreamOutcome(config, MAIN_CODEX_ACCOUNT_ID, 429, { retryAfter: "60", now });
+    expect(pickLowestUsageCodexAccount(config, undefined, now)).toBe(
+      MAIN_CODEX_ACCOUNT_ID,
+    );
+    recordCodexUpstreamOutcome(config, MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "60",
+      now,
+    });
     expect(isCodexAccountInCooldown(MAIN_CODEX_ACCOUNT_ID, now)).toBe(true);
     expect(pickLowestUsageCodexAccount(config, undefined, now)).toBe("b");
   });

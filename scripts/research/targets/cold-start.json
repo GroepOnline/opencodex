@@ -11,6 +11,10 @@
   "mutable": ["src/"],
   "fixtures": [],
   "forbiddenInMutable": [".tmp/research", "scripts/research"],
-  "guards": [["bun","run","typecheck"],["bun","run","test"],["bun","run","privacy:scan"]],
+  "guards": [
+    ["bun", "run", "typecheck"],
+    ["bun", "run", "test"],
+    ["bun", "run", "privacy:scan"]
+  ],
   "notes": "Candidates: lazy imports for src/server/responses/core.ts, src/config.ts, adapters, and src/adapters/cursor/gen/agent_pb.ts. Watch rssBytes and tarballBytes in the run details; they must not grow."
 }

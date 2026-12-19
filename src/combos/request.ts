@@ -1,4 +1,8 @@
-import type { OcxComboDefaultEffort, OcxComboTarget, OcxConfig } from "../types";
+import type {
+  OcxComboDefaultEffort,
+  OcxComboTarget,
+  OcxConfig,
+} from "../types";
 import { resolveComboId } from "./types";
 
 const warnedUnsupportedDefaults = new Set<string>();
@@ -7,7 +11,10 @@ export function resetComboEffortWarningStateForTests(): void {
   warnedUnsupportedDefaults.clear();
 }
 
-export function comboIdFromRawBody(body: unknown, config: OcxConfig): string | null {
+export function comboIdFromRawBody(
+  body: unknown,
+  config: OcxConfig,
+): string | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const model = (body as { model?: unknown }).model;
   if (typeof model !== "string") return null;
@@ -24,12 +31,12 @@ export function concreteComboRequestBody(
   clone.model = `${target.provider}/${target.model}`;
   if (!defaultEffort) return clone;
   const reasoning = clone.reasoning;
-  const needsDefault = reasoning === undefined || (
-    reasoning
-    && typeof reasoning === "object"
-    && !Array.isArray(reasoning)
-    && !Object.prototype.hasOwnProperty.call(reasoning, "effort")
-  );
+  const needsDefault =
+    reasoning === undefined ||
+    (reasoning &&
+      typeof reasoning === "object" &&
+      !Array.isArray(reasoning) &&
+      !Object.prototype.hasOwnProperty.call(reasoning, "effort"));
   if (!needsDefault) return clone;
   if (!targetReasoningEfforts?.includes(defaultEffort)) {
     const key = `${target.provider}/${target.model}:${defaultEffort}`;
@@ -39,7 +46,8 @@ export function concreteComboRequestBody(
         provider: target.provider,
         model: target.model,
         requestedEffort: defaultEffort,
-        capability: targetReasoningEfforts === undefined ? "unknown" : "unsupported",
+        capability:
+          targetReasoningEfforts === undefined ? "unknown" : "unsupported",
       });
     }
     return clone;
@@ -47,7 +55,10 @@ export function concreteComboRequestBody(
   if (reasoning === undefined) {
     clone.reasoning = { effort: defaultEffort };
   } else {
-    clone.reasoning = { ...(reasoning as Record<string, unknown>), effort: defaultEffort };
+    clone.reasoning = {
+      ...(reasoning as Record<string, unknown>),
+      effort: defaultEffort,
+    };
   }
   return clone;
 }

@@ -4,9 +4,20 @@ import { kiroTruncationReason } from "./kiro-truncation";
 export type ParsedKiroEvent =
   | { type: "content"; data?: string; modelId?: string }
   | { type: "reasoning"; data?: string }
-  | { type: "tool"; name?: string; toolUseId?: string; input?: string; stop?: boolean }
+  | {
+      type: "tool";
+      name?: string;
+      toolUseId?: string;
+      input?: string;
+      stop?: boolean;
+    }
   | { type: "truncation"; data: string }
-  | { type: "metadata"; usage?: OcxUsage; contextUsagePercentage?: number; stopReason?: string }
+  | {
+      type: "metadata";
+      usage?: OcxUsage;
+      contextUsagePercentage?: number;
+      stopReason?: string;
+    }
   | { type: "message_metadata"; conversationId?: string }
   | { type: "invalid_state"; message?: string }
   | { type: "error"; reason?: string; message?: string };
@@ -25,7 +36,10 @@ function malformed(eventType: string, detail: string): never {
   throw new Error(`invalid Kiro ${eventType} payload: ${detail}`);
 }
 
-function parseObject(eventType: string, payload: Uint8Array): Record<string, unknown> {
+function parseObject(
+  eventType: string,
+  payload: Uint8Array,
+): Record<string, unknown> {
   let value: unknown;
   try {
     value = JSON.parse(new TextDecoder().decode(payload));
@@ -38,21 +52,36 @@ function parseObject(eventType: string, payload: Uint8Array): Record<string, unk
   return value as Record<string, unknown>;
 }
 
-function optionalString(eventType: string, obj: Record<string, unknown>, key: string): string | undefined {
+function optionalString(
+  eventType: string,
+  obj: Record<string, unknown>,
+  key: string,
+): string | undefined {
   const value = obj[key];
   if (value === undefined || value === null) return undefined;
-  if (typeof value !== "string") return malformed(eventType, `${key} must be a string`);
+  if (typeof value !== "string")
+    return malformed(eventType, `${key} must be a string`);
   return value;
 }
 
-function optionalBoolean(eventType: string, obj: Record<string, unknown>, key: string): boolean | undefined {
+function optionalBoolean(
+  eventType: string,
+  obj: Record<string, unknown>,
+  key: string,
+): boolean | undefined {
   const value = obj[key];
   if (value === undefined || value === null) return undefined;
-  if (typeof value !== "boolean") return malformed(eventType, `${key} must be a boolean`);
+  if (typeof value !== "boolean")
+    return malformed(eventType, `${key} must be a boolean`);
   return value;
 }
 
-function tokenCount(eventType: string, obj: Record<string, unknown>, key: string, required: boolean): number {
+function tokenCount(
+  eventType: string,
+  obj: Record<string, unknown>,
+  key: string,
+  required: boolean,
+): number {
   const value = obj[key];
   if (value === undefined && !required) return 0;
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
@@ -61,7 +90,10 @@ function tokenCount(eventType: string, obj: Record<string, unknown>, key: string
   return value;
 }
 
-function parseTokenUsage(eventType: string, value: unknown): OcxUsage | undefined {
+function parseTokenUsage(
+  eventType: string,
+  value: unknown,
+): OcxUsage | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "object" || Array.isArray(value)) {
     return malformed(eventType, "tokenUsage must be an object");
@@ -69,11 +101,17 @@ function parseTokenUsage(eventType: string, value: unknown): OcxUsage | undefine
   const usage = value as Record<string, unknown>;
   const uncached = tokenCount(eventType, usage, "uncachedInputTokens", true);
   const cacheRead = tokenCount(eventType, usage, "cacheReadInputTokens", false);
-  const cacheWrite = tokenCount(eventType, usage, "cacheWriteInputTokens", false);
+  const cacheWrite = tokenCount(
+    eventType,
+    usage,
+    "cacheWriteInputTokens",
+    false,
+  );
   const outputTokens = tokenCount(eventType, usage, "outputTokens", true);
   const totalTokens = tokenCount(eventType, usage, "totalTokens", true);
   const inputTokens = uncached + cacheRead + cacheWrite;
-  if (!Number.isSafeInteger(inputTokens)) return malformed(eventType, "input token usage overflowed");
+  if (!Number.isSafeInteger(inputTokens))
+    return malformed(eventType, "input token usage overflowed");
   return {
     inputTokens,
     outputTokens,
@@ -85,7 +123,10 @@ function parseTokenUsage(eventType: string, value: unknown): OcxUsage | undefine
 }
 
 /** Decode a known Kiro event using its Smithy `:event-type` header. */
-export function parseKiroEvent(eventType: string, payload: Uint8Array): ParsedKiroEvent | null {
+export function parseKiroEvent(
+  eventType: string,
+  payload: Uint8Array,
+): ParsedKiroEvent | null {
   // Unknown event types are intentionally ignored without parsing or logging their payload.
   if (!KNOWN_EVENT_TYPES.has(eventType)) return null;
   const parsed = parseObject(eventType, payload);
@@ -94,9 +135,10 @@ export function parseKiroEvent(eventType: string, payload: Uint8Array): ParsedKi
   // "context_length") across several keys, so it would swallow MAX_TOKENS before the switch
   // below ever runs. Gate on position rather than on the value: a value allowlist would keep
   // eating future reasons such as LENGTH_LIMIT, which matches the pattern today.
-  const nativeStopReason = eventType === "metadataEvent"
-    ? optionalString(eventType, parsed, "stopReason")
-    : undefined;
+  const nativeStopReason =
+    eventType === "metadataEvent"
+      ? optionalString(eventType, parsed, "stopReason")
+      : undefined;
   if (nativeStopReason === undefined) {
     const truncationReason = kiroTruncationReason(parsed);
     if (truncationReason) return { type: "truncation", data: truncationReason };
@@ -140,16 +182,20 @@ export function parseKiroEvent(eventType: string, payload: Uint8Array): ParsedKi
       return {
         type: "message_metadata",
         conversationId:
-          optionalString(eventType, parsed, "conversationId")
-          ?? optionalString(eventType, parsed, "utteranceId"),
+          optionalString(eventType, parsed, "conversationId") ??
+          optionalString(eventType, parsed, "utteranceId"),
       };
     case "metadataEvent": {
       const contextUsagePercentage = parsed.contextUsagePercentage;
       if (
-        contextUsagePercentage !== undefined
-        && (typeof contextUsagePercentage !== "number" || !Number.isFinite(contextUsagePercentage))
+        contextUsagePercentage !== undefined &&
+        (typeof contextUsagePercentage !== "number" ||
+          !Number.isFinite(contextUsagePercentage))
       ) {
-        return malformed(eventType, "contextUsagePercentage must be a finite number");
+        return malformed(
+          eventType,
+          "contextUsagePercentage must be a finite number",
+        );
       }
       const stopReason = optionalString(eventType, parsed, "stopReason");
       return {
@@ -157,22 +203,27 @@ export function parseKiroEvent(eventType: string, payload: Uint8Array): ParsedKi
         ...(parseTokenUsage(eventType, parsed.tokenUsage) !== undefined
           ? { usage: parseTokenUsage(eventType, parsed.tokenUsage) }
           : {}),
-        ...(typeof contextUsagePercentage === "number" ? { contextUsagePercentage } : {}),
+        ...(typeof contextUsagePercentage === "number"
+          ? { contextUsagePercentage }
+          : {}),
         ...(stopReason !== undefined ? { stopReason } : {}),
       };
     }
     case "invalidStateEvent":
-      return { type: "invalid_state", message: optionalString(eventType, parsed, "message") };
+      return {
+        type: "invalid_state",
+        message: optionalString(eventType, parsed, "message"),
+      };
     case "error":
       return {
         type: "error",
         reason:
-          optionalString(eventType, parsed, "reason")
-          ?? optionalString(eventType, parsed, "type")
-          ?? optionalString(eventType, parsed, "__type"),
+          optionalString(eventType, parsed, "reason") ??
+          optionalString(eventType, parsed, "type") ??
+          optionalString(eventType, parsed, "__type"),
         message:
-          optionalString(eventType, parsed, "message")
-          ?? optionalString(eventType, parsed, "Message"),
+          optionalString(eventType, parsed, "message") ??
+          optionalString(eventType, parsed, "Message"),
       };
   }
   return null;

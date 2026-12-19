@@ -45,8 +45,15 @@ async function settings(argv: string[], deps: RuntimeApiDeps): Promise<void> {
     printData(result, wantsJson, summaryLines(result));
     return;
   }
-  const body = { ...(autoStart !== undefined ? { codexAutoStart: autoStart } : {}), ...(streamMode !== undefined ? { streamMode } : {}) };
-  const result = await runtimeRequest("/api/settings", { method: "PUT", body: JSON.stringify(body) }, deps);
+  const body = {
+    ...(autoStart !== undefined ? { codexAutoStart: autoStart } : {}),
+    ...(streamMode !== undefined ? { streamMode } : {}),
+  };
+  const result = await runtimeRequest(
+    "/api/settings",
+    { method: "PUT", body: JSON.stringify(body) },
+    deps,
+  );
   printData(result, wantsJson, ["System settings updated."]);
 }
 
@@ -60,9 +67,21 @@ async function startup(argv: string[], deps: RuntimeApiDeps): Promise<void> {
     printData(result, wantsJson, summaryLines(result));
     return;
   }
-  if (action !== "install-service" && action !== "install-shim") throw new CliUsageError("startup action must be health, install-service, or install-shim", USAGE);
-  const result = await runtimeRequest("/api/startup-action", { method: "POST", body: JSON.stringify({ action }) }, deps);
-  printData(result, wantsJson, [String((result as Record<string, unknown>).message ?? `${action} complete.`)]);
+  if (action !== "install-service" && action !== "install-shim")
+    throw new CliUsageError(
+      "startup action must be health, install-service, or install-shim",
+      USAGE,
+    );
+  const result = await runtimeRequest(
+    "/api/startup-action",
+    { method: "POST", body: JSON.stringify({ action }) },
+    deps,
+  );
+  printData(result, wantsJson, [
+    String(
+      (result as Record<string, unknown>).message ?? `${action} complete.`,
+    ),
+  ]);
 }
 
 async function update(argv: string[], deps: RuntimeApiDeps): Promise<void> {
@@ -73,37 +92,66 @@ async function update(argv: string[], deps: RuntimeApiDeps): Promise<void> {
     const jobId = args.shift();
     if (!jobId) throw new CliUsageError("update job id is required", USAGE);
     rejectArgs(args, USAGE);
-    printData(await runtimeRequest(`/api/update/status?jobId=${encodeURIComponent(jobId)}`, {}, deps), wantsJson);
+    printData(
+      await runtimeRequest(
+        `/api/update/status?jobId=${encodeURIComponent(jobId)}`,
+        {},
+        deps,
+      ),
+      wantsJson,
+    );
     return;
   }
   const channel = takeOption(args, "--channel") ?? "latest";
-  if (channel !== "latest" && channel !== "preview") throw new CliUsageError("--channel must be latest or preview", USAGE);
+  if (channel !== "latest" && channel !== "preview")
+    throw new CliUsageError("--channel must be latest or preview", USAGE);
   if (action === "check") {
     rejectArgs(args, USAGE);
-    printData(await runtimeRequest(`/api/update/check?tag=${channel}`, {}, deps), wantsJson);
+    printData(
+      await runtimeRequest(`/api/update/check?tag=${channel}`, {}, deps),
+      wantsJson,
+    );
     return;
   }
-  if (action !== "run") throw new CliUsageError(`unknown update action ${action}`, USAGE);
+  if (action !== "run")
+    throw new CliUsageError(`unknown update action ${action}`, USAGE);
   const restart = takeBooleanOption(args, "--restart") ?? true;
   const yes = takeFlag(args, "--yes");
   if (!yes) throw new CliUsageError("update run requires --yes", USAGE);
   rejectArgs(args, USAGE);
-  const result = await runtimeRequest("/api/update/run", { method: "POST", body: JSON.stringify({ tag: channel, restart }) }, deps);
+  const result = await runtimeRequest(
+    "/api/update/run",
+    { method: "POST", body: JSON.stringify({ tag: channel, restart }) },
+    deps,
+  );
   printData(result, wantsJson, [`Update started (${channel}).`]);
 }
 
-export async function handleSystemCommand(argv: string[], deps: RuntimeApiDeps = {}): Promise<number> {
+export async function handleSystemCommand(
+  argv: string[],
+  deps: RuntimeApiDeps = {},
+): Promise<number> {
   return runCliAction(async () => {
     const [sub = "status", ...rest] = argv;
     if (sub === "status") await status(rest, deps);
     else if (sub === "settings") await settings(rest, deps);
     else if (sub === "startup") await startup(rest, deps);
     else if (sub === "diagnostics") {
-      const args = [...rest]; const wantsJson = takeFlag(args, "--json"); rejectArgs(args, USAGE);
-      printData(await runtimeRequest("/api/diagnostics/project-config", {}, deps), wantsJson);
+      const args = [...rest];
+      const wantsJson = takeFlag(args, "--json");
+      rejectArgs(args, USAGE);
+      printData(
+        await runtimeRequest("/api/diagnostics/project-config", {}, deps),
+        wantsJson,
+      );
     } else if (sub === "sync") {
-      const args = [...rest]; const wantsJson = takeFlag(args, "--json"); rejectArgs(args, USAGE);
-      printData(await runtimeRequest("/api/sync", { method: "POST" }, deps), wantsJson);
+      const args = [...rest];
+      const wantsJson = takeFlag(args, "--json");
+      rejectArgs(args, USAGE);
+      printData(
+        await runtimeRequest("/api/sync", { method: "POST" }, deps),
+        wantsJson,
+      );
     } else if (sub === "update") await update(rest, deps);
     else throw new CliUsageError(`unknown system command ${sub}`, USAGE);
   });

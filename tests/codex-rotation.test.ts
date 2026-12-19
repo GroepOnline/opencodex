@@ -9,7 +9,11 @@ import {
   resolveCodexAccountForThread,
 } from "../src/codex/routing";
 import { saveCodexAccountCredential } from "../src/codex/account-store";
-import { clearAccountNeedsReauth, clearAccountQuota, updateAccountQuota } from "../src/codex/auth-api";
+import {
+  clearAccountNeedsReauth,
+  clearAccountQuota,
+  updateAccountQuota,
+} from "../src/codex/auth-api";
 import type { OcxConfig } from "../src/types";
 
 const TEST_DIR = join(import.meta.dir, ".tmp-codex-rotation-test");

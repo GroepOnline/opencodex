@@ -40,7 +40,10 @@ describe("hasConcreteRelatedSignature", () => {
   });
 
   it("does not treat ordinary e-words as error constants", () => {
-    assert.equal(hasConcreteFailureToken("each exact existing endpoint"), false);
+    assert.equal(
+      hasConcreteFailureToken("each exact existing endpoint"),
+      false,
+    );
     assert.equal(
       hasConcreteRelatedSignature(
         "Both issues involve each exact existing endpoint without a real fault code.",
@@ -173,11 +176,13 @@ describe("hardenRelatedMatches", () => {
   it("drops #452-style weak related links to unrelated HTTP errors", () => {
     const result = hardenRelatedMatches({
       duplicates: [],
-      related: [{
-        number: "420",
-        reason:
-          "The new issue involves a 503 error from the Codex proxy which is somewhat related to the 400 error reported in issue 420, as both issues pertain to errors in content serialization with the Codex app.",
-      }],
+      related: [
+        {
+          number: "420",
+          reason:
+            "The new issue involves a 503 error from the Codex proxy which is somewhat related to the 400 error reported in issue 420, as both issues pertain to errors in content serialization with the Codex app.",
+        },
+      ],
     });
     assert.deepEqual(result.related, []);
     assert.deepEqual(result.duplicates, []);
@@ -187,7 +192,12 @@ describe("hardenRelatedMatches", () => {
     assert.deepEqual(
       hardenRelatedMatches({
         duplicates: [],
-        related: [{ number: "1", reason: "Same client and both are general proxy errors." }],
+        related: [
+          {
+            number: "1",
+            reason: "Same client and both are general proxy errors.",
+          },
+        ],
       }).related,
       [],
     );
@@ -197,17 +207,21 @@ describe("hardenRelatedMatches", () => {
     assert.deepEqual(
       hardenRelatedMatches({
         duplicates: [],
-        related: [{
+        related: [
+          {
+            number: "410",
+            reason:
+              "Both issues return exact ECONNRESET on /v1/responses in the OpenRouter adapter.",
+          },
+        ],
+      }).related,
+      [
+        {
           number: "410",
           reason:
             "Both issues return exact ECONNRESET on /v1/responses in the OpenRouter adapter.",
-        }],
-      }).related,
-      [{
-        number: "410",
-        reason:
-          "Both issues return exact ECONNRESET on /v1/responses in the OpenRouter adapter.",
-      }],
+        },
+      ],
     );
   });
 
@@ -226,11 +240,15 @@ describe("hardenRelatedMatches", () => {
         },
         {
           number: "421",
-          reason: "Both issues call POST /v1/responses, but one returns 401 and the other crashes locally.",
+          reason:
+            "Both issues call POST /v1/responses, but one returns 401 and the other crashes locally.",
         },
       ],
     });
-    assert.deepEqual(result.related.map((e) => e.number), ["410"]);
+    assert.deepEqual(
+      result.related.map((e) => e.number),
+      ["410"],
+    );
   });
 
   it("each related entry requires its own concrete reason", () => {
@@ -245,22 +263,48 @@ describe("hardenRelatedMatches", () => {
         },
       ],
     });
-    assert.deepEqual(result.related.map((e) => e.number), ["411"]);
+    assert.deepEqual(
+      result.related.map((e) => e.number),
+      ["411"],
+    );
   });
 
   it("caps related at 3 and never overlaps duplicates", () => {
     const result = hardenRelatedMatches({
       duplicates: ["100"],
       related: [
-        { number: "100", reason: "Both issues return the same listen-port reclaim failure after Windows taskkill leaves ghost LISTEN on 10100." },
-        { number: "101", reason: "Both issues return the same listen-port reclaim failure after Windows taskkill leaves ghost LISTEN on 10100." },
-        { number: "102", reason: "Both issues return the same listen-port reclaim failure after Windows taskkill leaves ghost LISTEN on 10100." },
-        { number: "103", reason: "Both issues return the same listen-port reclaim failure after Windows taskkill leaves ghost LISTEN on 10100." },
-        { number: "104", reason: "Both issues return the same listen-port reclaim failure after Windows taskkill leaves ghost LISTEN on 10100." },
+        {
+          number: "100",
+          reason:
+            "Both issues return the same listen-port reclaim failure after Windows taskkill leaves ghost LISTEN on 10100.",
+        },
+        {
+          number: "101",
+          reason:
+            "Both issues return the same listen-port reclaim failure after Windows taskkill leaves ghost LISTEN on 10100.",
+        },
+        {
+          number: "102",
+          reason:
+            "Both issues return the same listen-port reclaim failure after Windows taskkill leaves ghost LISTEN on 10100.",
+        },
+        {
+          number: "103",
+          reason:
+            "Both issues return the same listen-port reclaim failure after Windows taskkill leaves ghost LISTEN on 10100.",
+        },
+        {
+          number: "104",
+          reason:
+            "Both issues return the same listen-port reclaim failure after Windows taskkill leaves ghost LISTEN on 10100.",
+        },
       ],
     });
     assert.deepEqual(result.duplicates, ["100"]);
-    assert.deepEqual(result.related.map((e) => e.number), ["101", "102", "103"]);
+    assert.deepEqual(
+      result.related.map((e) => e.number),
+      ["101", "102", "103"],
+    );
   });
 });
 
@@ -269,11 +313,13 @@ describe("parseTriageMatches", () => {
     const matches = parseTriageMatches(
       JSON.stringify({
         duplicates: [],
-        related: [{
-          number: "420",
-          reason:
-            "somewhat related Codex App HTTP errors; both pertain to errors in the proxy",
-        }],
+        related: [
+          {
+            number: "420",
+            reason:
+              "somewhat related Codex App HTTP errors; both pertain to errors in the proxy",
+          },
+        ],
         reason: "weak overlap",
       }),
       { currentNumber: 452, knownNumbers: ["420", "451"] },
@@ -285,11 +331,14 @@ describe("parseTriageMatches", () => {
     const matches = parseTriageMatches(
       JSON.stringify({
         duplicates: ["420"],
-        related: [{
-          number: "451",
-          reason: "somewhat related to other Codex errors in general",
-        }],
-        reason: "Exact same Anthropic messages.0.content.N.text.text Field required failure.",
+        related: [
+          {
+            number: "451",
+            reason: "somewhat related to other Codex errors in general",
+          },
+        ],
+        reason:
+          "Exact same Anthropic messages.0.content.N.text.text Field required failure.",
       }),
       { currentNumber: 452, knownNumbers: new Set(["420", "451"]) },
     );
@@ -302,7 +351,8 @@ describe("parseTriageMatches", () => {
       JSON.stringify({
         duplicates: ["#420", "452", "999"],
         related: [],
-        reason: "Exact same Anthropic messages.0.content.N.text.text Field required failure.",
+        reason:
+          "Exact same Anthropic messages.0.content.N.text.text Field required failure.",
       }),
       { currentNumber: 452, knownNumbers: ["420"] },
     );
@@ -329,28 +379,37 @@ describe("parseTriageMatches", () => {
       }),
       { currentNumber: 1, knownNumbers: ["410", "411", "412", "413"] },
     );
-    assert.deepEqual(matches.related.map((e) => e.number), ["412"]);
+    assert.deepEqual(
+      matches.related.map((e) => e.number),
+      ["412"],
+    );
   });
 
   it("prevents duplicate and related lists from overlapping", () => {
     const matches = parseTriageMatches(
       JSON.stringify({
         duplicates: ["410"],
-        related: [{
-          number: "410",
-          reason:
-            "Both issues return ECONNRESET from POST /v1/responses in the OpenRouter adapter.",
-        }, {
-          number: "411",
-          reason:
-            "Both issues return ECONNRESET from POST /v1/responses in the OpenRouter adapter.",
-        }],
+        related: [
+          {
+            number: "410",
+            reason:
+              "Both issues return ECONNRESET from POST /v1/responses in the OpenRouter adapter.",
+          },
+          {
+            number: "411",
+            reason:
+              "Both issues return ECONNRESET from POST /v1/responses in the OpenRouter adapter.",
+          },
+        ],
         reason: "dupes",
       }),
       { currentNumber: 1, knownNumbers: ["410", "411"] },
     );
     assert.deepEqual(matches.duplicates, ["410"]);
-    assert.deepEqual(matches.related.map((e) => e.number), ["411"]);
+    assert.deepEqual(
+      matches.related.map((e) => e.number),
+      ["411"],
+    );
   });
 
   it("caps related output at 3", () => {
@@ -369,10 +428,9 @@ describe("parseTriageMatches", () => {
 
 describe("parseAiJson", () => {
   it("strips a json fence before parsing", () => {
-    assert.deepEqual(
-      parseAiJson("```json\n{\"duplicates\":[]}\n```"),
-      { duplicates: [] },
-    );
+    assert.deepEqual(parseAiJson('```json\n{"duplicates":[]}\n```'), {
+      duplicates: [],
+    });
   });
 
   it("returns null for unparseable input", () => {

@@ -60,7 +60,9 @@ describe("codex websocket registry", () => {
         chatgptAccountId: "main_acc",
       },
     });
-    const passthroughMain = mockWs({ authContext: { kind: "main", accountId: null } });
+    const passthroughMain = mockWs({
+      authContext: { kind: "main", accountId: null },
+    });
 
     registerCodexWebSocket(mainPool.ws);
     registerCodexWebSocket(passthroughMain.ws);
@@ -139,8 +141,12 @@ describe("codex websocket registry", () => {
 
     expect(invalidateCodexWebSocketsForAccount("pool-a")).toBe(2);
     expect(cancelled).toBe(2);
-    expect(first.closed).toEqual([{ code: 4001, reason: "Codex account invalidated" }]);
-    expect(second.closed).toEqual([{ code: 4001, reason: "Codex account invalidated" }]);
+    expect(first.closed).toEqual([
+      { code: 4001, reason: "Codex account invalidated" },
+    ]);
+    expect(second.closed).toEqual([
+      { code: 4001, reason: "Codex account invalidated" },
+    ]);
     expect(getTrackedCodexWebSocketCountForAccount("pool-a")).toBe(0);
   });
 

@@ -31,10 +31,11 @@ import {
   runRestoreTrashEntryJob,
   setRestoreTrashJobTestHooks,
 } from "../src/storage/restore-job";
+import { resetStorageMutationCoordinatorForTests } from "../src/storage/storage-mutation-coordinator";
 import {
-  resetStorageMutationCoordinatorForTests,
-} from "../src/storage/storage-mutation-coordinator";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 import { removeDirWithRetry } from "./helpers/remove-dir-with-retry";
 
 let testDir = "";
@@ -58,12 +59,28 @@ function baseConfig(): OcxConfig {
 
 function seedArchivedPair(codexHome: string): void {
   mkdirSync(join(codexHome, "archived_sessions"));
-  writeFileSync(join(codexHome, "archived_sessions", "rollout-old.jsonl"), "o".repeat(100));
-  writeFileSync(join(codexHome, "archived_sessions", "rollout-new.jsonl"), "n".repeat(200));
-  utimesSync(join(codexHome, "archived_sessions", "rollout-old.jsonl"), new Date("2026-01-01"), new Date("2026-01-01"));
-  utimesSync(join(codexHome, "archived_sessions", "rollout-new.jsonl"), new Date("2026-06-01"), new Date("2026-06-01"));
+  writeFileSync(
+    join(codexHome, "archived_sessions", "rollout-old.jsonl"),
+    "o".repeat(100),
+  );
+  writeFileSync(
+    join(codexHome, "archived_sessions", "rollout-new.jsonl"),
+    "n".repeat(200),
+  );
+  utimesSync(
+    join(codexHome, "archived_sessions", "rollout-old.jsonl"),
+    new Date("2026-01-01"),
+    new Date("2026-01-01"),
+  );
+  utimesSync(
+    join(codexHome, "archived_sessions", "rollout-new.jsonl"),
+    new Date("2026-06-01"),
+    new Date("2026-06-01"),
+  );
   const db = new Database(join(codexHome, "state_5.sqlite"));
-  db.exec(`CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL, archived INTEGER)`);
+  db.exec(
+    `CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL, archived INTEGER)`,
+  );
   db.exec(`INSERT INTO threads VALUES
     ('told','archived_sessions/rollout-old.jsonl',1),
     ('tnew','archived_sessions/rollout-new.jsonl',1)
@@ -73,7 +90,9 @@ function seedArchivedPair(codexHome: string): void {
 
 function threadCount(codexHome: string): number {
   const db = new Database(join(codexHome, "state_5.sqlite"));
-  const row = db.query("SELECT COUNT(*) AS c FROM threads").get() as { c: number };
+  const row = db.query("SELECT COUNT(*) AS c FROM threads").get() as {
+    c: number;
+  };
   db.close();
   return row.c;
 }
@@ -81,10 +100,13 @@ function threadCount(codexHome: string): number {
 function trashStageCount(codexHome: string): number {
   const trashRoot = join(codexHome, ".trash");
   if (!existsSync(trashRoot)) return 0;
-  return readdirSync(trashRoot).filter(name => !name.startsWith(".")).length;
+  return readdirSync(trashRoot).filter((name) => !name.startsWith(".")).length;
 }
 
-async function previewDigest(serverUrl: string, percent: number): Promise<{ digest: string; count: number }> {
+async function previewDigest(
+  serverUrl: string,
+  percent: number,
+): Promise<{ digest: string; count: number }> {
   const res = await fetch(new URL("/api/storage/cleanup/preview", serverUrl), {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -95,7 +117,9 @@ async function previewDigest(serverUrl: string, percent: number): Promise<{ dige
   return { digest: body.digest, count: body.count };
 }
 
-async function enablePolicyAndRun(serverUrl: string): Promise<{ startedAt: number }> {
+async function enablePolicyAndRun(
+  serverUrl: string,
+): Promise<{ startedAt: number }> {
   await fetch(new URL("/api/storage/cleanup-policy", serverUrl), {
     method: "PUT",
     headers: { "content-type": "application/json" },
@@ -107,7 +131,10 @@ async function enablePolicyAndRun(serverUrl: string): Promise<{ startedAt: numbe
       mode: "quarantine",
     }),
   });
-  const run = await fetch(new URL("/api/storage/cleanup-policy/run", serverUrl), { method: "POST" });
+  const run = await fetch(
+    new URL("/api/storage/cleanup-policy/run", serverUrl),
+    { method: "POST" },
+  );
   expect(run.status).toBe(200);
   const body = await run.json();
   expect(body.started).toBe(true);
@@ -118,18 +145,24 @@ async function waitForPolicyJob(
   serverUrl: string,
   startedAt: number,
   timeoutMs = 20_000,
-): Promise<{ job: { lastOutcome?: { ok?: boolean; error?: string; removed?: number } } }> {
+): Promise<{
+  job: { lastOutcome?: { ok?: boolean; error?: string; removed?: number } };
+}> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const res = await fetch(new URL("/api/storage/cleanup-policy", serverUrl));
-    const body = await res.json() as {
+    const body = (await res.json()) as {
       job: {
         status: string;
         startedAt?: number;
         lastOutcome?: { ok?: boolean; error?: string; removed?: number };
       };
     };
-    if (body.job.status === "idle" && body.job.lastOutcome && body.job.startedAt === startedAt) {
+    if (
+      body.job.status === "idle" &&
+      body.job.lastOutcome &&
+      body.job.startedAt === startedAt
+    ) {
       return body;
     }
     await Bun.sleep(50);
@@ -139,7 +172,9 @@ async function waitForPolicyJob(
 
 beforeEach(() => {
   previousHome = process.env.OPENCODEX_HOME;
-  isolatedCodexHome = installIsolatedCodexHome("ocx-storage-mutation-race-codex-");
+  isolatedCodexHome = installIsolatedCodexHome(
+    "ocx-storage-mutation-race-codex-",
+  );
   testDir = mkdtempSync(join(tmpdir(), "ocx-storage-mutation-race-"));
   process.env.OPENCODEX_HOME = testDir;
   saveConfig(baseConfig());
@@ -166,249 +201,355 @@ afterEach(async () => {
 });
 
 describe("storage mutation coordinator", () => {
-  test("policy run is rejected while restore holds the shared mutation slot", async () => {
-    const home = isolatedCodexHome!.path;
-    setRestoreTrashJobTestHooks({ blockMs: 400, runInProcess: true });
-    seedArchivedPair(home);
+  test(
+    "policy run is rejected while restore holds the shared mutation slot",
+    async () => {
+      const home = isolatedCodexHome!.path;
+      setRestoreTrashJobTestHooks({ blockMs: 400, runInProcess: true });
+      seedArchivedPair(home);
 
-    const server = startServer(0);
-    try {
-      const preview = await previewDigest(server.url, 50);
-      const cleanupRes = await fetch(new URL("/api/storage/cleanup", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ percent: 50, mode: "quarantine", digest: preview.digest }),
-      });
-      const cleanup = await cleanupRes.json();
-      const trashId = cleanup.trashDir as string;
+      const server = startServer(0);
+      try {
+        const preview = await previewDigest(server.url, 50);
+        const cleanupRes = await fetch(
+          new URL("/api/storage/cleanup", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              percent: 50,
+              mode: "quarantine",
+              digest: preview.digest,
+            }),
+          },
+        );
+        const cleanup = await cleanupRes.json();
+        const trashId = cleanup.trashDir as string;
 
-      const restorePromise = runRestoreTrashEntryJob(trashId, { codexHome: home });
-      await Bun.sleep(50);
+        const restorePromise = runRestoreTrashEntryJob(trashId, {
+          codexHome: home,
+        });
+        await Bun.sleep(50);
 
-      const { startedAt } = await enablePolicyAndRun(server.url);
-      const done = await waitForPolicyJob(server.url, startedAt);
-      expect(done.job.lastOutcome?.ok).toBe(false);
-      expect(done.job.lastOutcome?.error).toBe("storage_mutation_busy");
+        const { startedAt } = await enablePolicyAndRun(server.url);
+        const done = await waitForPolicyJob(server.url, startedAt);
+        expect(done.job.lastOutcome?.ok).toBe(false);
+        expect(done.job.lastOutcome?.error).toBe("storage_mutation_busy");
 
-      const restoreResult = await restorePromise;
-      expect(restoreResult.ok).toBe(true);
-    } finally {
-      await server.stop(true);
-    }
-  }, { timeout: 30_000 });
-
-  test("policy run is rejected while manual cleanup holds the shared mutation slot", async () => {
-    const home = isolatedCodexHome!.path;
-    setArchivedCleanupJobTestHooks({ blockMs: 1200 });
-    seedArchivedPair(home);
-
-    const server = startServer(0);
-    try {
-      const preview = await previewDigest(server.url, 50);
-      const cleanupPromise = fetch(new URL("/api/storage/cleanup", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ percent: 50, mode: "quarantine", digest: preview.digest }),
-      });
-      await Bun.sleep(80);
-
-      const { startedAt } = await enablePolicyAndRun(server.url);
-      const done = await waitForPolicyJob(server.url, startedAt);
-      expect(done.job.lastOutcome?.ok).toBe(false);
-      expect(done.job.lastOutcome?.error).toBe("storage_mutation_busy");
-
-      const cleanupRes = await cleanupPromise;
-      expect(cleanupRes.status).toBe(200);
-    } finally {
-      await server.stop(true);
-    }
-  }, { timeout: 30_000 });
-
-  test("manual cleanup and restore are rejected while policy job holds the shared mutation slot", async () => {
-    const home = isolatedCodexHome!.path;
-    setStorageCleanupPolicyJobTestHooks({ blockMs: 1200 });
-    seedArchivedPair(home);
-
-    const server = startServer(0);
-    try {
-      await enablePolicyAndRun(server.url);
-      await Bun.sleep(80);
-
-      const preview = await previewDigest(server.url, 50);
-      const cleanupRes = await fetch(new URL("/api/storage/cleanup", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ percent: 50, mode: "quarantine", digest: preview.digest }),
-      });
-      expect(cleanupRes.status).toBe(409);
-      expect((await cleanupRes.json()).error).toBe("storage_mutation_busy");
-
-      const restoreRes = await fetch(new URL("/api/storage/trash/restore", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: ".trash/missing" }),
-      });
-      expect(restoreRes.status).toBe(409);
-      expect((await restoreRes.json()).error).toBe("storage_mutation_busy");
-    } finally {
-      await server.stop(true);
-    }
-  }, { timeout: 30_000 });
-
-  test("cleanup quarantine and permanent are rejected while restore holds slot after file moves", async () => {
-    const home = isolatedCodexHome!.path;
-    const holdMs = 2500;
-    setRestoreTrashJobTestHooks({
-      restoreTest: { holdAfterFileMovesMs: holdMs },
-    });
-    seedArchivedPair(home);
-
-    const server = startServer(0);
-    try {
-      const preview = await previewDigest(server.url, 50);
-      const cleanupRes = await fetch(new URL("/api/storage/cleanup", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ percent: 50, mode: "quarantine", digest: preview.digest }),
-      });
-      expect(cleanupRes.status).toBe(200);
-      const cleanup = await cleanupRes.json();
-      const trashId = cleanup.trashDir as string;
-      const trashStage = join(home, trashId);
-      expect(existsSync(trashStage)).toBe(true);
-
-      const remainingPreview = await previewDigest(server.url, 50);
-      expect(remainingPreview.count).toBe(1);
-
-      const restorePromise = fetch(new URL("/api/storage/trash/restore", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: trashId }),
-      });
-
-      const restoredPath = join(home, "archived_sessions", "rollout-old.jsonl");
-      const movedDeadline = Date.now() + 8000;
-      while (!existsSync(restoredPath) && Date.now() < movedDeadline) {
-        await Bun.sleep(20);
+        const restoreResult = await restorePromise;
+        expect(restoreResult.ok).toBe(true);
+      } finally {
+        await server.stop(true);
       }
-      expect(existsSync(restoredPath)).toBe(true);
-      expect(existsSync(join(trashStage, "rollout-old.jsonl"))).toBe(false);
-      expect(existsSync(join(trashStage, "restore-pending.json"))).toBe(true);
+    },
+    { timeout: 30_000 },
+  );
 
-      const quarantineDuring = await fetch(new URL("/api/storage/cleanup", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          percent: 50,
-          mode: "quarantine",
-          digest: remainingPreview.digest,
-        }),
+  test(
+    "policy run is rejected while manual cleanup holds the shared mutation slot",
+    async () => {
+      const home = isolatedCodexHome!.path;
+      setArchivedCleanupJobTestHooks({ blockMs: 1200 });
+      seedArchivedPair(home);
+
+      const server = startServer(0);
+      try {
+        const preview = await previewDigest(server.url, 50);
+        const cleanupPromise = fetch(
+          new URL("/api/storage/cleanup", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              percent: 50,
+              mode: "quarantine",
+              digest: preview.digest,
+            }),
+          },
+        );
+        await Bun.sleep(80);
+
+        const { startedAt } = await enablePolicyAndRun(server.url);
+        const done = await waitForPolicyJob(server.url, startedAt);
+        expect(done.job.lastOutcome?.ok).toBe(false);
+        expect(done.job.lastOutcome?.error).toBe("storage_mutation_busy");
+
+        const cleanupRes = await cleanupPromise;
+        expect(cleanupRes.status).toBe(200);
+      } finally {
+        await server.stop(true);
+      }
+    },
+    { timeout: 30_000 },
+  );
+
+  test(
+    "manual cleanup and restore are rejected while policy job holds the shared mutation slot",
+    async () => {
+      const home = isolatedCodexHome!.path;
+      setStorageCleanupPolicyJobTestHooks({ blockMs: 1200 });
+      seedArchivedPair(home);
+
+      const server = startServer(0);
+      try {
+        await enablePolicyAndRun(server.url);
+        await Bun.sleep(80);
+
+        const preview = await previewDigest(server.url, 50);
+        const cleanupRes = await fetch(
+          new URL("/api/storage/cleanup", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              percent: 50,
+              mode: "quarantine",
+              digest: preview.digest,
+            }),
+          },
+        );
+        expect(cleanupRes.status).toBe(409);
+        expect((await cleanupRes.json()).error).toBe("storage_mutation_busy");
+
+        const restoreRes = await fetch(
+          new URL("/api/storage/trash/restore", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ id: ".trash/missing" }),
+          },
+        );
+        expect(restoreRes.status).toBe(409);
+        expect((await restoreRes.json()).error).toBe("storage_mutation_busy");
+      } finally {
+        await server.stop(true);
+      }
+    },
+    { timeout: 30_000 },
+  );
+
+  test(
+    "cleanup quarantine and permanent are rejected while restore holds slot after file moves",
+    async () => {
+      const home = isolatedCodexHome!.path;
+      const holdMs = 2500;
+      setRestoreTrashJobTestHooks({
+        restoreTest: { holdAfterFileMovesMs: holdMs },
       });
-      expect(quarantineDuring.status).toBe(409);
-      expect((await quarantineDuring.json()).error).toBe("storage_mutation_busy");
-      expect(existsSync(join(home, "archived_sessions", "rollout-new.jsonl"))).toBe(true);
-      expect(trashStageCount(home)).toBe(1);
+      seedArchivedPair(home);
 
-      const previewPermanent = await previewDigest(server.url, 100);
-      const permanentDuring = await fetch(new URL("/api/storage/cleanup", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          percent: 100,
-          mode: "permanent",
-          digest: previewPermanent.digest,
-        }),
-      });
-      expect(permanentDuring.status).toBe(409);
-      expect((await permanentDuring.json()).error).toBe("storage_mutation_busy");
+      const server = startServer(0);
+      try {
+        const preview = await previewDigest(server.url, 50);
+        const cleanupRes = await fetch(
+          new URL("/api/storage/cleanup", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              percent: 50,
+              mode: "quarantine",
+              digest: preview.digest,
+            }),
+          },
+        );
+        expect(cleanupRes.status).toBe(200);
+        const cleanup = await cleanupRes.json();
+        const trashId = cleanup.trashDir as string;
+        const trashStage = join(home, trashId);
+        expect(existsSync(trashStage)).toBe(true);
 
-      const restoreRes = await restorePromise;
-      expect(restoreRes.status).toBe(200);
-      const restored = await restoreRes.json();
-      expect(restored.ok).toBe(true);
-      expect(existsSync(restoredPath)).toBe(true);
-      expect(threadCount(home)).toBe(2);
-      expect(readFileSync(restoredPath, "utf8")).toBe("o".repeat(100));
-    } finally {
-      await server.stop(true);
-    }
-  }, { timeout: 45_000 });
+        const remainingPreview = await previewDigest(server.url, 50);
+        expect(remainingPreview.count).toBe(1);
 
-  test("restore is rejected while cleanup holds the shared mutation slot", async () => {
-    const home = isolatedCodexHome!.path;
-    const blockMs = 1200;
-    setArchivedCleanupJobTestHooks({ blockMs });
-    seedArchivedPair(home);
+        const restorePromise = fetch(
+          new URL("/api/storage/trash/restore", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ id: trashId }),
+          },
+        );
 
-    const server = startServer(0);
-    try {
-      const preview = await previewDigest(server.url, 50);
-      const cleanupPromise = fetch(new URL("/api/storage/cleanup", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ percent: 50, mode: "quarantine", digest: preview.digest }),
-      });
+        const restoredPath = join(
+          home,
+          "archived_sessions",
+          "rollout-old.jsonl",
+        );
+        const movedDeadline = Date.now() + 8000;
+        while (!existsSync(restoredPath) && Date.now() < movedDeadline) {
+          await Bun.sleep(20);
+        }
+        expect(existsSync(restoredPath)).toBe(true);
+        expect(existsSync(join(trashStage, "rollout-old.jsonl"))).toBe(false);
+        expect(existsSync(join(trashStage, "restore-pending.json"))).toBe(true);
 
-      await Bun.sleep(80);
+        const quarantineDuring = await fetch(
+          new URL("/api/storage/cleanup", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              percent: 50,
+              mode: "quarantine",
+              digest: remainingPreview.digest,
+            }),
+          },
+        );
+        expect(quarantineDuring.status).toBe(409);
+        expect((await quarantineDuring.json()).error).toBe(
+          "storage_mutation_busy",
+        );
+        expect(
+          existsSync(join(home, "archived_sessions", "rollout-new.jsonl")),
+        ).toBe(true);
+        expect(trashStageCount(home)).toBe(1);
 
-      const restoreAttempt = await fetch(new URL("/api/storage/trash/restore", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: ".trash/never" }),
-      });
-      expect(restoreAttempt.status).toBe(409);
-      expect((await restoreAttempt.json()).error).toBe("storage_mutation_busy");
-      expect(existsSync(join(home, "archived_sessions", "rollout-old.jsonl"))).toBe(true);
-      expect(existsSync(join(home, "archived_sessions", "rollout-new.jsonl"))).toBe(true);
-      expect(trashStageCount(home)).toBe(0);
+        const previewPermanent = await previewDigest(server.url, 100);
+        const permanentDuring = await fetch(
+          new URL("/api/storage/cleanup", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              percent: 100,
+              mode: "permanent",
+              digest: previewPermanent.digest,
+            }),
+          },
+        );
+        expect(permanentDuring.status).toBe(409);
+        expect((await permanentDuring.json()).error).toBe(
+          "storage_mutation_busy",
+        );
 
-      const cleanupRes = await cleanupPromise;
-      expect(cleanupRes.status).toBe(200);
-      const cleanup = await cleanupRes.json();
-      expect(cleanup.ok).toBe(true);
-      expect(cleanup.trashDir).toMatch(/^\.trash\//);
-      expect(existsSync(join(home, "archived_sessions", "rollout-old.jsonl"))).toBe(false);
-      expect(existsSync(join(home, "archived_sessions", "rollout-new.jsonl"))).toBe(true);
-      expect(threadCount(home)).toBe(1);
-    } finally {
-      await server.stop(true);
-    }
-  }, { timeout: 30_000 });
+        const restoreRes = await restorePromise;
+        expect(restoreRes.status).toBe(200);
+        const restored = await restoreRes.json();
+        expect(restored.ok).toBe(true);
+        expect(existsSync(restoredPath)).toBe(true);
+        expect(threadCount(home)).toBe(2);
+        expect(readFileSync(restoredPath, "utf8")).toBe("o".repeat(100));
+      } finally {
+        await server.stop(true);
+      }
+    },
+    { timeout: 45_000 },
+  );
 
-  test("second restore while first is in flight returns storage_mutation_busy", async () => {
-    const home = isolatedCodexHome!.path;
-    setRestoreTrashJobTestHooks({ blockMs: 800, runInProcess: true });
-    seedArchivedPair(home);
+  test(
+    "restore is rejected while cleanup holds the shared mutation slot",
+    async () => {
+      const home = isolatedCodexHome!.path;
+      const blockMs = 1200;
+      setArchivedCleanupJobTestHooks({ blockMs });
+      seedArchivedPair(home);
 
-    const server = startServer(0);
-    try {
-      const preview = await previewDigest(server.url, 50);
-      const cleanupRes = await fetch(new URL("/api/storage/cleanup", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ percent: 50, mode: "quarantine", digest: preview.digest }),
-      });
-      const cleanup = await cleanupRes.json();
-      const trashId = cleanup.trashDir as string;
+      const server = startServer(0);
+      try {
+        const preview = await previewDigest(server.url, 50);
+        const cleanupPromise = fetch(
+          new URL("/api/storage/cleanup", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              percent: 50,
+              mode: "quarantine",
+              digest: preview.digest,
+            }),
+          },
+        );
 
-      const first = fetch(new URL("/api/storage/trash/restore", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: trashId }),
-      });
-      await Bun.sleep(50);
-      const second = await fetch(new URL("/api/storage/trash/restore", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: trashId }),
-      });
-      expect(second.status).toBe(409);
-      expect((await second.json()).error).toBe("storage_mutation_busy");
+        await Bun.sleep(80);
 
-      const firstRes = await first;
-      expect(firstRes.status).toBe(200);
-    } finally {
-      await server.stop(true);
-    }
-  }, { timeout: 30_000 });
+        const restoreAttempt = await fetch(
+          new URL("/api/storage/trash/restore", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ id: ".trash/never" }),
+          },
+        );
+        expect(restoreAttempt.status).toBe(409);
+        expect((await restoreAttempt.json()).error).toBe(
+          "storage_mutation_busy",
+        );
+        expect(
+          existsSync(join(home, "archived_sessions", "rollout-old.jsonl")),
+        ).toBe(true);
+        expect(
+          existsSync(join(home, "archived_sessions", "rollout-new.jsonl")),
+        ).toBe(true);
+        expect(trashStageCount(home)).toBe(0);
+
+        const cleanupRes = await cleanupPromise;
+        expect(cleanupRes.status).toBe(200);
+        const cleanup = await cleanupRes.json();
+        expect(cleanup.ok).toBe(true);
+        expect(cleanup.trashDir).toMatch(/^\.trash\//);
+        expect(
+          existsSync(join(home, "archived_sessions", "rollout-old.jsonl")),
+        ).toBe(false);
+        expect(
+          existsSync(join(home, "archived_sessions", "rollout-new.jsonl")),
+        ).toBe(true);
+        expect(threadCount(home)).toBe(1);
+      } finally {
+        await server.stop(true);
+      }
+    },
+    { timeout: 30_000 },
+  );
+
+  test(
+    "second restore while first is in flight returns storage_mutation_busy",
+    async () => {
+      const home = isolatedCodexHome!.path;
+      setRestoreTrashJobTestHooks({ blockMs: 800, runInProcess: true });
+      seedArchivedPair(home);
+
+      const server = startServer(0);
+      try {
+        const preview = await previewDigest(server.url, 50);
+        const cleanupRes = await fetch(
+          new URL("/api/storage/cleanup", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              percent: 50,
+              mode: "quarantine",
+              digest: preview.digest,
+            }),
+          },
+        );
+        const cleanup = await cleanupRes.json();
+        const trashId = cleanup.trashDir as string;
+
+        const first = fetch(new URL("/api/storage/trash/restore", server.url), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id: trashId }),
+        });
+        await Bun.sleep(50);
+        const second = await fetch(
+          new URL("/api/storage/trash/restore", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ id: trashId }),
+          },
+        );
+        expect(second.status).toBe(409);
+        expect((await second.json()).error).toBe("storage_mutation_busy");
+
+        const firstRes = await first;
+        expect(firstRes.status).toBe(200);
+      } finally {
+        await server.stop(true);
+      }
+    },
+    { timeout: 30_000 },
+  );
 });

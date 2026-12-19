@@ -53,7 +53,9 @@ export default function OAuthAccountPoolSettings({
   const t = useT();
   const [state, setState] = useState<PoolState | null>(null);
   const [draft, setDraft] = useState("80");
-  const [stickyDraft, setStickyDraft] = useState(String(DEFAULT_ACCOUNT_POOL_STICKY_LIMIT));
+  const [stickyDraft, setStickyDraft] = useState(
+    String(DEFAULT_ACCOUNT_POOL_STICKY_LIMIT),
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -63,11 +65,14 @@ export default function OAuthAccountPoolSettings({
     const ac = new AbortController();
     const load = async () => {
       try {
-        const res = await fetch(`${apiBase}/api/oauth/accounts/pool?provider=${encodeURIComponent(provider)}`, {
-          signal: ac.signal,
-        });
+        const res = await fetch(
+          `${apiBase}/api/oauth/accounts/pool?provider=${encodeURIComponent(provider)}`,
+          {
+            signal: ac.signal,
+          },
+        );
         if (!res.ok) throw new Error("load");
-        const json = await res.json() as {
+        const json = (await res.json()) as {
           enabled?: boolean;
           autoSwitchThreshold?: number;
           strategy?: unknown;
@@ -75,7 +80,10 @@ export default function OAuthAccountPoolSettings({
         };
         if (cancelled) return;
         const nextEnabled = json.enabled === true;
-        const nextThreshold = typeof json.autoSwitchThreshold === "number" ? json.autoSwitchThreshold : 80;
+        const nextThreshold =
+          typeof json.autoSwitchThreshold === "number"
+            ? json.autoSwitchThreshold
+            : 80;
         const nextStrategy = normalizeAccountPoolStrategy(json.strategy);
         const nextSticky = normalizeAccountPoolStickyLimit(json.stickyLimit);
         setState({
@@ -92,7 +100,9 @@ export default function OAuthAccountPoolSettings({
         setLoadError(true);
       }
     };
-    const timer = window.setTimeout(() => { void load(); }, 0);
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
     return () => {
       cancelled = true;
       ac.abort();
@@ -100,69 +110,81 @@ export default function OAuthAccountPoolSettings({
     };
   }, [apiBase, provider, accountCount]);
 
-  const save = useCallback(async (next: {
-    enabled: boolean;
-    threshold: number;
-    strategy: AccountPoolStrategy;
-    stickyLimit: number;
-  }) => {
-    const previousState = state;
-    setState({
-      enabled: next.enabled,
-      threshold: next.threshold,
-      strategy: next.strategy,
-      stickyLimit: next.stickyLimit,
-    });
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await fetch(`${apiBase}/api/oauth/accounts/pool`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          provider,
-          enabled: next.enabled,
-          autoSwitchThreshold: next.threshold,
-          strategy: next.strategy,
-          stickyLimit: next.stickyLimit,
-        }),
-      });
-      if (!res.ok) throw new Error("save");
-      const json = await res.json().catch(() => null) as {
-        strategy?: unknown;
-        stickyLimit?: unknown;
-      } | null;
-      const savedStrategy = normalizeAccountPoolStrategy(json?.strategy ?? next.strategy);
-      const savedSticky = normalizeAccountPoolStickyLimit(json?.stickyLimit ?? next.stickyLimit);
+  const save = useCallback(
+    async (next: {
+      enabled: boolean;
+      threshold: number;
+      strategy: AccountPoolStrategy;
+      stickyLimit: number;
+    }) => {
+      const previousState = state;
       setState({
         enabled: next.enabled,
         threshold: next.threshold,
-        strategy: savedStrategy,
-        stickyLimit: savedSticky,
+        strategy: next.strategy,
+        stickyLimit: next.stickyLimit,
       });
-      setDraft(String(next.threshold));
-      setStickyDraft(String(savedSticky));
-    } catch {
-      setError(t("oauthPool.saveFailed"));
-      if (previousState) {
-        setState(previousState);
-        setDraft(String(previousState.threshold));
-        setStickyDraft(String(previousState.stickyLimit));
+      setSaving(true);
+      setError(null);
+      try {
+        const res = await fetch(`${apiBase}/api/oauth/accounts/pool`, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            provider,
+            enabled: next.enabled,
+            autoSwitchThreshold: next.threshold,
+            strategy: next.strategy,
+            stickyLimit: next.stickyLimit,
+          }),
+        });
+        if (!res.ok) throw new Error("save");
+        const json = (await res.json().catch(() => null)) as {
+          strategy?: unknown;
+          stickyLimit?: unknown;
+        } | null;
+        const savedStrategy = normalizeAccountPoolStrategy(
+          json?.strategy ?? next.strategy,
+        );
+        const savedSticky = normalizeAccountPoolStickyLimit(
+          json?.stickyLimit ?? next.stickyLimit,
+        );
+        setState({
+          enabled: next.enabled,
+          threshold: next.threshold,
+          strategy: savedStrategy,
+          stickyLimit: savedSticky,
+        });
+        setDraft(String(next.threshold));
+        setStickyDraft(String(savedSticky));
+      } catch {
+        setError(t("oauthPool.saveFailed"));
+        if (previousState) {
+          setState(previousState);
+          setDraft(String(previousState.threshold));
+          setStickyDraft(String(previousState.stickyLimit));
+        }
+      } finally {
+        setSaving(false);
       }
-    } finally {
-      setSaving(false);
-    }
-  }, [apiBase, provider, state, t]);
+    },
+    [apiBase, provider, state, t],
+  );
 
   const enabled = state?.enabled === true;
   const threshold = state?.threshold ?? 80;
   const strategy = state?.strategy ?? DEFAULT_ACCOUNT_POOL_STRATEGY;
   const stickyLimit = state?.stickyLimit ?? DEFAULT_ACCOUNT_POOL_STICKY_LIMIT;
   const loading = state === null && !loadError;
-  const toggleDisabled = loading || saving || loadError || (!enabled && accountCount < 2);
+  const toggleDisabled =
+    loading || saving || loadError || (!enabled && accountCount < 2);
 
   return (
-    <div className="card" style={{ marginTop: 12 }} aria-busy={loading || saving}>
+    <div
+      className="card"
+      style={{ marginTop: 12 }}
+      aria-busy={loading || saving}
+    >
       <div className="card-row" style={{ alignItems: "flex-start", gap: 12 }}>
         <div style={{ flex: 1 }}>
           <strong>{t(TITLE_KEYS[provider])}</strong>
@@ -176,7 +198,10 @@ export default function OAuthAccountPoolSettings({
                   : t("oauthPool.disabledDesc")}
           </div>
         </div>
-        <label className="toggle" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+        <label
+          className="toggle"
+          style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
+        >
           <input
             type="checkbox"
             checked={enabled}
@@ -210,7 +235,9 @@ export default function OAuthAccountPoolSettings({
       </div>
 
       {accountCount < 2 && (
-        <div className="card-sub" style={{ marginTop: 8 }}>{t("oauthPool.needTwoAccounts")}</div>
+        <div className="card-sub" style={{ marginTop: 8 }}>
+          {t("oauthPool.needTwoAccounts")}
+        </div>
       )}
 
       {enabled && state && (
@@ -244,7 +271,9 @@ export default function OAuthAccountPoolSettings({
                 }
               }}
             />
-            <div className="card-sub" style={{ marginTop: 4 }}>{t("oauthPool.thresholdHelp")}</div>
+            <div className="card-sub" style={{ marginTop: 4 }}>
+              {t("oauthPool.thresholdHelp")}
+            </div>
           </label>
 
           <AccountPoolStrategyControls
@@ -262,7 +291,9 @@ export default function OAuthAccountPoolSettings({
             }}
             onStickyDraftChange={setStickyDraft}
             onStickyCommit={(nextDraft) => {
-              const parsed = parseAccountPoolStickyLimitDraft(nextDraft ?? stickyDraft);
+              const parsed = parseAccountPoolStickyLimitDraft(
+                nextDraft ?? stickyDraft,
+              );
               if (parsed === null) {
                 setStickyDraft(String(stickyLimit));
                 setError(t("accountPool.stickyLimitInvalid"));
@@ -284,7 +315,11 @@ export default function OAuthAccountPoolSettings({
       )}
 
       {error && (
-        <div role="alert" className="card-sub" style={{ marginTop: 8, color: "var(--red)" }}>
+        <div
+          role="alert"
+          className="card-sub"
+          style={{ marginTop: 8, color: "var(--red)" }}
+        >
           {error}
         </div>
       )}

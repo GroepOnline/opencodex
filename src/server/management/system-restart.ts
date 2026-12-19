@@ -75,7 +75,8 @@ function isSupervisedServiceChild(): boolean {
 function spawnFailureCode(err: unknown): string {
   if (err && typeof err === "object" && "code" in err) {
     const code = (err as NodeJS.ErrnoException).code;
-    if (typeof code === "string" && code.length > 0 && code.length <= 64) return code;
+    if (typeof code === "string" && code.length > 0 && code.length <= 64)
+      return code;
   }
   return "spawn_failed";
 }
@@ -83,7 +84,12 @@ function spawnFailureCode(err: unknown): string {
 function spawnDetachedStart(port?: number, proxyOnly = false): Promise<void> {
   const args = [process.argv[1], "start"];
   if (proxyOnly) args.push("--proxy-only");
-  if (typeof port === "number" && Number.isFinite(port) && port > 0 && port <= 65535) {
+  if (
+    typeof port === "number" &&
+    Number.isFinite(port) &&
+    port > 0 &&
+    port <= 65535
+  ) {
     args.push("--port", String(Math.trunc(port)));
   }
   return new Promise<void>((resolve, reject) => {
@@ -130,24 +136,43 @@ export function acceptSystemRestart(io: SystemRestartIo = restartIo): {
 } {
   const alreadyDraining = restartAccepted || (io.isDraining ?? isDraining)();
   const activeTurnCount = (io.getActiveTurnCount ?? getActiveTurnCount)();
-  const schedule = io.schedule ?? ((fn, ms) => { setTimeout(() => { void fn(); }, ms); });
+  const schedule =
+    io.schedule ??
+    ((fn, ms) => {
+      setTimeout(() => {
+        void fn();
+      }, ms);
+    });
 
   if (!alreadyDraining) {
-    const proxyOnly = (io.proxyOnly ?? (() => readRuntimePort(process.pid)?.proxyOnly === true))();
+    const proxyOnly = (
+      io.proxyOnly ?? (() => readRuntimePort(process.pid)?.proxyOnly === true)
+    )();
     restartAccepted = true;
     // Reject new data-plane traffic immediately (503), before the 200ms response-flush delay.
     (io.setDraining ?? setDraining)(true);
     schedule(async () => {
       const drain = io.drainAndShutdown ?? drainAndShutdown;
       await drain(undefined, MEMORY_DRAIN_RESTART_MS);
-      const supervised = (io.isSupervisedServiceChild ?? isSupervisedServiceChild)();
+      const supervised = (
+        io.isSupervisedServiceChild ?? isSupervisedServiceChild
+      )();
       if (supervised) {
         // Failure-only supervisors ignore exit(0); intentional non-zero triggers respawn.
-        (io.exitProcess ?? ((code: number) => { process.exit(code); }))(1);
+        (
+          io.exitProcess ??
+          ((code: number) => {
+            process.exit(code);
+          })
+        )(1);
         return;
       }
       const port = (io.listenPort ?? resolveListenPort)();
-      const exitProcess = io.exitProcess ?? ((code: number) => { process.exit(code); });
+      const exitProcess =
+        io.exitProcess ??
+        ((code: number) => {
+          process.exit(code);
+        });
       try {
         await (io.spawnStart ?? spawnDetachedStart)(port, proxyOnly);
       } catch (err) {

@@ -9,7 +9,11 @@
  * `storage_mutation_busy` (409) instead of queueing.
  */
 import { resolveCodexHomeDir } from "../codex/home";
-import { restoreTrashEntry, type RestoreResult, type RestoreTestHooks } from "./cleanup";
+import {
+  restoreTrashEntry,
+  type RestoreResult,
+  type RestoreTestHooks,
+} from "./cleanup";
 import {
   resetStorageMutationCoordinatorForTests,
   setStorageMutationCoordinatorTestHooks,
@@ -38,11 +42,16 @@ const WORKER_REJECTION_CODES: Record<string, RestoreResult["error"]> = {
 };
 
 /** Map a rejected worker promise to a precise restore outcome (exported for tests). */
-export function restoreResultFromWorkerRejection(err: unknown, trashId: string): RestoreResult {
+export function restoreResultFromWorkerRejection(
+  err: unknown,
+  trashId: string,
+): RestoreResult {
   const raw = err instanceof Error ? err.message : String(err);
   const error = WORKER_REJECTION_CODES[raw] ?? "restore_worker_failed";
   const detail =
-    error === "restore_worker_failed" && raw !== "worker_failed" && raw.trim().length > 0
+    error === "restore_worker_failed" &&
+    raw !== "worker_failed" &&
+    raw.trim().length > 0
       ? raw
       : undefined;
   console.error(
@@ -62,14 +71,20 @@ let activeWorker: Worker | null = null;
 let testHooks: RestoreJobTestHooks | null = null;
 let cancelActiveRun: (() => void) | null = null;
 
-export function setRestoreTrashJobTestHooks(hooks: RestoreJobTestHooks | null): void {
+export function setRestoreTrashJobTestHooks(
+  hooks: RestoreJobTestHooks | null,
+): void {
   testHooks = hooks;
   setStorageMutationCoordinatorTestHooks(hooks);
 }
 
 export function resetRestoreTrashJobForTests(): void {
   if (activeWorker) {
-    try { activeWorker.terminate(); } catch { /* */ }
+    try {
+      activeWorker.terminate();
+    } catch {
+      /* */
+    }
     activeWorker = null;
   }
   cancelActiveRun?.();
@@ -81,7 +96,11 @@ export function resetRestoreTrashJobForTests(): void {
 /** Terminate an in-flight worker during process shutdown. */
 export function abortRestoreTrashJob(): void {
   if (activeWorker) {
-    try { activeWorker.terminate(); } catch { /* */ }
+    try {
+      activeWorker.terminate();
+    } catch {
+      /* */
+    }
     activeWorker = null;
   }
   cancelActiveRun?.();
@@ -116,14 +135,20 @@ function runInWorker(opts: {
   return new Promise((resolve, reject) => {
     const requestId = crypto.randomUUID();
     let settled = false;
-    const worker = new Worker(new URL("./restore-worker.ts", import.meta.url).href);
+    const worker = new Worker(
+      new URL("./restore-worker.ts", import.meta.url).href,
+    );
     activeWorker = worker;
 
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
       cancelActiveRun = null;
-      try { worker.terminate(); } catch { /* */ }
+      try {
+        worker.terminate();
+      } catch {
+        /* */
+      }
       if (activeWorker === worker) activeWorker = null;
       reject(new Error("restore_worker_timeout"));
     }, WORKER_TIMEOUT_MS);
@@ -134,7 +159,11 @@ function runInWorker(opts: {
       cancelActiveRun = null;
       clearTimeout(timer);
       if (activeWorker === worker) activeWorker = null;
-      try { worker.terminate(); } catch { /* */ }
+      try {
+        worker.terminate();
+      } catch {
+        /* */
+      }
       fn();
     };
 
@@ -152,13 +181,20 @@ function runInWorker(opts: {
         return;
       }
       if (msg.type === "error") {
-        const message = typeof msg.message === "string" ? msg.message : "worker_failed";
+        const message =
+          typeof msg.message === "string" ? msg.message : "worker_failed";
         finish(() => reject(new Error(message)));
       }
     };
 
     worker.onerror = (err: ErrorEvent) => {
-      finish(() => reject(err.error instanceof Error ? err.error : new Error(err.message || "worker_failed")));
+      finish(() =>
+        reject(
+          err.error instanceof Error
+            ? err.error
+            : new Error(err.message || "worker_failed"),
+        ),
+      );
     };
 
     worker.postMessage({
@@ -166,12 +202,18 @@ function runInWorker(opts: {
       requestId,
       trashId: opts.trashId,
       ...(opts.codexHome ? { codexHome: opts.codexHome } : {}),
-      ...(opts.busyTimeoutMs !== undefined ? { busyTimeoutMs: opts.busyTimeoutMs } : {}),
+      ...(opts.busyTimeoutMs !== undefined
+        ? { busyTimeoutMs: opts.busyTimeoutMs }
+        : {}),
       ...(opts.blockMs !== undefined ? { blockMs: opts.blockMs } : {}),
       ...(opts.restoreTest ? { restoreTest: opts.restoreTest } : {}),
       env: {
-        ...(process.env.CODEX_HOME ? { CODEX_HOME: process.env.CODEX_HOME } : {}),
-        ...(process.env.OPENCODEX_HOME ? { OPENCODEX_HOME: process.env.OPENCODEX_HOME } : {}),
+        ...(process.env.CODEX_HOME
+          ? { CODEX_HOME: process.env.CODEX_HOME }
+          : {}),
+        ...(process.env.OPENCODEX_HOME
+          ? { OPENCODEX_HOME: process.env.OPENCODEX_HOME }
+          : {}),
       },
     });
   });
@@ -190,7 +232,9 @@ async function executeRestore(opts: {
     if (typeof blockMs === "number" && blockMs > 0) await Bun.sleep(blockMs);
     return restoreTrashEntry(opts.trashId, {
       ...(opts.codexHome ? { codexHome: opts.codexHome } : {}),
-      ...(opts.busyTimeoutMs !== undefined ? { busyTimeoutMs: opts.busyTimeoutMs } : {}),
+      ...(opts.busyTimeoutMs !== undefined
+        ? { busyTimeoutMs: opts.busyTimeoutMs }
+        : {}),
       ...(restoreTest ? { _test: restoreTest } : {}),
     });
   }
@@ -199,7 +243,9 @@ async function executeRestore(opts: {
     return await runInWorker({
       trashId: opts.trashId,
       ...(opts.codexHome ? { codexHome: opts.codexHome } : {}),
-      ...(opts.busyTimeoutMs !== undefined ? { busyTimeoutMs: opts.busyTimeoutMs } : {}),
+      ...(opts.busyTimeoutMs !== undefined
+        ? { busyTimeoutMs: opts.busyTimeoutMs }
+        : {}),
       ...(typeof blockMs === "number" && blockMs > 0 ? { blockMs } : {}),
       ...(restoreTest ? { restoreTest } : {}),
     });
@@ -234,8 +280,14 @@ export async function runRestoreTrashEntryJob(
   const result = await withStorageMutationSlot("restore", codexHome, () =>
     executeRestore({ trashId, ...options }),
   );
-  if (result && typeof result === "object" && "ok" in result && result.ok === false
-    && "error" in result && result.error === "storage_mutation_busy") {
+  if (
+    result &&
+    typeof result === "object" &&
+    "ok" in result &&
+    result.ok === false &&
+    "error" in result &&
+    result.error === "storage_mutation_busy"
+  ) {
     return busyRestoreResult();
   }
   return result as RestoreResult;

@@ -34,7 +34,9 @@ afterEach(() => {
   rmSync(TEST_DIR, { recursive: true, force: true });
 });
 
-function liveChat(overrides: Partial<OcxProviderConfig> = {}): OcxProviderConfig {
+function liveChat(
+  overrides: Partial<OcxProviderConfig> = {},
+): OcxProviderConfig {
   return {
     adapter: "openai-chat",
     baseUrl: "http://127.0.0.1:9/v1",
@@ -47,7 +49,8 @@ function liveChat(overrides: Partial<OcxProviderConfig> = {}): OcxProviderConfig
 function baseConfig(providers: OcxConfig["providers"]): OcxConfig {
   if (globalThis.fetch !== originalFetch) {
     for (const provider of Object.values(providers)) {
-      (provider as typeof provider & { fetch?: typeof fetch }).fetch = globalThis.fetch;
+      (provider as typeof provider & { fetch?: typeof fetch }).fetch =
+        globalThis.fetch;
     }
   }
   const config = {
@@ -63,7 +66,11 @@ function baseConfig(providers: OcxConfig["providers"]): OcxConfig {
 async function refresh(
   config: OcxConfig,
   name: string,
-): Promise<{ status: number; body: Record<string, unknown>; catalogRefreshCount: number }> {
+): Promise<{
+  status: number;
+  body: Record<string, unknown>;
+  catalogRefreshCount: number;
+}> {
   let catalogRefreshCount = 0;
   const req = new Request(
     `http://127.0.0.1/api/providers/models/refresh?name=${encodeURIComponent(name)}`,
@@ -75,7 +82,11 @@ async function refresh(
     },
   });
   if (!res) throw new Error("handler returned no response");
-  return { status: res.status, body: await res.json() as Record<string, unknown>, catalogRefreshCount };
+  return {
+    status: res.status,
+    body: (await res.json()) as Record<string, unknown>,
+    catalogRefreshCount,
+  };
 }
 
 describe("POST /api/providers/models/refresh", () => {
@@ -90,7 +101,9 @@ describe("POST /api/providers/models/refresh", () => {
     let fetches = 0;
     globalThis.fetch = (async () => {
       fetches += 1;
-      return new Response(JSON.stringify({ data: [{ id: "nope" }] }), { status: 200 });
+      return new Response(JSON.stringify({ data: [{ id: "nope" }] }), {
+        status: 200,
+      });
     }) as typeof fetch;
     const config = baseConfig({ live: liveChat({ disabled: true }) });
     const { status, body, catalogRefreshCount } = await refresh(config, "live");
@@ -105,7 +118,9 @@ describe("POST /api/providers/models/refresh", () => {
     let fetches = 0;
     globalThis.fetch = (async () => {
       fetches += 1;
-      return new Response(JSON.stringify({ data: [{ id: "nope" }] }), { status: 200 });
+      return new Response(JSON.stringify({ data: [{ id: "nope" }] }), {
+        status: 200,
+      });
     }) as typeof fetch;
     const config = baseConfig({
       openai: {
@@ -126,9 +141,12 @@ describe("POST /api/providers/models/refresh", () => {
     let fetches = 0;
     globalThis.fetch = (async () => {
       fetches += 1;
-      return new Response(JSON.stringify({
-        data: [{ id: "alpha" }, { id: "beta" }],
-      }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          data: [{ id: "alpha" }, { id: "beta" }],
+        }),
+        { status: 200 },
+      );
     }) as typeof fetch;
     const config = baseConfig({ live: liveChat() });
     const { status, body, catalogRefreshCount } = await refresh(config, "live");
@@ -147,7 +165,9 @@ describe("POST /api/providers/models/refresh", () => {
     let fetches = 0;
     globalThis.fetch = (async () => {
       fetches += 1;
-      return new Response(JSON.stringify({ data: [{ id: "fresh" }] }), { status: 200 });
+      return new Response(JSON.stringify({ data: [{ id: "fresh" }] }), {
+        status: 200,
+      });
     }) as typeof fetch;
     const config = baseConfig({ live: liveChat({ models: ["stale"] }) });
     const { body } = await refresh(config, "live");
@@ -157,7 +177,8 @@ describe("POST /api/providers/models/refresh", () => {
   });
 
   test("failed live discovery returns ok:false with the configured fallback", async () => {
-    globalThis.fetch = (async () => new Response("upstream down", { status: 503 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response("upstream down", { status: 503 })) as typeof fetch;
     const config = baseConfig({ live: liveChat({ models: ["fallback-id"] }) });
     const { body } = await refresh(config, "live");
     expect(body.ok).toBe(false);
@@ -172,9 +193,11 @@ describe("POST /api/providers/models/refresh", () => {
     globalThis.fetch = (async () => {
       activeFetches += 1;
       maxConcurrentFetches = Math.max(maxConcurrentFetches, activeFetches);
-      await new Promise(resolve => setTimeout(resolve, 40));
+      await new Promise((resolve) => setTimeout(resolve, 40));
       activeFetches -= 1;
-      return new Response(JSON.stringify({ data: [{ id: "serial" }] }), { status: 200 });
+      return new Response(JSON.stringify({ data: [{ id: "serial" }] }), {
+        status: 200,
+      });
     }) as typeof fetch;
     const config = baseConfig({ live: liveChat() });
     await Promise.all([refresh(config, "live"), refresh(config, "live")]);

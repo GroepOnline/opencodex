@@ -137,9 +137,8 @@ function dbBytes(path: string): number {
 }
 
 function deleteExpiredRows(store: Database, now: number): number {
-  return store
-    .query("DELETE FROM traces WHERE expires_at <= ?")
-    .run(now).changes;
+  return store.query("DELETE FROM traces WHERE expires_at <= ?").run(now)
+    .changes;
 }
 
 function compactAfterDelete(store: Database): void {

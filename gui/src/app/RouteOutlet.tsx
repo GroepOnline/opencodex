@@ -20,42 +20,41 @@ const Startup = lazy(() => import("../pages/Startup"));
 export default function RouteOutlet({ route }: { route: Route }) {
   return (
     <>
-                    {route.view === "dashboard" && (
-                      <Dashboard apiBase={API_BASE} />
-                    )}
-                    {route.view === "leveranciers" && route.sub === null && (
-                      <Providers apiBase={API_BASE} />
-                    )}
-                    {route.view === "leveranciers" &&
-                      route.sub === "claude" && <Claude apiBase={API_BASE} />}
-                    {route.view === "leveranciers" && route.sub === "grok" && (
-                      <Grok apiBase={API_BASE} />
-                    )}
-                    {route.view === "modellen" && route.sub === null && (
-                      <Models apiBase={API_BASE} />
-                    )}
-                    {route.view === "modellen" && route.sub === "combos" && (
-                      <Combos key={API_BASE} apiBase={API_BASE} />
-                    )}
-                    {route.view === "modellen" && route.sub === "subagents" && (
-                      <Subagents key={API_BASE} apiBase={API_BASE} />
-                    )}
-                    {route.view === "verkeer" && route.sub === "debug" && (
-                      <Debug apiBase={API_BASE} />
-                    )}
-                    {route.view === "verkeer" && route.sub !== "debug" && (
-                      <Verkeer apiBase={API_BASE} />
-                    )}
-                    {route.view === "verbruik" && <Usage apiBase={API_BASE} />}
-                    {route.view === "systeem" && route.sub === null && (
-                      <Startup apiBase={API_BASE} />
-                    )}
-                    {route.view === "systeem" && route.sub === "storage" && (
-                      <Storage apiBase={API_BASE} />
-                    )}
-                    {route.view === "systeem" && route.sub === "api" && (
-                      <ApiKeys apiBase={API_BASE} />
-                    )}
+      {route.view === "dashboard" && <Dashboard apiBase={API_BASE} />}
+      {route.view === "leveranciers" && route.sub === null && (
+        <Providers apiBase={API_BASE} />
+      )}
+      {route.view === "leveranciers" && route.sub === "claude" && (
+        <Claude apiBase={API_BASE} />
+      )}
+      {route.view === "leveranciers" && route.sub === "grok" && (
+        <Grok apiBase={API_BASE} />
+      )}
+      {route.view === "modellen" && route.sub === null && (
+        <Models apiBase={API_BASE} />
+      )}
+      {route.view === "modellen" && route.sub === "combos" && (
+        <Combos key={API_BASE} apiBase={API_BASE} />
+      )}
+      {route.view === "modellen" && route.sub === "subagents" && (
+        <Subagents key={API_BASE} apiBase={API_BASE} />
+      )}
+      {route.view === "verkeer" && route.sub === "debug" && (
+        <Debug apiBase={API_BASE} />
+      )}
+      {route.view === "verkeer" && route.sub !== "debug" && (
+        <Verkeer apiBase={API_BASE} />
+      )}
+      {route.view === "verbruik" && <Usage apiBase={API_BASE} />}
+      {route.view === "systeem" && route.sub === null && (
+        <Startup apiBase={API_BASE} />
+      )}
+      {route.view === "systeem" && route.sub === "storage" && (
+        <Storage apiBase={API_BASE} />
+      )}
+      {route.view === "systeem" && route.sub === "api" && (
+        <ApiKeys apiBase={API_BASE} />
+      )}
     </>
   );
 }

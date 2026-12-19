@@ -10,12 +10,20 @@ import { seedDicts } from "./helpers/locales";
 
 await seedDicts();
 
-const globals = ["document", "window", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 let previousGlobals: Record<(typeof globals)[number], unknown>;
 let testWindow: Window;
 
 beforeEach(() => {
-  previousGlobals = Object.fromEntries(globals.map(key => [key, Reflect.get(globalThis, key)])) as typeof previousGlobals;
+  previousGlobals = Object.fromEntries(
+    globals.map((key) => [key, Reflect.get(globalThis, key)]),
+  ) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/" });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
@@ -23,13 +31,18 @@ beforeEach(() => {
     navigator: { configurable: true, value: testWindow.navigator },
     localStorage: { configurable: true, value: testWindow.localStorage },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
 afterEach(() => {
   testWindow.close();
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previousGlobals[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previousGlobals[key],
+    });
   }
 });
 
@@ -56,7 +69,9 @@ test("Claude inbound rows with identical at/endpoint/model stay distinct via cap
   // so the assertion fails for the reason this test exists.
   const consoleErrors: string[] = [];
   const originalConsoleError = console.error;
-  console.error = (...args: unknown[]) => { consoleErrors.push(args.map(String).join(" ")); };
+  console.error = (...args: unknown[]) => {
+    consoleErrors.push(args.map(String).join(" "));
+  };
 
   let root!: Root;
   try {
@@ -83,7 +98,11 @@ test("Claude inbound rows with identical at/endpoint/model stay distinct via cap
           <DebugClaudeInboundPanel
             entries={[
               entries[0]!,
-              { ...entries[1]!, thinkingType: "disabled", thinkingBudgetTokens: undefined },
+              {
+                ...entries[1]!,
+                thinkingType: "disabled",
+                thinkingBudgetTokens: undefined,
+              },
             ]}
           />
         </LanguageProvider>,
@@ -98,7 +117,9 @@ test("Claude inbound rows with identical at/endpoint/model stay distinct via cap
     expect(updated[1]?.textContent).not.toContain("10000");
 
     // The decisive assertion: colliding keys make React warn here.
-    expect(consoleErrors.join("\n")).not.toContain("Encountered two children with the same key");
+    expect(consoleErrors.join("\n")).not.toContain(
+      "Encountered two children with the same key",
+    );
 
     await act(async () => {
       root.unmount();

@@ -8,7 +8,8 @@ export type ProviderDiscoverySummary =
       httpStatus?: never;
     };
 
-export type ProviderClientHideReason = "disabled" | "all_accounts_reauth" | "discovery_failed";
+export type ProviderClientHideReason =
+  "disabled" | "all_accounts_reauth" | "discovery_failed";
 
 export interface ConfiguredProviderSummary {
   name: string;
@@ -34,7 +35,9 @@ export interface ProviderModelGroup<Row> {
   clientHidden?: boolean;
 }
 
-export function buildProviderModelGroups<Row extends { provider: string; native?: boolean }>(
+export function buildProviderModelGroups<
+  Row extends { provider: string; native?: boolean },
+>(
   rows: Row[],
   providers: ConfiguredProviderSummary[],
 ): ProviderModelGroup<Row>[] {
@@ -45,7 +48,9 @@ export function buildProviderModelGroups<Row extends { provider: string; native?
     else grouped.set(row.provider, [row]);
   }
 
-  const providerByName = new Map(providers.map(provider => [provider.name, provider]));
+  const providerByName = new Map(
+    providers.map((provider) => [provider.name, provider]),
+  );
   for (const provider of providers) {
     if (provider.disabled === true) {
       grouped.delete(provider.name);
@@ -61,15 +66,19 @@ export function buildProviderModelGroups<Row extends { provider: string; native?
       return {
         provider,
         rows: providerRows,
-        native: providerRows.length > 0 && providerRows.every(row => row.native === true),
+        native:
+          providerRows.length > 0 &&
+          providerRows.every((row) => row.native === true),
         liveModels: configured?.liveModels !== false,
         configuredModels: configured?.models ?? [],
         discovery: configured?.discovery,
-        ...(configured?.clientHideReason ? {
-          clientHideReason: configured.clientHideReason,
-          clientHideReasonLabel: configured.clientHideReasonLabel,
-          clientHidden: configured.clientHidden === true,
-        } : {}),
+        ...(configured?.clientHideReason
+          ? {
+              clientHideReason: configured.clientHideReason,
+              clientHideReasonLabel: configured.clientHideReasonLabel,
+              clientHidden: configured.clientHidden === true,
+            }
+          : {}),
       };
     })
     .sort((a, b) => {

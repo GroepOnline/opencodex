@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { clearableDeadline } from "../src/lib/abort";
 
-const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+const delay = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 describe("clearableDeadline", () => {
   test("clear stops the header timer but preserves the parent body-lifetime link", async () => {

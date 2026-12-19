@@ -1,6 +1,10 @@
 import { dirname, join } from "node:path";
 import { getConfigDir } from "../config";
-import { withFileLock, withFileLockAsync, type FileLockOptions } from "../lib/file-lock";
+import {
+  withFileLock,
+  withFileLockAsync,
+  type FileLockOptions,
+} from "../lib/file-lock";
 
 /**
  * Cross-process mutex for the Claude Desktop 3P library. `ocx claude desktop apply`, the dashboard's
@@ -27,7 +31,9 @@ export interface DesktopLibraryLockOptions {
 /** Raised when the lock stayed busy for the whole wait window. */
 export class DesktopLibraryLockTimeoutError extends Error {
   constructor() {
-    super("Claude Desktop library is being updated by another opencodex process; retry in a moment");
+    super(
+      "Claude Desktop library is being updated by another opencodex process; retry in a moment",
+    );
     this.name = "DesktopLibraryLockTimeoutError";
   }
 }
@@ -51,7 +57,10 @@ function resolveLock(options: DesktopLibraryLockOptions): FileLockOptions {
  * Run `fn` while holding the Desktop library lock, blocking the thread while the lock is busy.
  * Prefer {@link withDesktopLibraryLockAsync} anywhere the event loop must stay responsive.
  */
-export function withDesktopLibraryLock<T>(fn: () => T, options: DesktopLibraryLockOptions = {}): T {
+export function withDesktopLibraryLock<T>(
+  fn: () => T,
+  options: DesktopLibraryLockOptions = {},
+): T {
   return withFileLock(fn, resolveLock(options));
 }
 

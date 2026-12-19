@@ -6,8 +6,15 @@ import { getAccountSet } from "../oauth/store";
 import { DEFAULT_STALL_TIMEOUT_SEC } from "../stall-timeout";
 
 export { runWithWebSearch } from "./loop";
-export { buildWebSearchTool, extractHostedWebSearch, WEB_SEARCH_TOOL_NAME } from "./synthetic-tool";
-export { runAnthropicWebSearch, parseAnthropicSidecarSSE } from "./anthropic-executor";
+export {
+  buildWebSearchTool,
+  extractHostedWebSearch,
+  WEB_SEARCH_TOOL_NAME,
+} from "./synthetic-tool";
+export {
+  runAnthropicWebSearch,
+  parseAnthropicSidecarSSE,
+} from "./anthropic-executor";
 
 const DEFAULT_SIDECAR_MODEL = "gpt-5.6-luna";
 // Default Claude model for the anthropic-backed sidecar (used when cfg.model is unset).
@@ -33,10 +40,10 @@ const STALL_MARGIN_SEC = 30;
  * the caller's config object.
  */
 export function resolveRoutedModelStallTimeoutMs(value: unknown): number {
-  return typeof value === "number"
-    && Number.isInteger(value)
-    && value >= 1
-    && value <= MAX_ROUTED_MODEL_STALL_TIMEOUT_MS
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= MAX_ROUTED_MODEL_STALL_TIMEOUT_MS
     ? value
     : DEFAULT_ROUTED_MODEL_STALL_TIMEOUT_MS;
 }
@@ -67,7 +74,10 @@ export function webSearchStallTimeoutSec(
     finiteCeil(routedModelStallTimeoutMs, 0) / 1000,
     finiteCeil(sidecarTimeoutMs, 0) / 1000,
   );
-  return Math.min(Number.MAX_VALUE, Math.ceil(largestUnitSec) + STALL_MARGIN_SEC);
+  return Math.min(
+    Number.MAX_VALUE,
+    Math.ceil(largestUnitSec) + STALL_MARGIN_SEC,
+  );
 }
 
 /** A configured anthropic-adapter OAuth provider whose ACTIVE stored account is usable (not needs-reauth). */
@@ -82,13 +92,16 @@ export interface AnthropicSidecarProvider {
  * getAccountSet + the active account's `needsReauth` marker (audit F1: getCredential alone can pick a
  * terminally-invalid account); token refresh happens later at executor time.
  */
-export function findAnthropicSidecarProvider(config: OcxConfig): AnthropicSidecarProvider | undefined {
+export function findAnthropicSidecarProvider(
+  config: OcxConfig,
+): AnthropicSidecarProvider | undefined {
   for (const [name, prov] of Object.entries(config.providers)) {
     if (prov.disabled === true) continue;
     if (prov.adapter !== "anthropic" || prov.authMode !== "oauth") continue;
     const set = getAccountSet(name);
-    const active = set?.accounts.find(a => a.id === set.activeAccountId);
-    if (active && active.needsReauth !== true) return { providerName: name, provider: prov };
+    const active = set?.accounts.find((a) => a.id === set.activeAccountId);
+    if (active && active.needsReauth !== true)
+      return { providerName: name, provider: prov };
   }
   return undefined;
 }
@@ -128,7 +141,9 @@ export function shouldResolveOpenAiWebSearchSidecar(
 ): boolean {
   if (!parsed._webSearch || isPassthrough) return false;
   const cfg = config.webSearchSidecar ?? {};
-  return cfg.enabled !== false && resolveSidecarBackend(cfg.backend) === "openai";
+  return (
+    cfg.enabled !== false && resolveSidecarBackend(cfg.backend) === "openai"
+  );
 }
 
 /**
@@ -149,7 +164,9 @@ export function planWebSearch(
   const cfg = config.webSearchSidecar ?? {};
   if (cfg.enabled === false) return undefined;
   const timeoutMs = cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const routedModelStallTimeoutMs = resolveRoutedModelStallTimeoutMs(cfg.routedModelStallTimeoutMs);
+  const routedModelStallTimeoutMs = resolveRoutedModelStallTimeoutMs(
+    cfg.routedModelStallTimeoutMs,
+  );
   // Same `?? 200_000` default the server applies when threading connectTimeoutMs into the loop.
   const connectTimeoutMs = config.connectTimeoutMs ?? 200_000;
   const anthropicSidecar = findAnthropicSidecarProvider(config);
@@ -175,7 +192,12 @@ export function planWebSearch(
       backend: "anthropic",
       anthropicSidecar,
       hostedTool: parsed._webSearch,
-      settings: { model: cfg.model ?? DEFAULT_ANTHROPIC_SIDECAR_MODEL, reasoning, timeoutMs, describeImages },
+      settings: {
+        model: cfg.model ?? DEFAULT_ANTHROPIC_SIDECAR_MODEL,
+        reasoning,
+        timeoutMs,
+        describeImages,
+      },
       maxSearches,
       routedModelStallTimeoutMs,
       stallTimeoutSec,
@@ -188,7 +210,12 @@ export function planWebSearch(
     backend: "openai",
     forwardSidecar: openAiSidecar,
     hostedTool: parsed._webSearch,
-    settings: { model: cfg.model ?? DEFAULT_SIDECAR_MODEL, reasoning, timeoutMs, describeImages },
+    settings: {
+      model: cfg.model ?? DEFAULT_SIDECAR_MODEL,
+      reasoning,
+      timeoutMs,
+      describeImages,
+    },
     maxSearches,
     routedModelStallTimeoutMs,
     stallTimeoutSec,

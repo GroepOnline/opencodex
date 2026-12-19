@@ -23,7 +23,11 @@ export interface ComboWorkspaceProps {
   cataloguedComboIds?: ReadonlySet<string>;
   loading?: boolean;
   onRefresh: () => void;
-  onSave: (item: ComboItem, isCreate: boolean, renameFrom?: string) => Promise<{ ok: boolean; error?: string }>;
+  onSave: (
+    item: ComboItem,
+    isCreate: boolean,
+    renameFrom?: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
   onRemove: (id: string) => Promise<{ ok: boolean; error?: string }>;
   onAdd: () => void;
   adding: boolean;

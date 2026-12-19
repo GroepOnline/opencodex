@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { isImageGenName, extractHostedImageGeneration, buildImageTool } from "../../src/images/synthetic-tool";
+import {
+  isImageGenName,
+  extractHostedImageGeneration,
+  buildImageTool,
+} from "../../src/images/synthetic-tool";
 
 describe("isImageGenName", () => {
   test("'image_gen' → true", () => {
@@ -42,20 +46,32 @@ describe("extractHostedImageGeneration", () => {
 
   test("no matching tools → undefined", () => {
     expect(
-      extractHostedImageGeneration([{ type: "function", function: { name: "shell" } }]),
+      extractHostedImageGeneration([
+        { type: "function", function: { name: "shell" } },
+      ]),
     ).toBeUndefined();
   });
 
   test("generate_image alone → undefined (alias requires hosted entry)", () => {
     expect(
-      extractHostedImageGeneration([{ type: "function", name: "generate_image", parameters: { type: "object" } }]),
+      extractHostedImageGeneration([
+        {
+          type: "function",
+          name: "generate_image",
+          parameters: { type: "object" },
+        },
+      ]),
     ).toBeUndefined();
   });
 
   test("generate_image with hosted image_generation → matched for strip/replace", () => {
     const result = extractHostedImageGeneration([
       { type: "image_generation" },
-      { type: "function", name: "generate_image", parameters: { type: "object" } },
+      {
+        type: "function",
+        name: "generate_image",
+        parameters: { type: "object" },
+      },
     ]);
     expect(result).toBeDefined();
     expect(result!.toolNames.has("generate_image")).toBe(true);

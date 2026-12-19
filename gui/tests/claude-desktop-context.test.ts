@@ -8,13 +8,20 @@ import { expect, test } from "bun:test";
  * arithmetic and asserts it; the mounted tests prove the page calls them.
  */
 
-function format(value: number | undefined, t: (k: string, v: { n: number }) => string): string | null {
+function format(
+  value: number | undefined,
+  t: (k: string, v: { n: number }) => string,
+): string | null {
   if (!value) return null;
-  if (value >= 1_048_576) return t("contextM", { n: Math.round(value / 1_048_576) });
-  return value >= 1_000_000 ? t("contextM", { n: value / 1_000_000 }) : t("contextK", { n: Math.round(value / 1_000) });
+  if (value >= 1_048_576)
+    return t("contextM", { n: Math.round(value / 1_048_576) });
+  return value >= 1_000_000
+    ? t("contextM", { n: value / 1_000_000 })
+    : t("contextK", { n: Math.round(value / 1_000) });
 }
 
-const t = (key: string, v: { n: number }) => (key === "contextM" ? `${v.n}M context` : `${v.n}k context`);
+const t = (key: string, v: { n: number }) =>
+  key === "contextM" ? `${v.n}M context` : `${v.n}k context`;
 
 test("1 MiB and above is a whole 1M, never 1.048576M", () => {
   expect(format(1_048_576, t)).toBe("1M context");

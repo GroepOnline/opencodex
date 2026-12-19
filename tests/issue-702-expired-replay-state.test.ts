@@ -16,7 +16,10 @@ import {
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
 import { fakeChatGptJwt } from "./helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 const originalFetch = globalThis.fetch;
 const previousOpencodexHome = process.env.OPENCODEX_HOME;
@@ -103,9 +106,11 @@ async function waitForRecordedResponseState(): Promise<ResponseStateMetrics> {
   while (performance.now() < deadline) {
     const metrics = responseStateMetrics();
     if (metrics.count === 1) return metrics;
-    await new Promise(resolve => setTimeout(resolve, 5));
+    await new Promise((resolve) => setTimeout(resolve, 5));
   }
-  throw new Error("first forward response was not recorded in local replay state");
+  throw new Error(
+    "first forward response was not recorded in local replay state",
+  );
 }
 
 async function runForwardScenario(
@@ -122,11 +127,15 @@ async function runForwardScenario(
       port: 0,
       async fetch(request) {
         const path = new URL(request.url).pathname;
-        const body = await request.json() as Record<string, unknown>;
+        const body = (await request.json()) as Record<string, unknown>;
         upstreamRequests.push({ path, body });
         const attempt = upstreamRequests.length;
-        const responseId = attempt === 1 ? FIRST_RESPONSE_ID : "resp_issue_702_resumed";
-        const text = attempt === 1 ? HISTORICAL_ASSISTANT_SENTINEL : "resumed without prior context";
+        const responseId =
+          attempt === 1 ? FIRST_RESPONSE_ID : "resp_issue_702_resumed";
+        const text =
+          attempt === 1
+            ? HISTORICAL_ASSISTANT_SENTINEL
+            : "resumed without prior context";
         return new Response(completedSse(responseId, text), {
           headers: { "content-type": "text/event-stream" },
         });
@@ -139,7 +148,10 @@ async function runForwardScenario(
       const url = new URL(raw);
       const prefix = "/backend-api/codex";
       if (url.hostname === "chatgpt.com" && url.pathname.startsWith(prefix)) {
-        const target = new URL(`${url.pathname.slice(prefix.length)}${url.search}`, upstreamUrl);
+        const target = new URL(
+          `${url.pathname.slice(prefix.length)}${url.search}`,
+          upstreamUrl,
+        );
         return originalFetch(target, init);
       }
       return originalFetch(input, init);
@@ -157,16 +169,19 @@ async function runForwardScenario(
     let firstStatus = 0;
     try {
       if (mode === "expired") Date.now = () => realNow() - EXPIRED_AGE_MS;
-      const firstResponse = await originalFetch(new URL("/v1/responses", server.url), {
-        method: "POST",
-        headers: requestHeaders,
-        body: JSON.stringify({
-          model: "gpt-5.6-sol",
-          input: [inputMessage(HISTORICAL_USER_SENTINEL)],
-          stream: true,
-          store: false,
-        }),
-      });
+      const firstResponse = await originalFetch(
+        new URL("/v1/responses", server.url),
+        {
+          method: "POST",
+          headers: requestHeaders,
+          body: JSON.stringify({
+            model: "gpt-5.6-sol",
+            input: [inputMessage(HISTORICAL_USER_SENTINEL)],
+            stream: true,
+            store: false,
+          }),
+        },
+      );
       firstStatus = firstResponse.status;
       await firstResponse.text();
       if (mode !== "ordinary") await waitForRecordedResponseState();
@@ -184,17 +199,20 @@ async function runForwardScenario(
         upstreamRequests,
       };
     }
-    const secondResponse = await originalFetch(new URL("/v1/responses", server.url), {
-      method: "POST",
-      headers: { ...requestHeaders, ...resumeHeaders },
-      body: JSON.stringify({
-        model: "gpt-5.6-sol",
-        previous_response_id: FIRST_RESPONSE_ID,
-        input: [inputMessage(CURRENT_USER_SENTINEL)],
-        stream: true,
-        store: false,
-      }),
-    });
+    const secondResponse = await originalFetch(
+      new URL("/v1/responses", server.url),
+      {
+        method: "POST",
+        headers: { ...requestHeaders, ...resumeHeaders },
+        body: JSON.stringify({
+          model: "gpt-5.6-sol",
+          previous_response_id: FIRST_RESPONSE_ID,
+          input: [inputMessage(CURRENT_USER_SENTINEL)],
+          stream: true,
+          store: false,
+        }),
+      },
+    );
     const secondStatus = secondResponse.status;
     const secondResponseText = await secondResponse.text();
 
@@ -235,7 +253,8 @@ afterEach(() => {
   testHome = "";
   if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousOpencodexHome;
-  if (previousApiToken === undefined) delete process.env.OPENCODEX_API_AUTH_TOKEN;
+  if (previousApiToken === undefined)
+    delete process.env.OPENCODEX_API_AUTH_TOKEN;
   else process.env.OPENCODEX_API_AUTH_TOKEN = previousApiToken;
 });
 
@@ -251,7 +270,9 @@ describe("Issue #702 expired forward replay state", () => {
 
     expect(scenario.firstStatus).toBe(200);
     expect(scenario.stateBeforeResume.count).toBe(1);
-    expect(scenario.stateBeforeResume.oldestAgeMs).toBeGreaterThan(REPLAY_TTL_MS);
+    expect(scenario.stateBeforeResume.oldestAgeMs).toBeGreaterThan(
+      REPLAY_TTL_MS,
+    );
     expect(quotaPrimeCalls).toBe(0);
     expect(scenario.upstreamRequests).toHaveLength(1);
     expect(scenario.secondStatus).toBe(400);
@@ -288,8 +309,12 @@ describe("Issue #702 expired forward replay state", () => {
     expect(scenario.firstStatus).toBe(200);
     expect(scenario.upstreamRequests).toHaveLength(1);
     expect(scenario.upstreamRequests[0]!.path).toBe("/responses");
-    expect(scenario.upstreamRequests[0]!.body.previous_response_id).toBeUndefined();
-    expect(JSON.stringify(scenario.upstreamRequests[0]!.body)).toContain(HISTORICAL_USER_SENTINEL);
+    expect(
+      scenario.upstreamRequests[0]!.body.previous_response_id,
+    ).toBeUndefined();
+    expect(JSON.stringify(scenario.upstreamRequests[0]!.body)).toContain(
+      HISTORICAL_USER_SENTINEL,
+    );
   });
 
   test("API-key Responses providers can still forward native previous_response_id state", async () => {
@@ -302,10 +327,15 @@ describe("Issue #702 expired forward replay state", () => {
       upstream = Bun.serve({
         port: 0,
         async fetch(request) {
-          upstreamRequests.push(await request.json() as Record<string, unknown>);
-          return new Response(completedSse("resp_issue_702_native", "native continuation"), {
-            headers: { "content-type": "text/event-stream" },
-          });
+          upstreamRequests.push(
+            (await request.json()) as Record<string, unknown>,
+          );
+          return new Response(
+            completedSse("resp_issue_702_native", "native continuation"),
+            {
+              headers: { "content-type": "text/event-stream" },
+            },
+          );
         },
       });
       saveConfig({
@@ -324,20 +354,25 @@ describe("Issue #702 expired forward replay state", () => {
       } as OcxConfig);
       server = startServer(0);
 
-      const response = await originalFetch(new URL("/v1/responses", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: "test-openai/gpt-5.6-sol",
-          previous_response_id: "resp_upstream_native_state",
-          input: [inputMessage(CURRENT_USER_SENTINEL)],
-          stream: true,
-        }),
-      });
+      const response = await originalFetch(
+        new URL("/v1/responses", server.url),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            model: "test-openai/gpt-5.6-sol",
+            previous_response_id: "resp_upstream_native_state",
+            input: [inputMessage(CURRENT_USER_SENTINEL)],
+            stream: true,
+          }),
+        },
+      );
       expect(response.status).toBe(200);
       await response.text();
       expect(upstreamRequests).toHaveLength(1);
-      expect(upstreamRequests[0]!.previous_response_id).toBe("resp_upstream_native_state");
+      expect(upstreamRequests[0]!.previous_response_id).toBe(
+        "resp_upstream_native_state",
+      );
     } finally {
       Date.now = realNow;
       globalThis.fetch = originalFetch;

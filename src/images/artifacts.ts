@@ -1,8 +1,17 @@
-import { readdirSync, readFileSync, statSync, unlinkSync, existsSync } from "node:fs";
+import {
+  readdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  existsSync,
+} from "node:fs";
 import { mkdir, writeFile, open, unlink } from "node:fs/promises";
 import { basename, join, resolve, sep } from "node:path";
 import { getConfigDir } from "../config";
-import { assessUrlDestination, resolvePublicAddresses } from "../lib/destination-policy";
+import {
+  assessUrlDestination,
+  resolvePublicAddresses,
+} from "../lib/destination-policy";
 import { recordOwnedConfigPath } from "../lib/config-ownership";
 import { pinnedHttpGet, type PinnedAddress } from "../lib/pinned-http";
 
@@ -22,7 +31,9 @@ export const DOWNLOAD_IDLE_TIMEOUT_MS = 60_000;
  * materializeInlineImage) rejects oversized payloads before normalization
  * copies them — see Wibias R4 finding 5.
  */
-export const MAX_ENCODED_BYTES_PER_IMAGE = Math.ceil(MAX_DECODED_BYTES_PER_IMAGE * 4 / 3);
+export const MAX_ENCODED_BYTES_PER_IMAGE = Math.ceil(
+  (MAX_DECODED_BYTES_PER_IMAGE * 4) / 3,
+);
 
 /** Default cap on files retained under artifacts/. Oldest files are pruned when exceeded. */
 export const DEFAULT_ARTIFACT_KEEP_COUNT = 200;
@@ -30,7 +41,8 @@ export const DEFAULT_ARTIFACT_KEEP_COUNT = 200;
 /** Opaque artifact HTTP path prefix (data-plane, API-auth gated). */
 export const ARTIFACT_HTTP_PREFIX = "/v1/opencodex/artifacts";
 
-const ARTIFACT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}\.(png|jpe?g|webp|gif)$/i;
+const ARTIFACT_ID_RE =
+  /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}\.(png|jpe?g|webp|gif)$/i;
 
 // Strict alphabet check: Buffer.from(..., "base64") silently ignores invalid
 // characters, so malformed payloads would otherwise decode to garbage bytes.
@@ -52,10 +64,15 @@ export function createImageBudget(): ImageBudget {
 }
 
 /** Atomically reserve `bytes` against the per-response budget (no await between check and charge). */
-export function chargeImageBudget(budget: ImageBudget | undefined, bytes: number): void {
+export function chargeImageBudget(
+  budget: ImageBudget | undefined,
+  bytes: number,
+): void {
   if (!budget) return;
   if (budget.spent + bytes > MAX_DECODED_BYTES_PER_RESPONSE) {
-    throw new Error(`image response exceeds ${MAX_DECODED_BYTES_PER_RESPONSE} byte per-response cap`);
+    throw new Error(
+      `image response exceeds ${MAX_DECODED_BYTES_PER_RESPONSE} byte per-response cap`,
+    );
   }
   budget.spent += bytes;
 }
@@ -94,16 +111,22 @@ export function resolveArtifactPath(id: string): string | null {
   return candidate;
 }
 
-export function readArtifactBytes(id: string): { bytes: Buffer; contentType: string } | null {
+export function readArtifactBytes(
+  id: string,
+): { bytes: Buffer; contentType: string } | null {
   const path = resolveArtifactPath(id);
   if (!path) return null;
   const bytes = readFileSync(path);
   const ext = path.split(".").pop()?.toLowerCase();
   const contentType =
-    ext === "png" ? "image/png"
-      : ext === "jpg" || ext === "jpeg" ? "image/jpeg"
-        : ext === "webp" ? "image/webp"
-          : ext === "gif" ? "image/gif"
+    ext === "png"
+      ? "image/png"
+      : ext === "jpg" || ext === "jpeg"
+        ? "image/jpeg"
+        : ext === "webp"
+          ? "image/webp"
+          : ext === "gif"
+            ? "image/gif"
             : "application/octet-stream";
   return { bytes, contentType };
 }
@@ -118,13 +141,22 @@ export function decodeValidatedImageBase64(base64Data: string): Buffer {
     throw new Error("inline image data is not valid base64");
   }
   if (normalized.length > MAX_ENCODED_BYTES_PER_IMAGE) {
-    throw new Error(`inline image exceeds ${MAX_DECODED_BYTES_PER_IMAGE} byte per-image cap`);
+    throw new Error(
+      `inline image exceeds ${MAX_DECODED_BYTES_PER_IMAGE} byte per-image cap`,
+    );
   }
-  const padding = normalized.endsWith("==") ? 2 : normalized.endsWith("=") ? 1 : 0;
+  const padding = normalized.endsWith("==")
+    ? 2
+    : normalized.endsWith("=")
+      ? 1
+      : 0;
   const decodedBytes = (normalized.length / 4) * 3 - padding;
-  if (decodedBytes === 0) throw new Error("inline image data is empty after base64 decode");
+  if (decodedBytes === 0)
+    throw new Error("inline image data is empty after base64 decode");
   if (decodedBytes > MAX_DECODED_BYTES_PER_IMAGE) {
-    throw new Error(`inline image exceeds ${MAX_DECODED_BYTES_PER_IMAGE} byte per-image cap`);
+    throw new Error(
+      `inline image exceeds ${MAX_DECODED_BYTES_PER_IMAGE} byte per-image cap`,
+    );
   }
   const buf = Buffer.from(normalized, "base64");
   guessExtFromMagic(buf);
@@ -144,19 +176,25 @@ export function pruneOldArtifacts(dir: string, maxFiles: number): void {
   try {
     entries = readdirSync(dir);
   } catch (e) {
-    console.warn(`[images] prune: could not read ${dir}:`, e instanceof Error ? e.message : e);
+    console.warn(
+      `[images] prune: could not read ${dir}:`,
+      e instanceof Error ? e.message : e,
+    );
     return;
   }
   if (entries.length <= maxFiles) return;
 
   let stats: Array<{ name: string; mtime: number }>;
   try {
-    stats = entries.map(name => {
+    stats = entries.map((name) => {
       const st = statSync(join(dir, name));
       return { name, mtime: st.mtimeMs };
     });
   } catch (e) {
-    console.warn(`[images] prune: could not stat files in ${dir}:`, e instanceof Error ? e.message : e);
+    console.warn(
+      `[images] prune: could not stat files in ${dir}:`,
+      e instanceof Error ? e.message : e,
+    );
     return;
   }
 
@@ -167,7 +205,10 @@ export function pruneOldArtifacts(dir: string, maxFiles: number): void {
     try {
       unlinkSync(join(dir, name));
     } catch (e) {
-      console.warn(`[images] prune: could not delete ${name}:`, e instanceof Error ? e.message : e);
+      console.warn(
+        `[images] prune: could not delete ${name}:`,
+        e instanceof Error ? e.message : e,
+      );
     }
   }
 }
@@ -200,20 +241,32 @@ async function writeArtifactUnique(
   ext: string,
 ): Promise<string> {
   for (let attempt = 0; ; attempt++) {
-    const suffix = attempt === 0 ? crypto.randomUUID() : `${crypto.randomUUID()}-${attempt}`;
-    const filePath = join(dir, `${prefix}${timestampPrefix()}-${suffix}.${ext}`);
+    const suffix =
+      attempt === 0 ? crypto.randomUUID() : `${crypto.randomUUID()}-${attempt}`;
+    const filePath = join(
+      dir,
+      `${prefix}${timestampPrefix()}-${suffix}.${ext}`,
+    );
     try {
       await writeFile(filePath, buf, { mode: 0o600, flag: "wx" });
       return filePath;
     } catch (e) {
-      if (e instanceof Error && "code" in e && (e as { code: string }).code === "EEXIST" && attempt < 3) continue;
+      if (
+        e instanceof Error &&
+        "code" in e &&
+        (e as { code: string }).code === "EEXIST" &&
+        attempt < 3
+      )
+        continue;
       throw e;
     }
   }
 }
 
 /** Sniff a recognized image extension, or null when the payload is empty/non-image. */
-export function sniffImageExtension(bytes: Uint8Array): "png" | "jpg" | "webp" | "gif" | null {
+export function sniffImageExtension(
+  bytes: Uint8Array,
+): "png" | "jpg" | "webp" | "gif" | null {
   if (bytes.byteLength === 0) return null;
   const sig = Buffer.from(bytes.slice(0, 12)).toString("latin1");
   // Full 8-byte PNG signature (89 50 4E 47 0D 0A 1A 0A) — reject truncated/malformed prefixes.
@@ -227,14 +280,19 @@ export function sniffImageExtension(bytes: Uint8Array): "png" | "jpg" | "webp" |
 export function guessExtFromMagic(bytes: Uint8Array): string {
   const ext = sniffImageExtension(bytes);
   if (!ext) {
-    throw new Error("unrecognized image format — magic bytes do not match PNG, JPEG, WebP, or GIF");
+    throw new Error(
+      "unrecognized image format — magic bytes do not match PNG, JPEG, WebP, or GIF",
+    );
   }
   return ext;
 }
 
 /** Prune `OPENCODEX_HOME/artifacts` after a full image batch has been written. */
 export function pruneArtifacts(keepCount?: number): void {
-  pruneOldArtifacts(getArtifactsDir(), keepCount ?? DEFAULT_ARTIFACT_KEEP_COUNT);
+  pruneOldArtifacts(
+    getArtifactsDir(),
+    keepCount ?? DEFAULT_ARTIFACT_KEEP_COUNT,
+  );
 }
 
 export async function materializeInlineImage(
@@ -285,14 +343,15 @@ export function pinnedHttpsGet(
     idleTimeoutMs,
     rejectUnauthorized: options?.rejectUnauthorized,
     context: "image download",
-  }).then(response => {
-    if (!response.ok) throw new Error("image download failed: " + response.status);
+  }).then((response) => {
+    if (!response.ok)
+      throw new Error("image download failed: " + response.status);
     return response;
   });
 }
 
 function pickPinnedAddress(addresses: PinnedAddress[]): PinnedAddress {
-  return addresses.find(a => a.family === 4) ?? addresses[0]!;
+  return addresses.find((a) => a.family === 4) ?? addresses[0]!;
 }
 
 export async function downloadImageToArtifact(
@@ -312,13 +371,21 @@ export async function downloadImageToArtifact(
   // Resolve DNS once, then pin that public address for the HTTPS connect (SNI/Host keep
   // the original hostname) so a rebinding answer cannot retarget the TCP peer.
   let parsedUrl: URL;
-  try { parsedUrl = new URL(url); } catch { throw new Error("image URL is not valid"); }
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    throw new Error("image URL is not valid");
+  }
   if (parsedUrl.protocol !== "https:") {
     throw new Error(`image URL must use HTTPS, got ${parsedUrl.protocol}`);
   }
   // Reject literal private/loopback/link-local/metadata addresses.
   const assessment = assessUrlDestination(url);
-  if (assessment && assessment.kind !== "public" && assessment.kind !== "hostname") {
+  if (
+    assessment &&
+    assessment.kind !== "public" &&
+    assessment.kind !== "hostname"
+  ) {
     throw new Error(`image URL targets ${assessment.detail}`);
   }
   const resolved = await resolvePublicAddresses(url);
@@ -328,7 +395,11 @@ export async function downloadImageToArtifact(
   if (!resp.ok) {
     // Custom `pinnedDownload` seams may still return a failed Response with a
     // live body; cancel it so unread error payloads cannot keep the socket warm.
-    try { await resp.body?.cancel(); } catch { /* ignore */ }
+    try {
+      await resp.body?.cancel();
+    } catch {
+      /* ignore */
+    }
     throw new Error("image download failed: " + resp.status);
   }
 
@@ -344,22 +415,33 @@ export async function downloadImageToArtifact(
       if (done) break;
       total += value.byteLength;
       if (total > MAX_DOWNLOAD_BYTES) {
-        throw new Error(`image download exceeds ${MAX_DOWNLOAD_BYTES} byte cap`);
+        throw new Error(
+          `image download exceeds ${MAX_DOWNLOAD_BYTES} byte cap`,
+        );
       }
       chunks.push(value);
     }
   } finally {
-    try { await reader.cancel(); } catch { /* ignore cancel errors */ }
+    try {
+      await reader.cancel();
+    } catch {
+      /* ignore cancel errors */
+    }
     reader.releaseLock();
   }
 
   const bytes = new Uint8Array(total);
   let offset = 0;
-  for (const c of chunks) { bytes.set(c, offset); offset += c.byteLength; }
+  for (const c of chunks) {
+    bytes.set(c, offset);
+    offset += c.byteLength;
+  }
 
-  if (bytes.byteLength === 0) throw new Error("image download returned empty body");
+  if (bytes.byteLength === 0)
+    throw new Error("image download returned empty body");
   const ext = sniffImageExtension(bytes);
-  if (!ext) throw new Error("image download did not contain a recognized image");
+  if (!ext)
+    throw new Error("image download did not contain a recognized image");
 
   chargeImageBudget(budget, bytes.length);
 
@@ -393,13 +475,16 @@ export function chargeVideoBudget(budget: VideoBudget, bytes: number): boolean {
 }
 
 export function guessVideoExtFromMagic(bytes: Uint8Array): string {
-  if (bytes.byteLength < 12) throw new Error("video data too short for magic byte sniffing");
+  if (bytes.byteLength < 12)
+    throw new Error("video data too short for magic byte sniffing");
   const sig = Buffer.from(bytes.slice(0, 12)).toString("latin1");
   // MP4/QuickTime/MOV: bytes 4-7 == "ftyp" (ISO BMFF)
   if (sig.slice(4, 8) === "ftyp") return "mp4";
   // WebM/Matroska: \x1a\x45\xdf\xa3
   if (sig.startsWith("\x1a\x45\xdf\xa3")) return "webm";
-  throw new Error("unrecognized video format — magic bytes do not match MP4 or WebM");
+  throw new Error(
+    "unrecognized video format — magic bytes do not match MP4 or WebM",
+  );
 }
 
 /**
@@ -418,12 +503,14 @@ export async function downloadVideoToArtifact(
     const meta = url.slice(0, commaIdx);
     const data = url.slice(commaIdx + 1);
     const isBase64 = meta.includes(";base64");
-    if (!isBase64) throw new Error("non-base64 data URI for video is not supported");
+    if (!isBase64)
+      throw new Error("non-base64 data URI for video is not supported");
     const buf = Buffer.from(data, "base64");
     if (budget && !chargeVideoBudget(budget, buf.byteLength)) {
       throw new Error("video data URI exceeds per-turn download budget");
     }
-    if (buf.byteLength > MAX_VIDEO_DOWNLOAD_BYTES) throw new Error("video data URI exceeds size cap");
+    if (buf.byteLength > MAX_VIDEO_DOWNLOAD_BYTES)
+      throw new Error("video data URI exceeds size cap");
     const ext = guessVideoExtFromMagic(buf);
     const dir = getArtifactsDir();
     await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -435,19 +522,33 @@ export async function downloadVideoToArtifact(
 
   // SSRF protection: same validation as downloadImageToArtifact
   let parsedUrl: URL;
-  try { parsedUrl = new URL(url); } catch { throw new Error("video URL is not valid"); }
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    throw new Error("video URL is not valid");
+  }
   if (parsedUrl.protocol !== "https:") {
     throw new Error(`video URL must use HTTPS, got ${parsedUrl.protocol}`);
   }
   const assessment = assessUrlDestination(url);
-  if (assessment && assessment.kind !== "public" && assessment.kind !== "hostname") {
+  if (
+    assessment &&
+    assessment.kind !== "public" &&
+    assessment.kind !== "hostname"
+  ) {
     throw new Error(`video URL targets ${assessment.detail}`);
   }
   const resolved = await resolvePublicAddresses(url, "video");
   const pinned = pickPinnedAddress(resolved.addresses);
-  const resp = await pinnedHttpsGet(url, pinned, signal, { maxBytes: MAX_VIDEO_DOWNLOAD_BYTES });
+  const resp = await pinnedHttpsGet(url, pinned, signal, {
+    maxBytes: MAX_VIDEO_DOWNLOAD_BYTES,
+  });
   if (!resp.ok) {
-    try { await resp.body?.cancel(); } catch { /* ignore */ }
+    try {
+      await resp.body?.cancel();
+    } catch {
+      /* ignore */
+    }
     throw new Error("video download failed: " + resp.status);
   }
 
@@ -460,7 +561,9 @@ export async function downloadVideoToArtifact(
   // Buffer at least 12 bytes for magic-byte sniffing before opening the file.
   // A single read() can return fewer bytes; accumulate until we have enough.
   let dest: string | undefined;
-  let fh: { close(): Promise<void>; writeFile(data: Uint8Array): Promise<void> } | undefined;
+  let fh:
+    | { close(): Promise<void>; writeFile(data: Uint8Array): Promise<void> }
+    | undefined;
   try {
     const sniffChunks: Uint8Array[] = [];
     let sniffLen = 0;
@@ -501,14 +604,26 @@ export async function downloadVideoToArtifact(
       await fh.writeFile(value);
     }
     await fh.close();
-    try { await reader.cancel(); } catch { /* ignore */ }
+    try {
+      await reader.cancel();
+    } catch {
+      /* ignore */
+    }
     reader.releaseLock();
     return dest;
   } catch (err) {
-    try { await reader.cancel(); } catch { /* ignore */ }
+    try {
+      await reader.cancel();
+    } catch {
+      /* ignore */
+    }
     reader.releaseLock();
     if (fh) {
-      try { await fh.close(); } catch { /* ignore */ }
+      try {
+        await fh.close();
+      } catch {
+        /* ignore */
+      }
     }
     if (dest) await unlink(dest).catch(() => {});
     throw err;

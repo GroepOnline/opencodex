@@ -48,7 +48,9 @@ export async function runWebSearch(
   abortSignal?: AbortSignal,
   recordOutcome?: SidecarOutcomeRecorder,
 ): Promise<SidecarOutcome> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
   if (forwardProvider.headers) Object.assign(headers, forwardProvider.headers);
   for (const h of FORWARD_HEADERS) {
     const v = selectedForwardHeaders.get(h);
@@ -56,8 +58,16 @@ export async function runWebSearch(
   }
   const body = {
     model: settings.model,
-    instructions: settings.describeImages ? BASE_INSTRUCTION + IMAGE_INSTRUCTION : BASE_INSTRUCTION,
-    input: [{ type: "message", role: "user", content: [{ type: "input_text", text: query }] }],
+    instructions: settings.describeImages
+      ? BASE_INSTRUCTION + IMAGE_INSTRUCTION
+      : BASE_INSTRUCTION,
+    input: [
+      {
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: query }],
+      },
+    ],
     tools: [hostedTool],
     tool_choice: "auto",
     reasoning: { effort: settings.reasoning },
@@ -73,19 +83,26 @@ export async function runWebSearch(
   const t0 = Date.now();
   try {
     const res = await fetchWithResetRetry(
-      () => fetch(url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-        signal: linkedSignal.signal,
-      }),
+      () =>
+        fetch(url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal: linkedSignal.signal,
+        }),
       { abortSignal: linkedSignal.signal, label: "web-search-sidecar" },
     );
     recordOutcome?.(res.status);
     if (!res.ok) {
       const t = await res.text().catch(() => "");
-      console.warn(`[web-search] sidecar HTTP ${res.status} for query "${query.slice(0, 80)}" (${Date.now() - t0}ms)`);
-      return { text: "", sources: [], error: `sidecar HTTP ${res.status}: ${redactSecretString(t.slice(0, 200))}` };
+      console.warn(
+        `[web-search] sidecar HTTP ${res.status} for query "${query.slice(0, 80)}" (${Date.now() - t0}ms)`,
+      );
+      return {
+        text: "",
+        sources: [],
+        error: `sidecar HTTP ${res.status}: ${redactSecretString(t.slice(0, 200))}`,
+      };
     }
     const detachBodyGuard = cancelBodyOnAbort(res.body, linkedSignal.signal);
     try {
@@ -94,10 +111,23 @@ export async function runWebSearch(
       detachBodyGuard();
     }
   } catch (e) {
-    recordOutcome?.(e instanceof Error && e.name === "TimeoutError" ? "timeout" : "connect_error");
-    const kind = e instanceof Error && e.name === "TimeoutError" ? "timeout" : "connect_error";
-    console.warn(`[web-search] sidecar ${kind} for query "${query.slice(0, 80)}" (${Date.now() - t0}ms)`);
-    return { text: "", sources: [], error: e instanceof Error ? e.message : String(e) };
+    recordOutcome?.(
+      e instanceof Error && e.name === "TimeoutError"
+        ? "timeout"
+        : "connect_error",
+    );
+    const kind =
+      e instanceof Error && e.name === "TimeoutError"
+        ? "timeout"
+        : "connect_error";
+    console.warn(
+      `[web-search] sidecar ${kind} for query "${query.slice(0, 80)}" (${Date.now() - t0}ms)`,
+    );
+    return {
+      text: "",
+      sources: [],
+      error: e instanceof Error ? e.message : String(e),
+    };
   } finally {
     sidecarExit();
     linkedSignal.cleanup();

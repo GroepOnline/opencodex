@@ -3,47 +3,61 @@ import { describe, expect, mock, test } from "bun:test";
 
 type LookupCb =
   | ((err: Error | null, address: string, family: number) => void)
-  | ((err: Error | null, addresses: { address: string; family: number }[]) => void);
+  | ((
+      err: Error | null,
+      addresses: { address: string; family: number }[],
+    ) => void);
 
 /**
  * Capture the custom lookup + response-stream path used by pinnedHttpsGet without
  * opening a real TLS socket (Windows CI friendly).
  */
 function installHttpsMock(bodyChunks: Buffer[], statusCode = 200) {
-  const requestMock = mock((
-    _options: unknown,
-    onResponse?: (res: EventEmitter & { statusCode: number; headers: Record<string, string>; setTimeout: Function; resume: Function }) => void,
-  ) => {
-    const req = new EventEmitter() as EventEmitter & {
-      setTimeout: Function;
-      end: Function;
-      destroy: Function;
-      destroyed: boolean;
-    };
-    req.destroyed = false;
-    req.setTimeout = mock(() => {});
-    req.destroy = mock(() => { req.destroyed = true; });
-    req.end = mock(() => {
-      const res = new EventEmitter() as EventEmitter & {
-        statusCode: number;
-        headers: Record<string, string>;
+  const requestMock = mock(
+    (
+      _options: unknown,
+      onResponse?: (
+        res: EventEmitter & {
+          statusCode: number;
+          headers: Record<string, string>;
+          setTimeout: Function;
+          resume: Function;
+        },
+      ) => void,
+    ) => {
+      const req = new EventEmitter() as EventEmitter & {
         setTimeout: Function;
-        resume: Function;
+        end: Function;
+        destroy: Function;
+        destroyed: boolean;
       };
-      res.statusCode = statusCode;
-      res.headers = { "content-type": "image/png" };
-      res.setTimeout = mock(() => {});
-      res.resume = mock(() => {});
-      queueMicrotask(() => {
-        onResponse?.(res);
+      req.destroyed = false;
+      req.setTimeout = mock(() => {});
+      req.destroy = mock(() => {
+        req.destroyed = true;
+      });
+      req.end = mock(() => {
+        const res = new EventEmitter() as EventEmitter & {
+          statusCode: number;
+          headers: Record<string, string>;
+          setTimeout: Function;
+          resume: Function;
+        };
+        res.statusCode = statusCode;
+        res.headers = { "content-type": "image/png" };
+        res.setTimeout = mock(() => {});
+        res.resume = mock(() => {});
         queueMicrotask(() => {
-          for (const chunk of bodyChunks) res.emit("data", chunk);
-          res.emit("end");
+          onResponse?.(res);
+          queueMicrotask(() => {
+            for (const chunk of bodyChunks) res.emit("data", chunk);
+            res.emit("end");
+          });
         });
       });
-    });
-    return req;
-  });
+      return req;
+    },
+  );
 
   mock.module("node:https", () => ({
     default: { request: requestMock },
@@ -55,31 +69,41 @@ function installHttpsMock(bodyChunks: Buffer[], statusCode = 200) {
 
 describe("pinnedHttpsGet transport", () => {
   test("lookup honors scalar and { all: true } callback shapes", async () => {
-    let capturedLookup: ((hostname: string, opts: unknown, cb?: LookupCb) => void) | undefined;
-    const requestMock = mock((options: { lookup?: typeof capturedLookup }, onResponse?: Function) => {
-      capturedLookup = options.lookup;
-      const req = new EventEmitter() as EventEmitter & { setTimeout: Function; end: Function; destroy: Function };
-      req.setTimeout = () => {};
-      req.destroy = () => {};
-      req.end = () => {
-        const res = new EventEmitter() as EventEmitter & {
-          statusCode: number;
-          headers: Record<string, string>;
+    let capturedLookup:
+      ((hostname: string, opts: unknown, cb?: LookupCb) => void) | undefined;
+    const requestMock = mock(
+      (options: { lookup?: typeof capturedLookup }, onResponse?: Function) => {
+        capturedLookup = options.lookup;
+        const req = new EventEmitter() as EventEmitter & {
           setTimeout: Function;
-          resume: Function;
+          end: Function;
+          destroy: Function;
         };
-        res.statusCode = 200;
-        res.headers = {};
-        res.setTimeout = () => {};
-        res.resume = () => {};
-        queueMicrotask(() => {
-          onResponse?.(res);
-          queueMicrotask(() => res.emit("end"));
-        });
-      };
-      return req;
-    });
-    mock.module("node:https", () => ({ default: { request: requestMock }, request: requestMock }));
+        req.setTimeout = () => {};
+        req.destroy = () => {};
+        req.end = () => {
+          const res = new EventEmitter() as EventEmitter & {
+            statusCode: number;
+            headers: Record<string, string>;
+            setTimeout: Function;
+            resume: Function;
+          };
+          res.statusCode = 200;
+          res.headers = {};
+          res.setTimeout = () => {};
+          res.resume = () => {};
+          queueMicrotask(() => {
+            onResponse?.(res);
+            queueMicrotask(() => res.emit("end"));
+          });
+        };
+        return req;
+      },
+    );
+    mock.module("node:https", () => ({
+      default: { request: requestMock },
+      request: requestMock,
+    }));
 
     const { pinnedHttpsGet } = await import("../../src/images/artifacts");
     const pinned = { address: "93.184.216.34", family: 4 };
@@ -141,37 +165,52 @@ describe("pinnedHttpsGet transport", () => {
 
   test("3xx redirect status rejects without following", async () => {
     let resDestroyed = false;
-    const requestMock = mock((
-      _options: unknown,
-      onResponse?: (res: EventEmitter & {
-        statusCode: number;
-        headers: Record<string, string>;
-        destroy: () => void;
-      }) => void,
-    ) => {
-      const req = new EventEmitter() as EventEmitter & { setTimeout: () => void; end: () => void; destroy: () => void };
-      req.setTimeout = () => {};
-      req.destroy = () => {};
-      req.end = () => {
-        const res = new EventEmitter() as EventEmitter & {
-          statusCode: number;
-          headers: Record<string, string>;
+    const requestMock = mock(
+      (
+        _options: unknown,
+        onResponse?: (
+          res: EventEmitter & {
+            statusCode: number;
+            headers: Record<string, string>;
+            destroy: () => void;
+          },
+        ) => void,
+      ) => {
+        const req = new EventEmitter() as EventEmitter & {
+          setTimeout: () => void;
+          end: () => void;
           destroy: () => void;
         };
-        res.statusCode = 301;
-        res.headers = { location: "https://evil.example/redirect" };
-        res.destroy = () => { resDestroyed = true; };
-        queueMicrotask(() => onResponse?.(res));
-      };
-      return req;
-    });
-    mock.module("node:https", () => ({ default: { request: requestMock }, request: requestMock }));
+        req.setTimeout = () => {};
+        req.destroy = () => {};
+        req.end = () => {
+          const res = new EventEmitter() as EventEmitter & {
+            statusCode: number;
+            headers: Record<string, string>;
+            destroy: () => void;
+          };
+          res.statusCode = 301;
+          res.headers = { location: "https://evil.example/redirect" };
+          res.destroy = () => {
+            resDestroyed = true;
+          };
+          queueMicrotask(() => onResponse?.(res));
+        };
+        return req;
+      },
+    );
+    mock.module("node:https", () => ({
+      default: { request: requestMock },
+      request: requestMock,
+    }));
 
     const { pinnedHttpsGet } = await import("../../src/images/artifacts");
-    await expect(pinnedHttpsGet(
-      "https://cdn.example/redirect.png",
-      { address: "93.184.216.34", family: 4 },
-    )).rejects.toThrow(/301/);
+    await expect(
+      pinnedHttpsGet("https://cdn.example/redirect.png", {
+        address: "93.184.216.34",
+        family: 4,
+      }),
+    ).rejects.toThrow(/301/);
     expect(resDestroyed).toBe(true);
   });
 
@@ -182,60 +221,77 @@ describe("pinnedHttpsGet transport", () => {
     let dataListeners = 0;
     let reqDestroyed = false;
     let resDestroyed = false;
-    const requestMock = mock((
-      _options: unknown,
-      onResponse?: (res: EventEmitter & {
-        statusCode: number;
-        headers: Record<string, string>;
-        setTimeout: Function;
-        resume: Function;
-        destroy: Function;
-        on: Function;
-      }) => void,
-    ) => {
-      const req = new EventEmitter() as EventEmitter & {
-        setTimeout: Function;
-        end: Function;
-        destroy: Function;
-      };
-      req.setTimeout = mock(() => {});
-      req.destroy = mock(() => { reqDestroyed = true; });
-      req.end = mock(() => {
-        const res = new EventEmitter() as EventEmitter & {
-          statusCode: number;
-          headers: Record<string, string>;
+    const requestMock = mock(
+      (
+        _options: unknown,
+        onResponse?: (
+          res: EventEmitter & {
+            statusCode: number;
+            headers: Record<string, string>;
+            setTimeout: Function;
+            resume: Function;
+            destroy: Function;
+            on: Function;
+          },
+        ) => void,
+      ) => {
+        const req = new EventEmitter() as EventEmitter & {
           setTimeout: Function;
-          resume: Function;
+          end: Function;
           destroy: Function;
         };
-        res.statusCode = 500;
-        res.headers = { "content-type": "text/plain" };
-        res.setTimeout = mock(() => {});
-        res.resume = mock(() => {});
-        res.destroy = mock(() => { resDestroyed = true; });
-        const originalOn = res.on.bind(res);
-        res.on = ((event: string | symbol, listener: (...args: unknown[]) => void) => {
-          if (event === "data") dataListeners += 1;
-          return originalOn(event, listener);
-        }) as typeof res.on;
-        queueMicrotask(() => {
-          onResponse?.(res);
-          // Keep dumping body after headers — must not be buffered by pinnedHttpsGet.
+        req.setTimeout = mock(() => {});
+        req.destroy = mock(() => {
+          reqDestroyed = true;
+        });
+        req.end = mock(() => {
+          const res = new EventEmitter() as EventEmitter & {
+            statusCode: number;
+            headers: Record<string, string>;
+            setTimeout: Function;
+            resume: Function;
+            destroy: Function;
+          };
+          res.statusCode = 500;
+          res.headers = { "content-type": "text/plain" };
+          res.setTimeout = mock(() => {});
+          res.resume = mock(() => {});
+          res.destroy = mock(() => {
+            resDestroyed = true;
+          });
+          const originalOn = res.on.bind(res);
+          res.on = ((
+            event: string | symbol,
+            listener: (...args: unknown[]) => void,
+          ) => {
+            if (event === "data") dataListeners += 1;
+            return originalOn(event, listener);
+          }) as typeof res.on;
           queueMicrotask(() => {
-            for (let i = 0; i < 32; i++) res.emit("data", Buffer.alloc(64 * 1024, 7));
-            res.emit("end");
+            onResponse?.(res);
+            // Keep dumping body after headers — must not be buffered by pinnedHttpsGet.
+            queueMicrotask(() => {
+              for (let i = 0; i < 32; i++)
+                res.emit("data", Buffer.alloc(64 * 1024, 7));
+              res.emit("end");
+            });
           });
         });
-      });
-      return req;
-    });
-    mock.module("node:https", () => ({ default: { request: requestMock }, request: requestMock }));
+        return req;
+      },
+    );
+    mock.module("node:https", () => ({
+      default: { request: requestMock },
+      request: requestMock,
+    }));
 
     const { pinnedHttpsGet } = await import("../../src/images/artifacts");
-    await expect(pinnedHttpsGet(
-      "https://cdn.example/fail.png",
-      { address: "93.184.216.34", family: 4 },
-    )).rejects.toThrow(/image download failed: 500/);
+    await expect(
+      pinnedHttpsGet("https://cdn.example/fail.png", {
+        address: "93.184.216.34",
+        family: 4,
+      }),
+    ).rejects.toThrow(/image download failed: 500/);
 
     expect(resDestroyed).toBe(true);
     expect(reqDestroyed).toBe(true);
@@ -243,69 +299,86 @@ describe("pinnedHttpsGet transport", () => {
   });
 
   test("idle timeout fires when no AbortSignal is supplied", async () => {
-    const requestMock = mock((
-      _options: unknown,
-      _onResponse?: Function,
-    ) => {
+    const requestMock = mock((_options: unknown, _onResponse?: Function) => {
       const req = new EventEmitter() as EventEmitter & {
         setTimeout: (ms: number, cb: () => void) => void;
         end: Function;
         destroy: Function;
       };
       req.destroy = mock(() => {});
-      req.setTimeout = (_ms, cb) => { queueMicrotask(cb); };
-      req.end = mock(() => { /* never respond */ });
+      req.setTimeout = (_ms, cb) => {
+        queueMicrotask(cb);
+      };
+      req.end = mock(() => {
+        /* never respond */
+      });
       return req;
     });
-    mock.module("node:https", () => ({ default: { request: requestMock }, request: requestMock }));
+    mock.module("node:https", () => ({
+      default: { request: requestMock },
+      request: requestMock,
+    }));
 
     const { pinnedHttpsGet } = await import("../../src/images/artifacts");
-    await expect(pinnedHttpsGet(
-      "https://cdn.example/hang.png",
-      { address: "93.184.216.34", family: 4 },
-      undefined,
-      { idleTimeoutMs: 1 },
-    )).rejects.toThrow(/timed out/);
+    await expect(
+      pinnedHttpsGet(
+        "https://cdn.example/hang.png",
+        { address: "93.184.216.34", family: 4 },
+        undefined,
+        { idleTimeoutMs: 1 },
+      ),
+    ).rejects.toThrow(/timed out/);
   });
 
   test("forwards idleTimeoutMs to request and response socket timers", async () => {
     let reqIdleMs: number | undefined;
     let resIdleMs: number | undefined;
-    const requestMock = mock((
-      _options: unknown,
-      onResponse?: (res: EventEmitter & {
-        statusCode: number;
-        headers: Record<string, string>;
-        setTimeout: (ms: number, cb: () => void) => void;
-        resume: () => void;
-      }) => void,
-    ) => {
-      const req = new EventEmitter() as EventEmitter & {
-        setTimeout: (ms: number, cb: () => void) => void;
-        end: () => void;
-        destroy: () => void;
-      };
-      req.destroy = () => {};
-      req.setTimeout = (ms) => { reqIdleMs = ms; };
-      req.end = () => {
-        const res = new EventEmitter() as EventEmitter & {
-          statusCode: number;
-          headers: Record<string, string>;
+    const requestMock = mock(
+      (
+        _options: unknown,
+        onResponse?: (
+          res: EventEmitter & {
+            statusCode: number;
+            headers: Record<string, string>;
+            setTimeout: (ms: number, cb: () => void) => void;
+            resume: () => void;
+          },
+        ) => void,
+      ) => {
+        const req = new EventEmitter() as EventEmitter & {
           setTimeout: (ms: number, cb: () => void) => void;
-          resume: () => void;
+          end: () => void;
+          destroy: () => void;
         };
-        res.statusCode = 200;
-        res.headers = { "content-type": "image/png" };
-        res.resume = () => {};
-        res.setTimeout = (ms) => { resIdleMs = ms; };
-        queueMicrotask(() => {
-          onResponse?.(res);
-          queueMicrotask(() => res.emit("end"));
-        });
-      };
-      return req;
-    });
-    mock.module("node:https", () => ({ default: { request: requestMock }, request: requestMock }));
+        req.destroy = () => {};
+        req.setTimeout = (ms) => {
+          reqIdleMs = ms;
+        };
+        req.end = () => {
+          const res = new EventEmitter() as EventEmitter & {
+            statusCode: number;
+            headers: Record<string, string>;
+            setTimeout: (ms: number, cb: () => void) => void;
+            resume: () => void;
+          };
+          res.statusCode = 200;
+          res.headers = { "content-type": "image/png" };
+          res.resume = () => {};
+          res.setTimeout = (ms) => {
+            resIdleMs = ms;
+          };
+          queueMicrotask(() => {
+            onResponse?.(res);
+            queueMicrotask(() => res.emit("end"));
+          });
+        };
+        return req;
+      },
+    );
+    mock.module("node:https", () => ({
+      default: { request: requestMock },
+      request: requestMock,
+    }));
 
     const { pinnedHttpsGet } = await import("../../src/images/artifacts");
     const resp = await pinnedHttpsGet(

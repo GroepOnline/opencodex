@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { appendDebugLogLine, getDebugLogEntries, resetDebugLogBufferForTests } from "../src/lib/debug-log-buffer";
+import {
+  appendDebugLogLine,
+  getDebugLogEntries,
+  resetDebugLogBufferForTests,
+} from "../src/lib/debug-log-buffer";
 import { debugDroppedFrame, debugProviderDiagnostic } from "../src/lib/debug";
-import { resetDebugSettingsForTests, setDebugSettings } from "../src/lib/debug-settings";
+import {
+  resetDebugSettingsForTests,
+  setDebugSettings,
+} from "../src/lib/debug-settings";
 
 describe("debug frame logging", () => {
   const previous = process.env.OCX_DEBUG;
@@ -17,14 +24,21 @@ describe("debug frame logging", () => {
     process.env.OCX_DEBUG = "1";
     const error = spyOn(console, "error").mockImplementation(() => {});
     try {
-      debugDroppedFrame("openai-chat", "secret frame body bearer-token@example.test");
+      debugDroppedFrame(
+        "openai-chat",
+        "secret frame body bearer-token@example.test",
+      );
       expect(error).toHaveBeenCalledTimes(1);
       const line = String(error.mock.calls[0]?.[0] ?? "");
       expect(line).toContain("openai-chat");
       expect(line).toContain("payload redacted");
       expect(line).not.toContain("secret frame body");
       expect(line).not.toContain("bearer-token@example.test");
-      expect(getDebugLogEntries().some(entry => entry.line.includes("openai-chat"))).toBe(true);
+      expect(
+        getDebugLogEntries().some((entry) =>
+          entry.line.includes("openai-chat"),
+        ),
+      ).toBe(true);
     } finally {
       error.mockRestore();
     }
@@ -34,7 +48,10 @@ describe("debug frame logging", () => {
     process.env.OCX_DEBUG = "1";
     const error = spyOn(console, "error").mockImplementation(() => {});
     try {
-      debugProviderDiagnostic("cursor", "dial", { host: "api2.cursor.sh", authorization: "Bearer secret-cursor-token" });
+      debugProviderDiagnostic("cursor", "dial", {
+        host: "api2.cursor.sh",
+        authorization: "Bearer secret-cursor-token",
+      });
       expect(error).toHaveBeenCalledTimes(1);
       const line = String(error.mock.calls[0]?.[0] ?? "");
       expect(line).toContain("[ocx:cursor:dial]");
@@ -53,7 +70,9 @@ describe("debug frame logging", () => {
     try {
       debugProviderDiagnostic("cursor", "connected", { connectMs: 12 });
       expect(error).toHaveBeenCalledTimes(1);
-      expect(String(error.mock.calls[0]?.[0] ?? "")).toContain("[ocx:cursor:connected]");
+      expect(String(error.mock.calls[0]?.[0] ?? "")).toContain(
+        "[ocx:cursor:connected]",
+      );
     } finally {
       error.mockRestore();
     }
@@ -78,7 +97,9 @@ describe("debug frame logging", () => {
     try {
       debugProviderDiagnostic("cursor", "connected", { connectMs: 42 });
       expect(error).toHaveBeenCalledTimes(1);
-      expect(String(error.mock.calls[0]?.[0] ?? "")).toContain("[ocx:cursor:connected]");
+      expect(String(error.mock.calls[0]?.[0] ?? "")).toContain(
+        "[ocx:cursor:connected]",
+      );
     } finally {
       error.mockRestore();
     }

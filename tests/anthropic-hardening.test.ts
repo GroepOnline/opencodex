@@ -2,10 +2,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createAnthropicAdapter } from "../src/adapters/anthropic";
 import { PROVIDER_REGISTRY } from "../src/providers/registry";
 import type { OcxParsedRequest, OcxProviderConfig } from "../src/types";
-import { AnthropicTokenError, refreshAnthropicToken } from "../src/oauth/anthropic";
+import {
+  AnthropicTokenError,
+  refreshAnthropicToken,
+} from "../src/oauth/anthropic";
 
 const originalFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = originalFetch; });
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
 
 function parsed(): OcxParsedRequest {
   return {
@@ -16,7 +21,9 @@ function parsed(): OcxParsedRequest {
   };
 }
 
-function provider(overrides: Partial<OcxProviderConfig> = {}): OcxProviderConfig {
+function provider(
+  overrides: Partial<OcxProviderConfig> = {},
+): OcxProviderConfig {
   return {
     adapter: "anthropic",
     baseUrl: "https://api.anthropic.com",
@@ -28,19 +35,29 @@ function provider(overrides: Partial<OcxProviderConfig> = {}): OcxProviderConfig
 
 describe("anthropic provider hardening", () => {
   test("AnthropicTokenError carries parsed status and OAuth error", async () => {
-    globalThis.fetch = (async () => new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: "invalid_grant" }), {
+        status: 400,
+      })) as typeof fetch;
     try {
       await refreshAnthropicToken("secret");
       throw new Error("expected refresh failure");
     } catch (error) {
       expect(error).toBeInstanceOf(AnthropicTokenError);
-      expect(error).toMatchObject({ httpStatus: 400, oauthError: "invalid_grant" });
+      expect(error).toMatchObject({
+        httpStatus: 400,
+        oauthError: "invalid_grant",
+      });
     }
   });
 
   test("AnthropicTokenError tolerates a malformed error body", async () => {
-    globalThis.fetch = (async () => new Response("not-json", { status: 503 })) as typeof fetch;
-    await expect(refreshAnthropicToken("secret")).rejects.toMatchObject({ httpStatus: 503, oauthError: undefined });
+    globalThis.fetch = (async () =>
+      new Response("not-json", { status: 503 })) as typeof fetch;
+    await expect(refreshAnthropicToken("secret")).rejects.toMatchObject({
+      httpStatus: 503,
+      oauthError: undefined,
+    });
   });
 
   test("key mode rejects a blank API key", async () => {
@@ -52,7 +69,9 @@ describe("anthropic provider hardening", () => {
   });
 
   test("OAuth mode rejects a blank injected token", async () => {
-    const adapter = createAnthropicAdapter(provider({ authMode: "oauth", apiKey: "" }));
+    const adapter = createAnthropicAdapter(
+      provider({ authMode: "oauth", apiKey: "" }),
+    );
 
     await expect(adapter.buildRequest(parsed())).rejects.toThrow(
       "anthropic oauth token missing — run ocx login anthropic",
@@ -60,11 +79,16 @@ describe("anthropic provider hardening", () => {
   });
 
   test("rejects an unresolved Cloudflare AI Gateway placeholder", async () => {
-    const adapter = createAnthropicAdapter(provider({
-      baseUrl: "https://gateway.ai.cloudflare.com/v1/{account-id}/{gateway}/anthropic",
-    }));
+    const adapter = createAnthropicAdapter(
+      provider({
+        baseUrl:
+          "https://gateway.ai.cloudflare.com/v1/{account-id}/{gateway}/anthropic",
+      }),
+    );
 
-    await expect(adapter.buildRequest(parsed())).rejects.toThrow(/unresolved \{account-id\}/);
+    await expect(adapter.buildRequest(parsed())).rejects.toThrow(
+      /unresolved \{account-id\}/,
+    );
   });
 
   test("rethrows a malformed baseUrl when prompt caching is enabled", async () => {
@@ -77,7 +101,9 @@ describe("anthropic provider hardening", () => {
   });
 
   test("publishes audited context windows for current Anthropic aliases", async () => {
-    const anthropic = PROVIDER_REGISTRY.find(entry => entry.id === "anthropic");
+    const anthropic = PROVIDER_REGISTRY.find(
+      (entry) => entry.id === "anthropic",
+    );
 
     expect(anthropic?.modelContextWindows?.["claude-opus-4-8"]).toBe(1_000_000);
     expect(anthropic?.modelContextWindows?.["claude-opus-5"]).toBe(1_000_000);

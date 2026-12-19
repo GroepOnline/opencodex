@@ -3,7 +3,9 @@ export interface DebugSettings {
   usage: boolean;
   injection: boolean;
   claude: boolean;
-  runtimeOverride: Partial<Record<"debug" | "usage" | "injection" | "claude", boolean>>;
+  runtimeOverride: Partial<
+    Record<"debug" | "usage" | "injection" | "claude", boolean>
+  >;
   env: Record<"debug" | "usage" | "injection" | "claude", boolean>;
 }
 
@@ -44,10 +46,26 @@ export function formatClaudeInboundTime(at: number): string {
   return new Date(at).toLocaleTimeString();
 }
 
-export function isStreamEnabled(debug: DebugSettings | null, stream: LogStream): boolean {
-  return stream === "provider" ? !!debug?.enabled : stream === "usage" ? !!debug?.usage : !!debug?.injection;
+export function isStreamEnabled(
+  debug: DebugSettings | null,
+  stream: LogStream,
+): boolean {
+  return stream === "provider"
+    ? !!debug?.enabled
+    : stream === "usage"
+      ? !!debug?.usage
+      : !!debug?.injection;
 }
 
-export function isDebugFlagEnabled(debug: DebugSettings, flag: keyof DebugSettings["env"]): boolean {
-  return flag === "debug" ? debug.enabled : flag === "usage" ? debug.usage : flag === "injection" ? debug.injection : debug.claude;
+export function isDebugFlagEnabled(
+  debug: DebugSettings,
+  flag: keyof DebugSettings["env"],
+): boolean {
+  return flag === "debug"
+    ? debug.enabled
+    : flag === "usage"
+      ? debug.usage
+      : flag === "injection"
+        ? debug.injection
+        : debug.claude;
 }

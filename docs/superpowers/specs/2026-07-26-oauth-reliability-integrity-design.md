@@ -77,8 +77,14 @@ New module (e.g. `src/oauth/health.ts`) projecting existing state into:
 type OAuthAccountHealth =
   | { status: "healthy" }
   | { status: "cooldown"; until: string; reason: "rate_limit" | "quota" }
-  | { status: "reauth_required"; reason: "unauthorized" | "forbidden" | "refresh_failed" }
-  | { status: "warning"; reason: "refresh_conflict" | "metadata_mismatch" | "stale_credentials" };
+  | {
+      status: "reauth_required";
+      reason: "unauthorized" | "forbidden" | "refresh_failed";
+    }
+  | {
+      status: "warning";
+      reason: "refresh_conflict" | "metadata_mismatch" | "stale_credentials";
+    };
 ```
 
 Sources: `needsReauth`, Codex `upstreamHealth` cooldowns, refresh-intent / CAS conflict markers, incomplete credentials. Single projection consumed by status, doctor, management API, dashboard — no parallel stores.

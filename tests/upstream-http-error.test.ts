@@ -33,7 +33,7 @@ describe("normalizeUpstreamHttpErrorResponse", () => {
     });
 
     const normalized = await normalizeUpstreamHttpErrorResponse(res, {
-      formatMessage: payloadText => `formatted: ${payloadText}`,
+      formatMessage: (payloadText) => `formatted: ${payloadText}`,
     });
 
     expect(normalized.status).toBe(503);
@@ -69,12 +69,17 @@ describe("cloudflare block payload", () => {
   });
 
   test("extracts the ray id when it is not wrapped in a <strong> tag", () => {
-    expect(extractCloudflareRayId(CF_ORIGIN_ERROR_SAMPLE)).toBe("9c0ffee1234567890");
+    expect(extractCloudflareRayId(CF_ORIGIN_ERROR_SAMPLE)).toBe(
+      "9c0ffee1234567890",
+    );
   });
 
   test("does not call an origin error page a block", () => {
     expect(isCloudflareBlockPayload(CF_ORIGIN_ERROR_SAMPLE)).toBe(true);
-    const sanitized = sanitizeCloudflareBlockPayload(CF_ORIGIN_ERROR_SAMPLE, 521);
+    const sanitized = sanitizeCloudflareBlockPayload(
+      CF_ORIGIN_ERROR_SAMPLE,
+      521,
+    );
     expect(sanitized).toContain("Cloudflare error page (HTTP 521, Error 521)");
     expect(sanitized).not.toContain("rejected before reaching the provider");
     expect(sanitized).toContain("9c0ffee1234567890");
@@ -98,16 +103,22 @@ describe("cloudflare block payload", () => {
   });
 
   test("readDisplaySafeErrorPayloadText never surfaces block HTML", async () => {
-    const res = new Response(CF_BLOCK_SAMPLE, { status: 403, statusText: "Forbidden" });
+    const res = new Response(CF_BLOCK_SAMPLE, {
+      status: 403,
+      statusText: "Forbidden",
+    });
     const text = await readDisplaySafeErrorPayloadText(res);
     expect(text).toContain("Cloudflare edge block");
     expect(text).not.toContain("<!DOCTYPE");
   });
 
   test("normalizeUpstreamHttpErrorResponse formats the sanitized payload", async () => {
-    const res = new Response(CF_BLOCK_SAMPLE, { status: 403, statusText: "Forbidden" });
+    const res = new Response(CF_BLOCK_SAMPLE, {
+      status: 403,
+      statusText: "Forbidden",
+    });
     const normalized = await normalizeUpstreamHttpErrorResponse(res, {
-      formatMessage: payloadText => `upstream: ${payloadText}`,
+      formatMessage: (payloadText) => `upstream: ${payloadText}`,
     });
     const text = await normalized.text();
     expect(text).toContain("Cloudflare edge block");

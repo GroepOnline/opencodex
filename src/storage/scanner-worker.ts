@@ -18,7 +18,11 @@ interface ScanMessage {
 function isScanMessage(value: unknown): value is ScanMessage {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const data = value as Record<string, unknown>;
-  return data.type === "scan" && typeof data.requestId === "string" && typeof data.codexHome === "string";
+  return (
+    data.type === "scan" &&
+    typeof data.requestId === "string" &&
+    typeof data.codexHome === "string"
+  );
 }
 
 declare const self: Worker;
@@ -27,19 +31,33 @@ self.onmessage = (event: MessageEvent<unknown>) => {
   if (!isScanMessage(event.data)) return;
   const { requestId, codexHome, blockMs } = event.data;
   try {
-    if (typeof blockMs === "number" && Number.isFinite(blockMs) && blockMs > 0) {
+    if (
+      typeof blockMs === "number" &&
+      Number.isFinite(blockMs) &&
+      blockMs > 0
+    ) {
       // Atomics.wait blocks this Worker thread rather than merely delaying an
       // async task, so the management regression proves the proxy loop is
       // isolated from real synchronous scan work.
       self.postMessage({ type: "started", requestId });
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)), 0, 0, Math.floor(blockMs));
+      Atomics.wait(
+        new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)),
+        0,
+        0,
+        Math.floor(blockMs),
+      );
     }
-    self.postMessage({ type: "done", requestId, report: scanStorage(codexHome) });
+    self.postMessage({
+      type: "done",
+      requestId,
+      report: scanStorage(codexHome),
+    });
   } catch (error) {
     self.postMessage({
       type: "error",
       requestId,
-      message: error instanceof Error ? error.message : "storage_scan_worker_failed",
+      message:
+        error instanceof Error ? error.message : "storage_scan_worker_failed",
     });
   }
 };

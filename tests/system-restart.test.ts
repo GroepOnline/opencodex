@@ -41,14 +41,24 @@ describe("acceptSystemRestart", () => {
       getActiveTurnCount: () => 3,
       isSupervisedServiceChild: () => false,
       listenPort: () => 10123,
-      schedule: (fn) => { scheduled = fn; },
-      setDraining: (value) => { calls.push(`draining:${value}`); },
+      schedule: (fn) => {
+        scheduled = fn;
+      },
+      setDraining: (value) => {
+        calls.push(`draining:${value}`);
+      },
       drainAndShutdown: async (_server, timeoutMs) => {
         calls.push(`drain:${timeoutMs}`);
       },
-      spawnStart: (port) => { calls.push(`start:${port}`); },
-      markRecycling: () => { calls.push("recycle"); },
-      exitProcess: (code) => { calls.push(`exit:${code}`); },
+      spawnStart: (port) => {
+        calls.push(`start:${port}`);
+      },
+      markRecycling: () => {
+        calls.push("recycle");
+      },
+      exitProcess: (code) => {
+        calls.push(`exit:${code}`);
+      },
     });
 
     expect(result).toEqual({
@@ -62,7 +72,13 @@ describe("acceptSystemRestart", () => {
     expect(MEMORY_DRAIN_RESTART_MS).toBe(60_000);
     expect(scheduled).not.toBeNull();
     await scheduled!();
-    expect(calls).toEqual(["draining:true", "drain:60000", "start:10123", "recycle", "exit:0"]);
+    expect(calls).toEqual([
+      "draining:true",
+      "drain:60000",
+      "start:10123",
+      "recycle",
+      "exit:0",
+    ]);
   });
 
   test("captures proxy-only mode before drain and passes it to the replacement", async () => {
@@ -70,13 +86,23 @@ describe("acceptSystemRestart", () => {
     let scheduled: (() => void | Promise<void>) | null = null;
     let replacement: [number | undefined, boolean | undefined] | undefined;
     acceptSystemRestart({
-      isDraining: () => false, getActiveTurnCount: () => 0,
-      isSupervisedServiceChild: () => false, listenPort: () => 10123,
+      isDraining: () => false,
+      getActiveTurnCount: () => 0,
+      isSupervisedServiceChild: () => false,
+      listenPort: () => 10123,
       proxyOnly: () => mode,
-      schedule: fn => { scheduled = fn; }, setDraining: () => {},
-      drainAndShutdown: async () => { mode = false; },
-      spawnStart: (port, proxyOnly) => { replacement = [port, proxyOnly]; },
-      markRecycling: () => {}, exitProcess: () => {},
+      schedule: (fn) => {
+        scheduled = fn;
+      },
+      setDraining: () => {},
+      drainAndShutdown: async () => {
+        mode = false;
+      },
+      spawnStart: (port, proxyOnly) => {
+        replacement = [port, proxyOnly];
+      },
+      markRecycling: () => {},
+      exitProcess: () => {},
     });
     await scheduled!();
     expect(replacement).toEqual([10123, true]);
@@ -90,11 +116,21 @@ describe("acceptSystemRestart", () => {
       isDraining: () => false,
       getActiveTurnCount: () => 0,
       isSupervisedServiceChild: () => true,
-      schedule: (fn) => { scheduled = fn; },
-      drainAndShutdown: async () => { calls.push("drain"); },
-      spawnStart: () => { calls.push("start"); },
-      markRecycling: () => { calls.push("recycle"); },
-      exitProcess: (code) => { calls.push(`exit:${code}`); },
+      schedule: (fn) => {
+        scheduled = fn;
+      },
+      drainAndShutdown: async () => {
+        calls.push("drain");
+      },
+      spawnStart: () => {
+        calls.push("start");
+      },
+      markRecycling: () => {
+        calls.push("recycle");
+      },
+      exitProcess: (code) => {
+        calls.push(`exit:${code}`);
+      },
     });
 
     await scheduled!();
@@ -116,9 +152,13 @@ describe("acceptSystemRestart", () => {
         getActiveTurnCount: () => 0,
         isSupervisedServiceChild: () => false,
         listenPort: () => 10123,
-        schedule: (fn) => { scheduled = fn; },
+        schedule: (fn) => {
+          scheduled = fn;
+        },
         setDraining: () => {},
-        drainAndShutdown: async () => { calls.push("drain"); },
+        drainAndShutdown: async () => {
+          calls.push("drain");
+        },
         spawnStart: () => {
           calls.push("start");
           const err = new Error(
@@ -127,14 +167,20 @@ describe("acceptSystemRestart", () => {
           err.code = "ENOENT";
           throw err;
         },
-        markRecycling: () => { calls.push("recycle"); },
-        exitProcess: (code) => { calls.push(`exit:${code}`); },
+        markRecycling: () => {
+          calls.push("recycle");
+        },
+        exitProcess: (code) => {
+          calls.push(`exit:${code}`);
+        },
       });
 
       await scheduled!();
       expect(calls).toEqual(["drain", "start", "exit:1"]);
       expect(warnings.some((w) => w.includes("ENOENT"))).toBe(true);
-      expect(warnings.some((w) => /Alice|AppData|bun\.exe/i.test(w))).toBe(false);
+      expect(warnings.some((w) => /Alice|AppData|bun\.exe/i.test(w))).toBe(
+        false,
+      );
     } finally {
       console.warn = originalWarn;
     }
@@ -149,15 +195,23 @@ describe("acceptSystemRestart", () => {
       getActiveTurnCount: () => 0,
       isSupervisedServiceChild: () => false,
       listenPort: () => 10123,
-      schedule: (fn) => { scheduled = fn; },
+      schedule: (fn) => {
+        scheduled = fn;
+      },
       setDraining: () => {},
-      drainAndShutdown: async () => { calls.push("drain"); },
+      drainAndShutdown: async () => {
+        calls.push("drain");
+      },
       spawnStart: async () => {
         calls.push("start");
         throw new Error("spawn error before start");
       },
-      markRecycling: () => { calls.push("recycle"); },
-      exitProcess: (code) => { calls.push(`exit:${code}`); },
+      markRecycling: () => {
+        calls.push("recycle");
+      },
+      exitProcess: (code) => {
+        calls.push(`exit:${code}`);
+      },
     });
 
     await scheduled!();
@@ -177,15 +231,23 @@ describe("acceptSystemRestart", () => {
         // ensure/tray: marker set, but no installed service → unsupervised spawn path
         isSupervisedServiceChild: () => false,
         listenPort: () => 10123,
-        schedule: (fn) => { scheduled = fn; },
+        schedule: (fn) => {
+          scheduled = fn;
+        },
         setDraining: () => {},
-        drainAndShutdown: async () => { calls.push("drain"); },
+        drainAndShutdown: async () => {
+          calls.push("drain");
+        },
         spawnStart: () => {
           calls.push("start");
           throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
         },
-        markRecycling: () => { calls.push("recycle"); },
-        exitProcess: (code) => { calls.push(`exit:${code}`); },
+        markRecycling: () => {
+          calls.push("recycle");
+        },
+        exitProcess: (code) => {
+          calls.push(`exit:${code}`);
+        },
       });
 
       await scheduled!();
@@ -202,7 +264,9 @@ describe("acceptSystemRestart", () => {
     const result = acceptSystemRestart({
       isDraining: () => true,
       getActiveTurnCount: () => 2,
-      schedule: () => { scheduled += 1; },
+      schedule: () => {
+        scheduled += 1;
+      },
     });
     expect(result.alreadyDraining).toBe(true);
     expect(result.activeTurnCount).toBe(2);
@@ -214,7 +278,9 @@ describe("acceptSystemRestart", () => {
     const io = {
       isDraining: () => false,
       getActiveTurnCount: () => 1,
-      schedule: () => { scheduled += 1; },
+      schedule: () => {
+        scheduled += 1;
+      },
     };
     const first = acceptSystemRestart(io);
     const second = acceptSystemRestart(io);
@@ -232,11 +298,13 @@ describe("POST /api/system/restart", () => {
       schedule: () => {},
       setDraining: () => {},
     });
-    const req = new Request("http://127.0.0.1:10100/api/system/restart", { method: "POST" });
+    const req = new Request("http://127.0.0.1:10100/api/system/restart", {
+      method: "POST",
+    });
     const res = await handleManagementAPI(req, new URL(req.url), config());
     expect(res).not.toBeNull();
     expect(res!.status).toBe(202);
-    const body = await res!.json() as {
+    const body = (await res!.json()) as {
       success: boolean;
       activeTurnCount: number;
       drainTimeoutMs: number;

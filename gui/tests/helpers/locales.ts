@@ -18,10 +18,12 @@ export const SHIPPED_LOCALES = Object.keys(DICTS) as Locale[];
 
 /** Resolved dictionary per locale. Overlay locales (nl spreads en) resolve to full maps. */
 export function localeDicts(): [Locale, Record<TKey, string>][] {
-  return SHIPPED_LOCALES.map(locale => [locale, DICTS[locale]]);
+  return SHIPPED_LOCALES.map((locale) => [locale, DICTS[locale]]);
 }
 
 /** Raw locale module source, for gates that assert a key is absent from the source. */
 export async function localeSource(locale: Locale): Promise<string> {
-  return await Bun.file(new URL(`../../src/i18n/${locale}.ts`, import.meta.url)).text();
+  return await Bun.file(
+    new URL(`../../src/i18n/${locale}.ts`, import.meta.url),
+  ).text();
 }

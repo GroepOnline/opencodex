@@ -61,7 +61,10 @@ function extractErrnoTokens(text) {
 function findSignatureSpans(text) {
   const spans = [];
   const pushMatches = (re) => {
-    const copy = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+    const copy = new RegExp(
+      re.source,
+      re.flags.includes("g") ? re.flags : `${re.flags}g`,
+    );
     let match;
     while ((match = copy.exec(text)) !== null) {
       spans.push({
@@ -78,8 +81,13 @@ function findSignatureSpans(text) {
   pushMatches(/\bcontent\[\d+\]/g);
   pushMatches(/\b[\w]+\.[\w.]+\.(?:text|content|type)\b/g);
 
-  if (/\b(?:taskkill|ghost\s+LISTEN|listen(?:-|\s)?port)\b/i.test(text) && /\b\d{2,5}\b/.test(text)) {
-    const m = text.match(/\b(?:taskkill|ghost\s+LISTEN|listen(?:-|\s)?port)\b/i);
+  if (
+    /\b(?:taskkill|ghost\s+LISTEN|listen(?:-|\s)?port)\b/i.test(text) &&
+    /\b\d{2,5}\b/.test(text)
+  ) {
+    const m = text.match(
+      /\b(?:taskkill|ghost\s+LISTEN|listen(?:-|\s)?port)\b/i,
+    );
     if (m && m.index != null) {
       spans.push({ start: m.index, end: m.index + m[0].length, text: m[0] });
     }
@@ -90,8 +98,11 @@ function findSignatureSpans(text) {
 }
 
 function hasConcreteFailureToken(text) {
-  return findSignatureSpans(String(text || "")).length > 0
-    || (/\breproduc(?:e|es|ed|tion)\b/i.test(text) && /\b(?:when|if|after|on)\b/i.test(text));
+  return (
+    findSignatureSpans(String(text || "")).length > 0 ||
+    (/\breproduc(?:e|es|ed|tion)\b/i.test(text) &&
+      /\b(?:when|if|after|on)\b/i.test(text))
+  );
 }
 
 /**
@@ -107,7 +118,11 @@ function hasDistinctFailureSignatures(text) {
   // Mixed concrete failure types (HTTP status + errno) are not a shared signature.
   if (statuses.length >= 1 && errnos.length >= 1) return true;
 
-  if (/\b(?:the\s+first|one)\b[\s\S]{0,100}\b(?:the\s+second|the\s+other)\b/i.test(text)) {
+  if (
+    /\b(?:the\s+first|one)\b[\s\S]{0,100}\b(?:the\s+second|the\s+other)\b/i.test(
+      text,
+    )
+  ) {
     return true;
   }
   if (/\bwhereas\b/i.test(text)) return true;
@@ -116,10 +131,18 @@ function hasDistinctFailureSignatures(text) {
   if (/\bone\b[^.]{0,80}\band\s+the\s+other\b/i.test(text)) return true;
   if (/\balone\s+reports\b/i.test(text)) return true;
   if (/\bseparate\s+\d{3}\s+problem\b/i.test(text)) return true;
-  if (/\b(?:failures?|root\s+causes?|status(?:es)?|errors?|symptoms?)\s+differ\b/i.test(text)) {
+  if (
+    /\b(?:failures?|root\s+causes?|status(?:es)?|errors?|symptoms?)\s+differ\b/i.test(
+      text,
+    )
+  ) {
     return true;
   }
-  if (/\bdifferent\s+(?:failure|root\s+cause|status|error|problem|symptom)s?\b/i.test(text)) {
+  if (
+    /\bdifferent\s+(?:failure|root\s+cause|status|error|problem|symptom)s?\b/i.test(
+      text,
+    )
+  ) {
     return true;
   }
   return false;
@@ -134,20 +157,30 @@ function clauseBindsSharedToSignature(clause) {
   const signatures = findSignatureSpans(clause);
   if (!signatures.length) {
     // Reproduction phrases count as signatures when shared-bound.
-    if (!(/\breproduc(?:e|es|ed|tion)\b/i.test(clause) && /\b(?:when|if|after|on)\b/i.test(clause))) {
+    if (!(
+      /\breproduc(?:e|es|ed|tion)\b/i.test(clause) &&
+      /\b(?:when|if|after|on)\b/i.test(clause)
+    )) {
       return false;
     }
   }
 
   const spans = signatures.length
     ? signatures
-    : [{ start: clause.search(/\breproduc/i), end: clause.length, text: "repro" }];
+    : [
+        {
+          start: clause.search(/\breproduc/i),
+          end: clause.length,
+          text: "repro",
+        },
+      ];
 
   for (const sig of spans) {
     if (sig.start < 0) continue;
 
     const binders = [];
-    const binderRe = /\b(?:both(?:\s+issues?)?|(?:the\s+)?issues?\s+share|share|shared|same|identical(?:ly)?)\b/gi;
+    const binderRe =
+      /\b(?:both(?:\s+issues?)?|(?:the\s+)?issues?\s+share|share|shared|same|identical(?:ly)?)\b/gi;
     let match;
     while ((match = binderRe.exec(clause)) !== null) {
       if (match.index < sig.start) binders.push(match);
@@ -155,25 +188,40 @@ function clauseBindsSharedToSignature(clause) {
 
     for (const binder of binders) {
       const between = clause.slice(binder.index, sig.start);
-      const trail = clause.slice(sig.end, Math.min(clause.length, sig.end + 72));
-      if (ONE_SIDED_ATTRIBUTION_RE.test(between) || ONE_SIDED_ATTRIBUTION_RE.test(trail)) {
+      const trail = clause.slice(
+        sig.end,
+        Math.min(clause.length, sig.end + 72),
+      );
+      if (
+        ONE_SIDED_ATTRIBUTION_RE.test(between) ||
+        ONE_SIDED_ATTRIBUTION_RE.test(trail)
+      ) {
         continue;
       }
 
       const binderText = binder[0];
       if (/^both\b/i.test(binderText)) {
-        if (!BOTH_FAILURE_VERB_RE.test(clause.slice(binder.index, sig.end))) continue;
+        if (!BOTH_FAILURE_VERB_RE.test(clause.slice(binder.index, sig.end)))
+          continue;
         // Generic "both issues fail/have/show …" must not validate a later
         // issue-specific token (e.g. "issue 410 returns HTTP 500").
         if (ISSUE_SPECIFIC_ATTR_RE.test(between)) continue;
       } else if (/^same$/i.test(binderText)) {
         // "same adapter" is not enough; require same … error/failure/Field required/status.
-        if (!/\bsame\b[\s\S]{0,80}\b(?:error|failure|status|fault|exception|signature|Field required|(?:HTTP(?:\s+status)?(?:\s+code)?|status(?:\s+code)?|returns?|got|code)\s+[1-5]\d\d|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EPIPE|EAI_AGAIN|ECONNABORTED|EHOSTUNREACH|ENETUNREACH|EADDRINUSE)\b/i
-          .test(clause.slice(binder.index))) {
+        if (
+          !/\bsame\b[\s\S]{0,80}\b(?:error|failure|status|fault|exception|signature|Field required|(?:HTTP(?:\s+status)?(?:\s+code)?|status(?:\s+code)?|returns?|got|code)\s+[1-5]\d\d|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EPIPE|EAI_AGAIN|ECONNABORTED|EHOSTUNREACH|ENETUNREACH|EADDRINUSE)\b/i.test(
+            clause.slice(binder.index),
+          )
+        ) {
           continue;
         }
       } else if (/share/i.test(binderText)) {
-        if (!/\b(?:share|shared)\b/i.test(between + clause.slice(sig.start, sig.end))) continue;
+        if (
+          !/\b(?:share|shared)\b/i.test(
+            between + clause.slice(sig.start, sig.end),
+          )
+        )
+          continue;
       }
 
       return true;
@@ -192,7 +240,10 @@ function hasConcreteRelatedSignature(reason) {
   if (!text) return false;
   if (hasDistinctFailureSignatures(text)) return false;
 
-  const clauses = text.split(/[.;]+/).map((part) => part.trim()).filter(Boolean);
+  const clauses = text
+    .split(/[.;]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
   return clauses.some((clause) => clauseBindsSharedToSignature(clause));
 }
 
@@ -209,10 +260,13 @@ function sanitizeReason(raw) {
 
 function normalizeIssueNumber(entry, { currentNumber, knownNumbers }) {
   const cur = String(currentNumber);
-  const known = knownNumbers instanceof Set
-    ? knownNumbers
-    : new Set((knownNumbers || []).map(String));
-  const match = String(entry ?? "").trim().match(/^#?(\d+)$/);
+  const known =
+    knownNumbers instanceof Set
+      ? knownNumbers
+      : new Set((knownNumbers || []).map(String));
+  const match = String(entry ?? "")
+    .trim()
+    .match(/^#?(\d+)$/);
   if (!match) return "";
   const number = match[1];
   if (!number || number === cur || !known.has(number)) return "";
@@ -220,11 +274,15 @@ function normalizeIssueNumber(entry, { currentNumber, knownNumbers }) {
 }
 
 function normalizeIssueNumbers(value, { currentNumber, knownNumbers }) {
-  return [...new Set(
-    (Array.isArray(value) ? value : [])
-      .map((entry) => normalizeIssueNumber(entry, { currentNumber, knownNumbers }))
-      .filter(Boolean),
-  )];
+  return [
+    ...new Set(
+      (Array.isArray(value) ? value : [])
+        .map((entry) =>
+          normalizeIssueNumber(entry, { currentNumber, knownNumbers }),
+        )
+        .filter(Boolean),
+    ),
+  ];
 }
 
 /**
@@ -263,7 +321,10 @@ function parseAiJson(raw) {
   } catch {
     try {
       return JSON.parse(
-        text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim(),
+        text
+          .replace(/^```(?:json)?\s*/i, "")
+          .replace(/\s*```\s*$/, "")
+          .trim(),
       );
     } catch {
       return null;

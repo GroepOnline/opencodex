@@ -49,6 +49,7 @@ describe("root quality gates contract", () => {
     expect(rootPkg.scripts["lint:root"]).toBe("eslint .");
     expect(rootPkg.scripts["lint:gui"]).toBe("cd gui && bun run lint");
     expect(rootPkg.scripts.lint).toBe("bun run lint:root && bun run lint:gui");
+    expect(rootPkg.scripts["format:check"]).toBe("bun x prettier --check .");
     expect(rootPkg.scripts.typecheck).toBe(
       "bun x tsc --noEmit && bun x tsc -p tsconfig.check.json --noEmit",
     );
@@ -200,6 +201,12 @@ describe("root quality gates contract", () => {
 
     const verifyGate = readText("scripts/verify-gate.sh");
     expect(verifyGate).toContain('run_step "root-lint" bun run lint:root');
+    expect(verifyGate).toContain(
+      'run_step "format-check" bun run format:check',
+    );
+
+    const blameIgnore = readText(".git-blame-ignore-revs");
+    expect(blameIgnore).toMatch(/^[0-9a-f]{40}$/m);
   });
 
   test("root and GUI ESLint configs enforce Datadog-parity static rules", () => {

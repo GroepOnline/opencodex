@@ -43,7 +43,11 @@ export default function WorkspaceSubTabs({
                 <m.span
                   className="sub-tab-indicator"
                   layoutId="sub-tab-selection"
-                  transition={selectionTransition(reduceMotion, keyboardNavigation, 0.22)}
+                  transition={selectionTransition(
+                    reduceMotion,
+                    keyboardNavigation,
+                    0.22,
+                  )}
                   aria-hidden
                 />
               )}

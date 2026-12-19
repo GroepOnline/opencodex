@@ -31,7 +31,10 @@ let previousApiKey: string | undefined;
 let previousAuthToken: string | undefined;
 
 function setPlatform(platform: NodeJS.Platform): void {
-  Object.defineProperty(process, "platform", { configurable: true, value: platform });
+  Object.defineProperty(process, "platform", {
+    configurable: true,
+    value: platform,
+  });
 }
 
 const baseConfig = {
@@ -58,7 +61,10 @@ beforeEach(() => {
   process.env.CLAUDE_CONFIG_DIR = empty;
   process.env.HOME = empty;
 
-  execSpy = spyOn(childProcess, "execFileSync").mockImplementation(((file: string, args?: string[]) => {
+  execSpy = spyOn(childProcess, "execFileSync").mockImplementation(((
+    file: string,
+    args?: string[],
+  ) => {
     // No launchctl value: a clean "absent" world.
     if (file === "/bin/launchctl" && args?.[0] === "getenv") return "";
     return "";
@@ -77,10 +83,15 @@ beforeEach(() => {
     if (String(path).includes("system-env-port")) throw new Error("ENOENT");
     return "";
   }) as never);
-  writeSpy = spyOn(fs, "writeFileSync").mockImplementation(((path: string, data: string) => {
+  writeSpy = spyOn(fs, "writeFileSync").mockImplementation(((
+    path: string,
+    data: string,
+  ) => {
     if (String(path).includes("claude-env.sh")) shellEnvContents = String(data);
   }) as never);
-  mkdirSpy = spyOn(fs, "mkdirSync").mockImplementation((() => undefined) as never);
+  mkdirSpy = spyOn(fs, "mkdirSync").mockImplementation(
+    (() => undefined) as never,
+  );
 });
 
 afterEach(() => {

@@ -78,7 +78,8 @@ describe("unified upstream outcome labels", () => {
   test("HTTP 402 is quota-exhausted with rotate-eligible policy", () => {
     const evidence = {
       status: 402,
-      message: "You have reached your weekly limit. The limit resets in 1d 22h.",
+      message:
+        "You have reached your weekly limit. The limit resets in 1d 22h.",
     };
     expect(classifyGenericUpstreamOutcome(evidence)).toBe("quota-exhausted");
     expect(upstreamOutcomePolicy("quota-exhausted").rotateOrCool).toBe(true);
@@ -88,7 +89,10 @@ describe("unified upstream outcome labels", () => {
     for (const evidence of [
       { status: 529 },
       { status: 529, message: "Overloaded" },
-      { message: '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}' },
+      {
+        message:
+          '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
+      },
     ]) {
       const label = classifyGenericUpstreamOutcome(evidence);
       expect(label).toBe("overload");
@@ -109,8 +113,15 @@ describe("unified upstream outcome labels", () => {
   });
 
   test("400 and 413 never hop", () => {
-    expect(classifyGenericUpstreamOutcome({ status: 400, message: "bad request" })).toBe("invalid-request");
-    expect(classifyGenericUpstreamOutcome({ status: 413, message: "request too large" })).toBe("invalid-request");
+    expect(
+      classifyGenericUpstreamOutcome({ status: 400, message: "bad request" }),
+    ).toBe("invalid-request");
+    expect(
+      classifyGenericUpstreamOutcome({
+        status: 413,
+        message: "request too large",
+      }),
+    ).toBe("invalid-request");
     expect(upstreamOutcomePolicy("invalid-request").rotateOrCool).toBe(false);
     expect(upstreamOutcomePolicy("invalid-request").failover).toBe(false);
   });
@@ -150,10 +161,13 @@ describe("global OCX attempt budget", () => {
   test("shared budget stops transient 5xx retries before a fourth send", async () => {
     const budget = createUpstreamAttemptBudget();
     let calls = 0;
-    const res = await fetchWithTransientRetry(async () => {
-      calls += 1;
-      return new Response("boom", { status: 502 });
-    }, { attemptBudget: budget, slowAttemptMs: 60_000 });
+    const res = await fetchWithTransientRetry(
+      async () => {
+        calls += 1;
+        return new Response("boom", { status: 502 });
+      },
+      { attemptBudget: budget, slowAttemptMs: 60_000 },
+    );
     expect(res.status).toBe(502);
     expect(calls).toBe(3);
     expect(budget.remaining).toBe(0);
@@ -163,20 +177,27 @@ describe("global OCX attempt budget", () => {
 describe("Retry-After fail-fast", () => {
   test("Retry-After above 60s is not slept by OCX", () => {
     expect(MAX_INTERNAL_RETRY_AFTER_MS).toBe(60_000);
-    expect(retryAfterExceedsInternalLimit(new Headers({ "retry-after": "61" }))).toBe(true);
-    expect(retryAfterExceedsInternalLimit(new Headers({ "retry-after": "30" }))).toBe(false);
+    expect(
+      retryAfterExceedsInternalLimit(new Headers({ "retry-after": "61" })),
+    ).toBe(true);
+    expect(
+      retryAfterExceedsInternalLimit(new Headers({ "retry-after": "30" })),
+    ).toBe(false);
   });
 
   test("transient retry returns immediately when Retry-After exceeds 60s", async () => {
     let calls = 0;
     const started = Date.now();
-    const res = await fetchWithTransientRetry(async () => {
-      calls += 1;
-      return new Response("slow", {
-        status: 503,
-        headers: { "retry-after": "120" },
-      });
-    }, { slowAttemptMs: 60_000 });
+    const res = await fetchWithTransientRetry(
+      async () => {
+        calls += 1;
+        return new Response("slow", {
+          status: 503,
+          headers: { "retry-after": "120" },
+        });
+      },
+      { slowAttemptMs: 60_000 },
+    );
     expect(res.status).toBe(503);
     expect(calls).toBe(1);
     expect(Date.now() - started).toBeLessThan(500);

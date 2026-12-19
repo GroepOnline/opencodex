@@ -8,10 +8,16 @@ export const WEB_SEARCH_TOOL_NAME = "web_search";
  * verbatim (so its config — external_web_access/filters/user_location/search_context_size — can be
  * replayed into the sidecar's REAL web_search tool). Returns undefined when web search isn't enabled.
  */
-export function extractHostedWebSearch(tools: unknown[] | undefined): Record<string, unknown> | undefined {
+export function extractHostedWebSearch(
+  tools: unknown[] | undefined,
+): Record<string, unknown> | undefined {
   if (!Array.isArray(tools)) return undefined;
   for (const t of tools) {
-    if (t && typeof t === "object" && (t as { type?: string }).type === "web_search") {
+    if (
+      t &&
+      typeof t === "object" &&
+      (t as { type?: string }).type === "web_search"
+    ) {
       return t as Record<string, unknown>;
     }
   }
@@ -33,11 +39,16 @@ export function buildWebSearchTool(): OcxTool {
     parameters: {
       type: "object",
       properties: {
-        query: { type: "string", description: "A single search query — a focused natural-language question or keywords." },
+        query: {
+          type: "string",
+          description:
+            "A single search query — a focused natural-language question or keywords.",
+        },
         queries: {
           type: "array",
           items: { type: "string" },
-          description: "Optional: run several related queries together in one call. Use instead of `query` to batch independent searches.",
+          description:
+            "Optional: run several related queries together in one call. Use instead of `query` to batch independent searches.",
         },
       },
       // Either `query` or `queries` is accepted; the proxy normalizes them.

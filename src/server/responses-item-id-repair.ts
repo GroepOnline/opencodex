@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { ResponsesItemIdRepairConfig } from "../types";
-import { relaySseWithPayloadRewrite, type SsePayloadRewrite } from "./sse-payload-rewrite";
+import {
+  relaySseWithPayloadRewrite,
+  type SsePayloadRewrite,
+} from "./sse-payload-rewrite";
 
 type RepairableItemType = "message" | "reasoning";
 
@@ -37,18 +40,30 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function asOutputIndex(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+  return typeof value === "number" && Number.isInteger(value) && value >= 0
+    ? value
+    : null;
 }
 
-function repairableItemType(item: Record<string, unknown>): RepairableItemType | null {
-  return item.type === "message" || item.type === "reasoning" ? item.type : null;
+function repairableItemType(
+  item: Record<string, unknown>,
+): RepairableItemType | null {
+  return item.type === "message" || item.type === "reasoning"
+    ? item.type
+    : null;
 }
 
-function mintCanonicalId(type: RepairableItemType, scope: string, outputIndex: number): string {
+function mintCanonicalId(
+  type: RepairableItemType,
+  scope: string,
+  outputIndex: number,
+): string {
   return `${REPAIRABLE_PREFIXES[type]}ocx_${scope}_${outputIndex}`;
 }
 
-function createRepairState(config: ResponsesItemIdRepairConfig): ResponsesItemIdRepairState {
+function createRepairState(
+  config: ResponsesItemIdRepairConfig,
+): ResponsesItemIdRepairState {
   return {
     repairMissingTerminalIds: config.repairMissingTerminalIds === true,
     placeholders: {
@@ -96,7 +111,8 @@ function rewriteOutputItem(
   if (!mapped) return { item, changed: false };
   const currentId = typeof item.id === "string" ? item.id : undefined;
   if (currentId === mapped) return { item, changed: false };
-  if (currentId === undefined && !state.repairMissingTerminalIds) return { item, changed: false };
+  if (currentId === undefined && !state.repairMissingTerminalIds)
+    return { item, changed: false };
   return { item: { ...item, id: mapped }, changed: true };
 }
 
@@ -105,13 +121,18 @@ function rewriteItemIdField(
   event: Record<string, unknown>,
   outputIndex: number,
 ): { event: Record<string, unknown>; changed: boolean } {
-  const eventType = typeof event.type === "string" ? ITEM_ID_EVENT_TYPES[event.type] : undefined;
+  const eventType =
+    typeof event.type === "string"
+      ? ITEM_ID_EVENT_TYPES[event.type]
+      : undefined;
   if (!eventType) return { event, changed: false };
   const mapped = state.outputIds[eventType].get(outputIndex);
   if (!mapped) return { event, changed: false };
-  const currentId = typeof event.item_id === "string" ? event.item_id : undefined;
+  const currentId =
+    typeof event.item_id === "string" ? event.item_id : undefined;
   if (currentId === mapped) return { event, changed: false };
-  if (currentId === undefined && !state.repairMissingTerminalIds) return { event, changed: false };
+  if (currentId === undefined && !state.repairMissingTerminalIds)
+    return { event, changed: false };
   return { event: { ...event, item_id: mapped }, changed: true };
 }
 
@@ -127,7 +148,9 @@ function rewriteResponseSnapshot(
     changed = changed || rewritten.changed;
     return rewritten.item;
   });
-  return changed ? { response: { ...response, output }, changed: true } : { response, changed: false };
+  return changed
+    ? { response: { ...response, output }, changed: true }
+    : { response, changed: false };
 }
 
 function repairEventPayload(
@@ -199,11 +222,18 @@ export function relaySseWithResponsesItemIdRepair(
   body: ReadableStream<Uint8Array>,
   config: ResponsesItemIdRepairConfig,
 ): ReadableStream<Uint8Array> {
-  return relaySseWithPayloadRewrite(body, createResponsesItemIdPayloadRewrite(config));
+  return relaySseWithPayloadRewrite(
+    body,
+    createResponsesItemIdPayloadRewrite(config),
+  );
 }
 
-export function hasResponsesItemIdRepair(config: ResponsesItemIdRepairConfig | undefined): boolean {
-  return config?.repairMissingTerminalIds === true
-    || (config?.message?.length ?? 0) > 0
-    || (config?.reasoning?.length ?? 0) > 0;
+export function hasResponsesItemIdRepair(
+  config: ResponsesItemIdRepairConfig | undefined,
+): boolean {
+  return (
+    config?.repairMissingTerminalIds === true ||
+    (config?.message?.length ?? 0) > 0 ||
+    (config?.reasoning?.length ?? 0) > 0
+  );
 }

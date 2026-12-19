@@ -10,17 +10,28 @@ export interface CodexShimAutoRestoreCliDeps {
 
 const DEFAULT_DEPS: CodexShimAutoRestoreCliDeps = {
   env: process.env,
-  warn: message => console.warn(message),
+  warn: (message) => console.warn(message),
   restore: autoRestoreCodexShim,
   readConfig: readConfigDiagnostics,
 };
 
-export function skipsCodexShimAutoRestore(command: string | undefined, args: string[]): boolean {
-  if (command === "uninstall" || command === "remove" || command === "droid") return true;
+export function skipsCodexShimAutoRestore(
+  command: string | undefined,
+  args: string[],
+): boolean {
+  if (command === "uninstall" || command === "remove" || command === "droid")
+    return true;
   if (command === "start" && args.includes("--proxy-only")) return true;
   if (command === "sync" && args.includes("--desktop-only")) return true;
-  if (command === "claude-desktop" || (command === "claude" && args[1] === "desktop")) return true;
-  return command === "codex-shim" && ["install", "uninstall", "remove"].includes(args[1] ?? "");
+  if (
+    command === "claude-desktop" ||
+    (command === "claude" && args[1] === "desktop")
+  )
+    return true;
+  return (
+    command === "codex-shim" &&
+    ["install", "uninstall", "remove"].includes(args[1] ?? "")
+  );
 }
 
 export function maybeAutoRestoreCodexShim(
@@ -31,11 +42,15 @@ export function maybeAutoRestoreCodexShim(
   if (skipsCodexShimAutoRestore(command, args)) return;
   try {
     const result = deps.restore({
-      enabled: () => codexShimAutoRestoreEnabled(deps.readConfig().config, deps.env),
+      enabled: () =>
+        codexShimAutoRestoreEnabled(deps.readConfig().config, deps.env),
     });
     if (result.status === "restored") {
       deps.warn(`⚠️  ${result.message} (automatic repair after Codex update)`);
-    } else if ((result.status === "deferred" || result.status === "ineligible") && result.message) {
+    } else if (
+      (result.status === "deferred" || result.status === "ineligible") &&
+      result.message
+    ) {
       deps.warn(`⚠️  ${result.message}`);
     }
   } catch (error) {

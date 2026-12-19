@@ -2,8 +2,6 @@ export function looksLikeBackendCiphertext(payload: string): boolean {
   return payload.length >= 64 && /^[A-Za-z0-9+/=_-]+$/.test(payload);
 }
 
-
-
 /**
  * Backend-minted ciphertext runs are Fernet tokens (base64url, version byte 0x80).
  * Used to carve embedded blobs out of MIXED slots: plugin hooks may prepend
@@ -61,7 +59,10 @@ function fernetTokenRuns(payload: string): FernetTokenRun[] {
   return runs;
 }
 
-function textWithoutFernetRuns(payload: string, runs: readonly FernetTokenRun[]): string {
+function textWithoutFernetRuns(
+  payload: string,
+  runs: readonly FernetTokenRun[],
+): string {
   let last = 0;
   let text = "";
   for (const run of runs) {
@@ -71,13 +72,15 @@ function textWithoutFernetRuns(payload: string, runs: readonly FernetTokenRun[])
   return `${text}${payload.slice(last)}`;
 }
 
-export const AGENT_MESSAGE_ROUTING_ENVELOPE = /(?:^|\n)Message Type\s*:\s*NEW_TASK[^\n]*\nTask name\s*:[^\n]*\nSender\s*:[^\n]*\nPayload\s*:\s*(?:\n|$)/gi;
+export const AGENT_MESSAGE_ROUTING_ENVELOPE =
+  /(?:^|\n)Message Type\s*:\s*NEW_TASK[^\n]*\nTask name\s*:[^\n]*\nSender\s*:[^\n]*\nPayload\s*:\s*(?:\n|$)/gi;
 
 // CXC is the compatibility-hook control namespace. Strip only the tagged paragraph:
 // later untagged paragraphs may be genuine task text. Repeated CXC paragraphs are
 // removed independently, and a following routing envelope remains available to the
 // envelope stripper below.
-export const AGENT_MESSAGE_CONTROL_PREAMBLE = /(?:^|\n)\[CXC-[A-Z0-9-]+\][^\n]*(?:\n(?!\n|Message Type\s*:)[^\n]*)*(?=\n{2,}|\nMessage Type\s*:|$)/gi;
+export const AGENT_MESSAGE_CONTROL_PREAMBLE =
+  /(?:^|\n)\[CXC-[A-Z0-9-]+\][^\n]*(?:\n(?!\n|Message Type\s*:)[^\n]*)*(?=\n{2,}|\nMessage Type\s*:|$)/gi;
 
 export function hasUnreadableEncryptedAgentTask(input: unknown): boolean {
   if (!Array.isArray(input)) return false;
@@ -89,12 +92,19 @@ export function hasUnreadableEncryptedAgentTask(input: unknown): boolean {
   let index = input.length - 1;
   while (index >= 0) {
     const item = input[index];
-    const type = item && typeof item === "object" ? (item as { type?: unknown }).type : undefined;
+    const type =
+      item && typeof item === "object"
+        ? (item as { type?: unknown }).type
+        : undefined;
     if (type !== "compaction_trigger" && type !== "additional_tools") break;
     index -= 1;
   }
   const item = input[index];
-  if (!item || typeof item !== "object" || (item as { type?: unknown }).type !== "agent_message") {
+  if (
+    !item ||
+    typeof item !== "object" ||
+    (item as { type?: unknown }).type !== "agent_message"
+  ) {
     return false;
   }
 
@@ -105,15 +115,22 @@ export function hasUnreadableEncryptedAgentTask(input: unknown): boolean {
   const readableParts: string[] = [];
   for (const part of content) {
     if (!part || typeof part !== "object") continue;
-    const record = part as { type?: unknown; text?: unknown; encrypted_content?: unknown };
+    const record = part as {
+      type?: unknown;
+      text?: unknown;
+      encrypted_content?: unknown;
+    };
     if (
-      (record.type === "input_text" || record.type === "text")
-      && typeof record.text === "string"
+      (record.type === "input_text" || record.type === "text") &&
+      typeof record.text === "string"
     ) {
       readableParts.push(record.text);
       continue;
     }
-    if (record.type !== "encrypted_content" || typeof record.encrypted_content !== "string") {
+    if (
+      record.type !== "encrypted_content" ||
+      typeof record.encrypted_content !== "string"
+    ) {
       continue;
     }
 
@@ -131,14 +148,15 @@ export function hasUnreadableEncryptedAgentTask(input: unknown): boolean {
   return readableTask.length === 0;
 }
 
-
-
-export function encryptedSlotParts(payload: string): Array<Record<string, string>> {
+export function encryptedSlotParts(
+  payload: string,
+): Array<Record<string, string>> {
   const parts: Array<Record<string, string>> = [];
   let last = 0;
   for (const run of fernetTokenRuns(payload)) {
     const before = payload.slice(last, run.index);
-    if (before.trim().length > 0) parts.push({ type: "input_text", text: before });
+    if (before.trim().length > 0)
+      parts.push({ type: "input_text", text: before });
     parts.push({ type: "encrypted_content", encrypted_content: run.token });
     last = run.index + run.token.length;
   }
@@ -147,16 +165,17 @@ export function encryptedSlotParts(payload: string): Array<Record<string, string
   return parts.length > 0 ? parts : [{ type: "input_text", text: payload }];
 }
 
-
-
 export function hasEncryptedContentPart(content: unknown): boolean {
-  return Array.isArray(content) && content.some(part => (
-    part && typeof part === "object"
-    && (part as { type?: unknown }).type === "encrypted_content"
-  ));
+  return (
+    Array.isArray(content) &&
+    content.some(
+      (part) =>
+        part &&
+        typeof part === "object" &&
+        (part as { type?: unknown }).type === "encrypted_content",
+    )
+  );
 }
-
-
 
 export function sanitizeEncryptedContentInPlace(input: unknown): number {
   if (!Array.isArray(input)) return 0;
@@ -167,11 +186,14 @@ export function sanitizeEncryptedContentInPlace(input: unknown): number {
       for (let i = 0; i < node.length; i += 1) {
         const child = node[i] as unknown;
         if (
-          child && typeof child === "object"
-          && (child as { type?: unknown }).type === "encrypted_content"
-          && typeof (child as { encrypted_content?: unknown }).encrypted_content === "string"
+          child &&
+          typeof child === "object" &&
+          (child as { type?: unknown }).type === "encrypted_content" &&
+          typeof (child as { encrypted_content?: unknown })
+            .encrypted_content === "string"
         ) {
-          const payload = (child as { encrypted_content: string }).encrypted_content;
+          const payload = (child as { encrypted_content: string })
+            .encrypted_content;
           if (!looksLikeBackendCiphertext(payload)) {
             const parts = encryptedSlotParts(payload);
             node.splice(i, 1, ...parts);
@@ -182,12 +204,19 @@ export function sanitizeEncryptedContentInPlace(input: unknown): number {
         }
         const childRewrites = visit(child);
         if (
-          childRewrites > 0
-          && child && typeof child === "object"
-          && (child as { type?: unknown }).type === "agent_message"
-          && !hasEncryptedContentPart((child as { content?: unknown }).content)
+          childRewrites > 0 &&
+          child &&
+          typeof child === "object" &&
+          (child as { type?: unknown }).type === "agent_message" &&
+          !hasEncryptedContentPart((child as { content?: unknown }).content)
         ) {
-          const message = child as { type: string; role?: string; id?: unknown; author?: unknown; recipient?: unknown };
+          const message = child as {
+            type: string;
+            role?: string;
+            id?: unknown;
+            author?: unknown;
+            recipient?: unknown;
+          };
           message.type = "message";
           message.role = "user";
           delete message.id;
@@ -205,4 +234,3 @@ export function sanitizeEncryptedContentInPlace(input: unknown): number {
   visit(input);
   return rewritten;
 }
-

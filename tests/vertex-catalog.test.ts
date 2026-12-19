@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { gatherRoutedModels as gatherRoutedModelsDirect } from "../src/codex/catalog";
-import { clearModelCache, markModelsFetchFailure, setCached } from "../src/codex/model-cache";
+import {
+  clearModelCache,
+  markModelsFetchFailure,
+  setCached,
+} from "../src/codex/model-cache";
 import type { OcxConfig } from "../src/types";
 import { withStubbedProviderFetch } from "./helpers/catalog-provider-fetch";
 
@@ -34,7 +38,9 @@ function vertexProvider(name: string): OcxConfig {
 
 describe("Vertex catalog configuration", () => {
   test("defaultModel without models survives failed Vertex discovery", async () => {
-    globalThis.fetch = (() => { throw new TypeError("offline"); }) as typeof fetch;
+    globalThis.fetch = (() => {
+      throw new TypeError("offline");
+    }) as typeof fetch;
     const config: OcxConfig = {
       providers: {
         "vertex-default": {
@@ -49,14 +55,17 @@ describe("Vertex catalog configuration", () => {
 
     const rows = await gatherRoutedModels(config);
 
-    expect(rows).toContainEqual(expect.objectContaining({
-      provider: "vertex-default",
-      id: "gemini-2.5-pro",
-    }));
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        provider: "vertex-default",
+        id: "gemini-2.5-pro",
+      }),
+    );
   });
 
   test("defaultModel-only Vertex configuration survives authoritative empty discovery", async () => {
-    globalThis.fetch = (() => Promise.resolve(Response.json({ data: [] }))) as typeof fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(Response.json({ data: [] }))) as typeof fetch;
     const config: OcxConfig = {
       providers: {
         "vertex-empty": {
@@ -71,14 +80,18 @@ describe("Vertex catalog configuration", () => {
 
     const rows = await gatherRoutedModels(config);
 
-    expect(rows).toContainEqual(expect.objectContaining({
-      provider: "vertex-empty",
-      id: "gemini-2.5-pro",
-    }));
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        provider: "vertex-empty",
+        id: "gemini-2.5-pro",
+      }),
+    );
   });
 
   test("defaultModel-only Vertex configuration survives a fresh empty cache", async () => {
-    globalThis.fetch = (() => { throw new Error("must not fetch"); }) as typeof fetch;
+    globalThis.fetch = (() => {
+      throw new Error("must not fetch");
+    }) as typeof fetch;
     const provider = "vertex-fresh-empty";
     setCached(provider, []);
     const config: OcxConfig = {
@@ -95,14 +108,18 @@ describe("Vertex catalog configuration", () => {
 
     const rows = await gatherRoutedModels(config);
 
-    expect(rows).toContainEqual(expect.objectContaining({
-      provider,
-      id: "gemini-2.5-pro",
-    }));
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        provider,
+        id: "gemini-2.5-pro",
+      }),
+    );
   });
 
   test("defaultModel-only Vertex configuration survives an empty stale cache during cooldown", async () => {
-    globalThis.fetch = (() => { throw new Error("must not fetch"); }) as typeof fetch;
+    globalThis.fetch = (() => {
+      throw new Error("must not fetch");
+    }) as typeof fetch;
     const provider = "vertex-stale-empty";
     setCached(provider, [], 0);
     markModelsFetchFailure(provider);
@@ -121,14 +138,18 @@ describe("Vertex catalog configuration", () => {
 
     const rows = await gatherRoutedModels(config);
 
-    expect(rows).toContainEqual(expect.objectContaining({
-      provider,
-      id: "gemini-2.5-pro",
-    }));
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        provider,
+        id: "gemini-2.5-pro",
+      }),
+    );
   });
 
   test("non-Vertex defaultModel without models is not seeded after discovery failure", async () => {
-    globalThis.fetch = (() => { throw new TypeError("offline"); }) as typeof fetch;
+    globalThis.fetch = (() => {
+      throw new TypeError("offline");
+    }) as typeof fetch;
     const config: OcxConfig = {
       providers: {
         "custom-openai": {
@@ -142,26 +163,35 @@ describe("Vertex catalog configuration", () => {
 
     const rows = await gatherRoutedModels(config);
 
-    expect(rows).not.toContainEqual(expect.objectContaining({
-      provider: "custom-openai",
-      id: "typoed-default",
-    }));
+    expect(rows).not.toContainEqual(
+      expect.objectContaining({
+        provider: "custom-openai",
+        id: "typoed-default",
+      }),
+    );
   });
 
   test("models + liveModels false exposes configured Vertex ids without discovery", async () => {
-    globalThis.fetch = (() => { throw new Error("must not fetch"); }) as typeof fetch;
+    globalThis.fetch = (() => {
+      throw new Error("must not fetch");
+    }) as typeof fetch;
     const config = vertexProvider("vertex-static");
     config.providers["vertex-static"]!.liveModels = false;
     const rows = await gatherRoutedModels(config);
-    expect(rows).toContainEqual(expect.objectContaining({
-      provider: "vertex-static",
-      id: "publisher-model-a",
-    }));
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        provider: "vertex-static",
+        id: "publisher-model-a",
+      }),
+    );
   });
 
   test("non-2xx diagnostic identifies provider, URL class, and configured fallback", async () => {
     warn = spyOn(console, "warn").mockImplementation(() => {});
-    globalThis.fetch = (() => Promise.resolve(new Response("missing", { status: 404 }))) as typeof fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response("missing", { status: 404 }),
+      )) as typeof fetch;
     await gatherRoutedModels(vertexProvider("vertex-http"));
     expect(warn.mock.calls.flat().join(" ")).toContain(
       'Provider model discovery for "vertex-http" failed with HTTP 404 [urlClass=vertex-aiplatform, fallback=configured]',
@@ -170,7 +200,9 @@ describe("Vertex catalog configuration", () => {
 
   test("exception diagnostic identifies provider, URL class, and configured fallback", async () => {
     warn = spyOn(console, "warn").mockImplementation(() => {});
-    globalThis.fetch = (() => { throw new TypeError("offline"); }) as typeof fetch;
+    globalThis.fetch = (() => {
+      throw new TypeError("offline");
+    }) as typeof fetch;
     await gatherRoutedModels(vertexProvider("vertex-throw"));
     expect(warn.mock.calls.flat().join(" ")).toContain(
       'Provider model discovery for "vertex-throw" threw TypeError [urlClass=vertex-aiplatform, fallback=configured]',

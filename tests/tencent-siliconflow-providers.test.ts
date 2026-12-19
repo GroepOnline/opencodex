@@ -4,11 +4,16 @@ import { deriveProviderPresets } from "../src/providers/derive";
 import { PROVIDER_REGISTRY } from "../src/providers/registry";
 import { routeModel } from "../src/router";
 import type { OcxConfig } from "../src/types";
-import { formatProviderDisplayName, isCatalogProviderId } from "../gui/src/provider-icons";
+import {
+  formatProviderDisplayName,
+  isCatalogProviderId,
+} from "../gui/src/provider-icons";
 
 describe("Tencent Cloud Coding Plan provider", () => {
   test("publishes the coding-only OpenAI-compatible contract", () => {
-    const entry = PROVIDER_REGISTRY.find(provider => provider.id === "tencent-coding-plan");
+    const entry = PROVIDER_REGISTRY.find(
+      (provider) => provider.id === "tencent-coding-plan",
+    );
     expect(entry).toMatchObject({
       label: "Tencent Cloud Coding Plan",
       baseUrl: "https://api.lkeap.cloud.tencent.com/coding/v3",
@@ -36,7 +41,11 @@ describe("Tencent Cloud Coding Plan provider", () => {
       defaultModel: "tc-code-latest",
       liveModels: true,
     });
-    expect(deriveProviderPresets().find(provider => provider.id === "tencent-coding-plan")).toMatchObject({
+    expect(
+      deriveProviderPresets().find(
+        (provider) => provider.id === "tencent-coding-plan",
+      ),
+    ).toMatchObject({
       auth: "key",
       defaultModel: "tc-code-latest",
     });
@@ -60,7 +69,9 @@ describe("Tencent Cloud Coding Plan provider", () => {
 
 describe("SiliconFlow provider", () => {
   test("uses the official live OpenAI-compatible endpoint without frozen reasoning claims", () => {
-    const entry = PROVIDER_REGISTRY.find(provider => provider.id === "siliconflow");
+    const entry = PROVIDER_REGISTRY.find(
+      (provider) => provider.id === "siliconflow",
+    );
     expect(entry).toMatchObject({
       label: "SiliconFlow",
       baseUrl: "https://api.siliconflow.cn/v1",
@@ -76,7 +87,9 @@ describe("SiliconFlow provider", () => {
       baseUrl: "https://api.siliconflow.cn/v1",
       liveModels: true,
     });
-    expect(deriveProviderPresets().find(provider => provider.id === "siliconflow")).toMatchObject({
+    expect(
+      deriveProviderPresets().find((provider) => provider.id === "siliconflow"),
+    ).toMatchObject({
       auth: "key",
       baseUrl: "https://api.siliconflow.cn/v1",
     });
@@ -84,7 +97,9 @@ describe("SiliconFlow provider", () => {
 
   test("registers canonical GUI display names for both providers", () => {
     expect(formatProviderDisplayName("siliconflow")).toBe("SiliconFlow");
-    expect(formatProviderDisplayName("tencent-coding-plan")).toBe("Tencent Cloud Coding Plan");
+    expect(formatProviderDisplayName("tencent-coding-plan")).toBe(
+      "Tencent Cloud Coding Plan",
+    );
     expect(isCatalogProviderId("siliconflow")).toBe(true);
     expect(isCatalogProviderId("tencent-coding-plan")).toBe(true);
   });

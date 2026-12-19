@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { providerAvailabilityLine, type WorkspaceItem } from "../src/provider-workspace/catalog";
+import {
+  providerAvailabilityLine,
+  type WorkspaceItem,
+} from "../src/provider-workspace/catalog";
 
 describe("providerAvailabilityLine", () => {
   test("counts a key pool and the first hop target", () => {

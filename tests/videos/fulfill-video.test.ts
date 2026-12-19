@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { parseVideoCallArgs, pollVideoWithHeartbeats, buildVideoResult } from "../../src/images/fulfill-video";
+import {
+  parseVideoCallArgs,
+  pollVideoWithHeartbeats,
+  buildVideoResult,
+} from "../../src/images/fulfill-video";
 import type { PollVideoJobFn } from "../../src/images/fulfill-video";
 
 const auth = { baseUrl: "https://api.x.ai/v1", token: "t" };
@@ -7,7 +11,14 @@ const noopSleep = async (): Promise<void> => {};
 
 describe("parseVideoCallArgs", () => {
   test("parses valid args", () => {
-    const result = parseVideoCallArgs(JSON.stringify({ prompt: "hello", duration: 5, resolution: "720p", aspect_ratio: "16:9" }));
+    const result = parseVideoCallArgs(
+      JSON.stringify({
+        prompt: "hello",
+        duration: 5,
+        resolution: "720p",
+        aspect_ratio: "16:9",
+      }),
+    );
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.prompt).toBe("hello");
@@ -42,25 +53,33 @@ describe("parseVideoCallArgs", () => {
   });
 
   test("clamps duration to 1-15", () => {
-    const result = parseVideoCallArgs(JSON.stringify({ prompt: "test", duration: 100 }));
+    const result = parseVideoCallArgs(
+      JSON.stringify({ prompt: "test", duration: 100 }),
+    );
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.duration).toBe(15);
   });
 
   test("clamps duration minimum to 1", () => {
-    const result = parseVideoCallArgs(JSON.stringify({ prompt: "test", duration: 0 }));
+    const result = parseVideoCallArgs(
+      JSON.stringify({ prompt: "test", duration: 0 }),
+    );
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.duration).toBe(1);
   });
 
   test("rejects invalid resolution", () => {
-    const result = parseVideoCallArgs(JSON.stringify({ prompt: "test", resolution: "1080p" }));
+    const result = parseVideoCallArgs(
+      JSON.stringify({ prompt: "test", resolution: "1080p" }),
+    );
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.resolution).toBeUndefined();
   });
 
   test("rejects invalid aspect_ratio", () => {
-    const result = parseVideoCallArgs(JSON.stringify({ prompt: "test", aspect_ratio: "5:4" }));
+    const result = parseVideoCallArgs(
+      JSON.stringify({ prompt: "test", aspect_ratio: "5:4" }),
+    );
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.aspectRatio).toBeUndefined();
   });
@@ -70,9 +89,19 @@ describe("pollVideoWithHeartbeats", () => {
   async function drain(
     pollFn: PollVideoJobFn,
     timeoutMs = 60_000,
-  ): Promise<{ heartbeats: string[]; result: { ok: true; videoUrl: string } | { ok: false; error: string } }> {
+  ): Promise<{
+    heartbeats: string[];
+    result: { ok: true; videoUrl: string } | { ok: false; error: string };
+  }> {
     const ac = new AbortController();
-    const gen = pollVideoWithHeartbeats("r1", auth, ac.signal, timeoutMs, noopSleep, pollFn);
+    const gen = pollVideoWithHeartbeats(
+      "r1",
+      auth,
+      ac.signal,
+      timeoutMs,
+      noopSleep,
+      pollFn,
+    );
     const heartbeats: string[] = [];
     for (;;) {
       const { value, done } = await gen.next();
@@ -124,7 +153,9 @@ describe("pollVideoWithHeartbeats", () => {
     let pollCount = 0;
     const { result } = await drain(async () => {
       pollCount++;
-      const err = new Error("xAI videos poll API returned 401") as Error & { status: number };
+      const err = new Error("xAI videos poll API returned 401") as Error & {
+        status: number;
+      };
       err.status = 401;
       throw err;
     });
@@ -136,7 +167,11 @@ describe("pollVideoWithHeartbeats", () => {
 
 describe("buildVideoResult", () => {
   test("builds success result", () => {
-    const result = buildVideoResult("/tmp/vid-123.mp4", "dance", "grok-imagine-video");
+    const result = buildVideoResult(
+      "/tmp/vid-123.mp4",
+      "dance",
+      "grok-imagine-video",
+    );
     expect(result.ok).toBe(true);
     expect(result.path).toBe("/tmp/vid-123.mp4");
     expect(result.prompt).toBe("dance");
@@ -147,7 +182,11 @@ describe("buildVideoResult", () => {
   });
 
   test("uses file:// URL in markdown", () => {
-    const result = buildVideoResult("/tmp/vid-123.mp4", "dance", "grok-imagine-video");
+    const result = buildVideoResult(
+      "/tmp/vid-123.mp4",
+      "dance",
+      "grok-imagine-video",
+    );
     expect(result.markdown).toContain("file://");
   });
 });

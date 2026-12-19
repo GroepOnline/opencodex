@@ -45,7 +45,11 @@ export function makeCollapseStore(key: string): CollapseStore {
         // the user is concerned, so both fall back to the caller's default rather than
         // silently collapsing (or expanding) everything.
         return Array.isArray(parsed)
-          ? new Set(parsed.filter((value): value is string => typeof value === "string"))
+          ? new Set(
+              parsed.filter(
+                (value): value is string => typeof value === "string",
+              ),
+            )
           : null;
       } catch {
         return null;
@@ -63,7 +67,10 @@ export function makeCollapseStore(key: string): CollapseStore {
   };
 }
 
-export function toggleInSet(current: ReadonlySet<string>, key: string): Set<string> {
+export function toggleInSet(
+  current: ReadonlySet<string>,
+  key: string,
+): Set<string> {
   const next = new Set(current);
   if (next.has(key)) next.delete(key);
   else next.add(key);

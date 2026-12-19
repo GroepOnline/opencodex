@@ -15,10 +15,12 @@ export const STALE_CODEX_APP_SERVER_HINT =
   "If Codex still shows an older model list, restart its long-lived app-server process after sync (ocx sync --restart-codex).";
 
 /** Attach the shared dashboard hint only after a catalog or models_cache write. */
-export function attachStaleAppServerHint<T extends {
-  catalogWritten: boolean;
-  cacheSynced: boolean;
-}>(result: T): T & { staleAppServerHint?: string } {
+export function attachStaleAppServerHint<
+  T extends {
+    catalogWritten: boolean;
+    cacheSynced: boolean;
+  },
+>(result: T): T & { staleAppServerHint?: string } {
   if (result.catalogWritten || result.cacheSynced) {
     return { ...result, staleAppServerHint: STALE_CODEX_APP_SERVER_HINT };
   }
@@ -30,7 +32,8 @@ export function attachStaleAppServerHint<T extends {
  * `x86_64-pc-windows-msvc`). Requires arch-vendor-os with an optional env
  * segment — not a broad `codex-*` wildcard.
  */
-const CODEX_TARGET_TRIPLE_BODY = "[a-z0-9_]+-[a-z0-9_]+-[a-z0-9_]+(?:-[a-z0-9_]+)?";
+const CODEX_TARGET_TRIPLE_BODY =
+  "[a-z0-9_]+-[a-z0-9_]+-[a-z0-9_]+(?:-[a-z0-9_]+)?";
 
 /**
  * Narrow Win32_Process CommandLine pre-filter (JS + .NET compatible).
@@ -44,7 +47,8 @@ export const WINDOWS_CODEX_BASENAME_CANDIDATE_RE = new RegExp(
   "i",
 );
 
-export const WINDOWS_CODEX_CODE_MODE_HOST_CANDIDATE_RE = /codex-code-mode-host/i;
+export const WINDOWS_CODEX_CODE_MODE_HOST_CANDIDATE_RE =
+  /codex-code-mode-host/i;
 
 /** Basename of an official Codex release binary (plain or target-triple). */
 const CODEX_TARGET_TRIPLE_BASENAME_RE = new RegExp(
@@ -52,9 +56,13 @@ const CODEX_TARGET_TRIPLE_BASENAME_RE = new RegExp(
 );
 
 /** True when a Windows CommandLine is worth paying GetOwner for (current-user scoped later). */
-export function isWindowsCodexCandidateCommandLine(commandLine: string): boolean {
-  return WINDOWS_CODEX_BASENAME_CANDIDATE_RE.test(commandLine)
-    || WINDOWS_CODEX_CODE_MODE_HOST_CANDIDATE_RE.test(commandLine);
+export function isWindowsCodexCandidateCommandLine(
+  commandLine: string,
+): boolean {
+  return (
+    WINDOWS_CODEX_BASENAME_CANDIDATE_RE.test(commandLine) ||
+    WINDOWS_CODEX_CODE_MODE_HOST_CANDIDATE_RE.test(commandLine)
+  );
 }
 
 /** Embed a regex source in a PowerShell single-quoted -match operand (`''` escapes `'`). */
@@ -119,8 +127,12 @@ function tokenBasename(token: string): string {
 
 function isCodexExecutableToken(token: string): boolean {
   const base = tokenBasename(token);
-  return base === "codex" || base === "codex.exe" || base === "codex.cmd"
-    || CODEX_TARGET_TRIPLE_BASENAME_RE.test(base);
+  return (
+    base === "codex" ||
+    base === "codex.exe" ||
+    base === "codex.cmd" ||
+    CODEX_TARGET_TRIPLE_BASENAME_RE.test(base)
+  );
 }
 
 function isCodeModeHostToken(token: string): boolean {
@@ -130,9 +142,14 @@ function isCodeModeHostToken(token: string): boolean {
 
 function isInterpreterToken(token: string): boolean {
   const base = tokenBasename(token);
-  return base === "node" || base === "node.exe"
-    || base === "bun" || base === "bun.exe"
-    || base === "deno" || base === "deno.exe";
+  return (
+    base === "node" ||
+    base === "node.exe" ||
+    base === "bun" ||
+    base === "bun.exe" ||
+    base === "deno" ||
+    base === "deno.exe"
+  );
 }
 
 /**
@@ -165,11 +182,14 @@ const CODEX_GLOBAL_OPTIONS_WITH_VALUE = new Set([
 ]);
 
 /** Parse a CLI option token into its flag name and whether a value is inline (`--opt=value`). */
-function splitCliOptionToken(token: string): { name: string; hasInlineValue: boolean } | null {
+function splitCliOptionToken(
+  token: string,
+): { name: string; hasInlineValue: boolean } | null {
   if (!token.startsWith("-") || token === "-" || token === "--") return null;
   if (token.startsWith("--")) {
     const eq = token.indexOf("=");
-    if (eq >= 0) return { name: token.slice(0, eq).toLowerCase(), hasInlineValue: true };
+    if (eq >= 0)
+      return { name: token.slice(0, eq).toLowerCase(), hasInlineValue: true };
     return { name: token.toLowerCase(), hasInlineValue: false };
   }
   // Preserve short-option case: `-c` (config) vs `-C` (cd).
@@ -179,15 +199,18 @@ function splitCliOptionToken(token: string): { name: string; hasInlineValue: boo
 }
 
 /** Advance past one argv token, consuming a value for known Codex global options. */
-function advancePastCodexGlobalOption(tokens: readonly string[], index: number): number {
+function advancePastCodexGlobalOption(
+  tokens: readonly string[],
+  index: number,
+): number {
   const option = splitCliOptionToken(tokens[index]!);
   if (!option) return index + 1;
   let next = index + 1;
   if (
-    !option.hasInlineValue
-    && CODEX_GLOBAL_OPTIONS_WITH_VALUE.has(option.name)
-    && next < tokens.length
-    && !tokens[next]!.startsWith("-")
+    !option.hasInlineValue &&
+    CODEX_GLOBAL_OPTIONS_WITH_VALUE.has(option.name) &&
+    next < tokens.length &&
+    !tokens[next]!.startsWith("-")
   ) {
     next += 1; // skip the option value
   }
@@ -198,11 +221,17 @@ function advancePastCodexGlobalOption(tokens: readonly string[], index: number):
 function isCodeModeHostProcess(tokens: readonly string[]): boolean {
   if (tokens.length === 0) return false;
   if (isCodeModeHostToken(tokens[0]!)) return true;
-  return isInterpreterToken(tokens[0]!) && tokens.length > 1 && isCodeModeHostToken(tokens[1]!);
+  return (
+    isInterpreterToken(tokens[0]!) &&
+    tokens.length > 1 &&
+    isCodeModeHostToken(tokens[1]!)
+  );
 }
 
 /** Stable identity for PID reuse checks: pid + normalized command line. */
-export function codexAppServerProcessIdentity(proc: Pick<CodexAppServerProcess, "pid" | "commandLine">): string {
+export function codexAppServerProcessIdentity(
+  proc: Pick<CodexAppServerProcess, "pid" | "commandLine">,
+): string {
   return `${proc.pid}\0${proc.commandLine.trim().replace(/\s+/g, " ")}`;
 }
 
@@ -246,7 +275,8 @@ function listUnixProcSnapshots(uid: number | undefined): ProcessSnapshot[] {
     try {
       const status = readFileSync(`/proc/${pid}/status`, "utf8");
       const processUid = parseUnixProcStatusUid(status);
-      if (uid !== undefined && processUid !== undefined && processUid !== uid) continue;
+      if (uid !== undefined && processUid !== undefined && processUid !== uid)
+        continue;
       const commandLine = readFileSync(`/proc/${pid}/cmdline`)
         .toString("utf8")
         .replace(/\0/g, " ")
@@ -263,17 +293,18 @@ function listUnixProcSnapshots(uid: number | undefined): ProcessSnapshot[] {
 function listDarwinSnapshots(uid: number | undefined): ProcessSnapshot[] {
   const out: ProcessSnapshot[] = [];
   try {
-    const output = uid !== undefined
-      ? execFileSync("ps", ["-u", String(uid), "-o", "pid=,command="], {
-        encoding: "utf-8",
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: 8_000,
-      })
-      : execFileSync("ps", ["-axo", "pid=,uid=,command="], {
-        encoding: "utf-8",
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: 8_000,
-      });
+    const output =
+      uid !== undefined
+        ? execFileSync("ps", ["-u", String(uid), "-o", "pid=,command="], {
+            encoding: "utf-8",
+            stdio: ["ignore", "pipe", "ignore"],
+            timeout: 8_000,
+          })
+        : execFileSync("ps", ["-axo", "pid=,uid=,command="], {
+            encoding: "utf-8",
+            stdio: ["ignore", "pipe", "ignore"],
+            timeout: 8_000,
+          });
     for (const raw of output.split(/\r?\n/)) {
       const line = raw.trim();
       if (!line) continue;
@@ -292,7 +323,11 @@ function listDarwinSnapshots(uid: number | undefined): ProcessSnapshot[] {
       const processUid = Number(match[2]);
       const commandLine = match[3]?.trim() ?? "";
       if (!Number.isSafeInteger(pid) || pid <= 1 || !commandLine) continue;
-      out.push({ pid, commandLine, uid: Number.isSafeInteger(processUid) ? processUid : undefined });
+      out.push({
+        pid,
+        commandLine,
+        uid: Number.isSafeInteger(processUid) ? processUid : undefined,
+      });
     }
   } catch {
     return out;
@@ -320,8 +355,12 @@ export function listWindowsSnapshots(): ProcessSnapshot[] {
   // official target-triple binaries (optional closing quote after the
   // basename), or code-mode-host — not incidental substrings like a repo
   // path with "opencodex".
-  const basenameMatch = powerShellSingleQuotedIgnoreCaseMatch(WINDOWS_CODEX_BASENAME_CANDIDATE_RE.source);
-  const codeModeMatch = powerShellSingleQuotedIgnoreCaseMatch(WINDOWS_CODEX_CODE_MODE_HOST_CANDIDATE_RE.source);
+  const basenameMatch = powerShellSingleQuotedIgnoreCaseMatch(
+    WINDOWS_CODEX_BASENAME_CANDIDATE_RE.source,
+  );
+  const codeModeMatch = powerShellSingleQuotedIgnoreCaseMatch(
+    WINDOWS_CODEX_CODE_MODE_HOST_CANDIDATE_RE.source,
+  );
   const psCommand = [
     "$ErrorActionPreference='SilentlyContinue'",
     "$me=[System.Security.Principal.WindowsIdentity]::GetCurrent().Name",
@@ -334,19 +373,32 @@ export function listWindowsSnapshots(): ProcessSnapshot[] {
     "  try {",
     "    $o=Invoke-CimMethod -InputObject $_ -MethodName GetOwner -ErrorAction Stop",
     "    if($null -eq $o -or $o.ReturnValue -ne 0 -or [string]::IsNullOrWhiteSpace($o.User)){return}",
-    "    $owner=if($o.Domain){\"$($o.Domain)\\$($o.User)\"}else{$o.User}",
+    '    $owner=if($o.Domain){"$($o.Domain)\\$($o.User)"}else{$o.User}',
     "    if($owner -ine $me){return}",
-    "    $cmd=($_.CommandLine -replace \"`t\",\" \")",
-    "    \"{0}`t{1}`t{2}\" -f $_.ProcessId, $cmd, $owner",
+    '    $cmd=($_.CommandLine -replace "`t"," ")',
+    '    "{0}`t{1}`t{2}" -f $_.ProcessId, $cmd, $owner',
     "  } catch { }",
     "}",
   ].join("\n");
   try {
-    const output = execFileSync("powershell.exe", [
-      "-NoProfile", "-NoLogo", "-NonInteractive", "-WindowStyle", "Hidden",
-      "-Command",
-      psCommand,
-    ], { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], timeout: 12_000, windowsHide: true });
+    const output = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NoLogo",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        psCommand,
+      ],
+      {
+        encoding: "utf-8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 12_000,
+        windowsHide: true,
+      },
+    );
     for (const line of output.split(/\r?\n/)) {
       const tab = line.indexOf("\t");
       if (tab <= 0) continue;
@@ -355,7 +407,8 @@ export function listWindowsSnapshots(): ProcessSnapshot[] {
       const pid = Number(line.slice(0, tab));
       const commandLine = line.slice(tab + 1, tab2).trim();
       const owner = line.slice(tab2 + 1).trim();
-      if (!Number.isSafeInteger(pid) || pid <= 1 || !commandLine || !owner) continue;
+      if (!Number.isSafeInteger(pid) || pid <= 1 || !commandLine || !owner)
+        continue;
       out.push({ pid, commandLine, owner });
     }
   } catch {
@@ -364,22 +417,32 @@ export function listWindowsSnapshots(): ProcessSnapshot[] {
   return out;
 }
 
-function defaultListSnapshots(platform: NodeJS.Platform, getuid: () => number | undefined): ProcessSnapshot[] {
+function defaultListSnapshots(
+  platform: NodeJS.Platform,
+  getuid: () => number | undefined,
+): ProcessSnapshot[] {
   if (platform === "win32") return listWindowsSnapshots();
   if (platform === "darwin") return listDarwinSnapshots(getuid());
   return listUnixProcSnapshots(getuid());
 }
 
-export function listCodexAppServerProcesses(io: CodexAppServerProcessIo = {}): CodexAppServerProcess[] {
+export function listCodexAppServerProcesses(
+  io: CodexAppServerProcessIo = {},
+): CodexAppServerProcess[] {
   const platform = io.platform ?? process.platform;
-  const getuid = io.getuid ?? (() => {
-    try {
-      return typeof process.getuid === "function" ? process.getuid() : undefined;
-    } catch {
-      return undefined;
-    }
-  });
-  const snapshots = io.listSnapshots?.() ?? defaultListSnapshots(platform, getuid);
+  const getuid =
+    io.getuid ??
+    (() => {
+      try {
+        return typeof process.getuid === "function"
+          ? process.getuid()
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    });
+  const snapshots =
+    io.listSnapshots?.() ?? defaultListSnapshots(platform, getuid);
   const seen = new Set<number>();
   const matched: CodexAppServerProcess[] = [];
   for (const snapshot of snapshots) {
@@ -391,13 +454,15 @@ export function listCodexAppServerProcesses(io: CodexAppServerProcessIo = {}): C
   return matched;
 }
 
-export function formatStaleCodexAppServerWarning(processes: readonly CodexAppServerProcess[]): string {
-  const pids = processes.map(process => process.pid).join(", ");
+export function formatStaleCodexAppServerWarning(
+  processes: readonly CodexAppServerProcess[],
+): string {
+  const pids = processes.map((process) => process.pid).join(", ");
   return (
-    `WARNING: ${processes.length} Codex app-server process(es) still running (PID${processes.length === 1 ? "" : "s"}: ${pids}). `
-    + "Disk catalog/cache were updated, but Codex may keep showing the old model list until those processes restart. "
-    + "Re-run with `ocx sync --restart-codex` (or `ocx sync-cache --restart-codex`) to send SIGTERM only to matching app-server processes. "
-    + "Active turns may be interrupted."
+    `WARNING: ${processes.length} Codex app-server process(es) still running (PID${processes.length === 1 ? "" : "s"}: ${pids}). ` +
+    "Disk catalog/cache were updated, but Codex may keep showing the old model list until those processes restart. " +
+    "Re-run with `ocx sync --restart-codex` (or `ocx sync-cache --restart-codex`) to send SIGTERM only to matching app-server processes. " +
+    "Active turns may be interrupted."
   );
 }
 
@@ -414,10 +479,14 @@ export function restartCodexAppServers(
   io: CodexAppServerProcessIo = {},
 ): RestartCodexAppServersResult {
   const isAlive = io.isAlive ?? isProcessAlive;
-  const kill = io.kill ?? ((pid, signal) => { process.kill(pid, signal); });
+  const kill =
+    io.kill ??
+    ((pid, signal) => {
+      process.kill(pid, signal);
+    });
   const wait = io.waitExit ?? waitForExit;
   const now = io.now ?? Date.now;
-  const requested = processes.map(process => process.pid);
+  const requested = processes.map((process) => process.pid);
   const stopped: number[] = [];
   const surviving: number[] = [];
   const failed: Array<{ pid: number; error: string }> = [];
@@ -426,13 +495,19 @@ export function restartCodexAppServers(
   // Require the same pid+command-line identity as the original match — a new
   // Codex-shaped process that reused the PID must not receive SIGTERM.
   const liveByPid = new Map(
-    listCodexAppServerProcesses(io).map(process => [process.pid, process] as const),
+    listCodexAppServerProcesses(io).map(
+      (process) => [process.pid, process] as const,
+    ),
   );
   const signaled: CodexAppServerProcess[] = [];
 
   for (const proc of processes) {
     const live = liveByPid.get(proc.pid);
-    if (!live || codexAppServerProcessIdentity(live) !== codexAppServerProcessIdentity(proc)) {
+    if (
+      !live ||
+      codexAppServerProcessIdentity(live) !==
+        codexAppServerProcessIdentity(proc)
+    ) {
       // Original target exited (or identity changed); do not signal a replacement.
       if (!isAlive(proc.pid)) stopped.push(proc.pid);
       continue;
@@ -491,20 +566,24 @@ export function afterCatalogWriteHandleAppServers(
     return { processes, warned: true, hint };
   }
   options.log?.log(
-    `Stopping Codex app-server process(es): ${processes.map(process => process.pid).join(", ")} `
-    + "(active turns may be interrupted).",
+    `Stopping Codex app-server process(es): ${processes.map((process) => process.pid).join(", ")} ` +
+      "(active turns may be interrupted).",
   );
   const restart = restartCodexAppServers(processes, options.io);
   if (restart.stopped.length > 0) {
-    options.log?.log(`Stopped Codex app-server PID(s): ${restart.stopped.join(", ")}`);
+    options.log?.log(
+      `Stopped Codex app-server PID(s): ${restart.stopped.join(", ")}`,
+    );
   }
   for (const failure of restart.failed) {
-    options.log?.error(`Failed to stop Codex app-server PID ${failure.pid}: ${failure.error}`);
+    options.log?.error(
+      `Failed to stop Codex app-server PID ${failure.pid}: ${failure.error}`,
+    );
   }
   if (restart.surviving.length > 0) {
     options.log?.error(
-      `Codex app-server PID(s) still running after SIGTERM: ${restart.surviving.join(", ")}. `
-      + "Stop them manually if the model list stays stale.",
+      `Codex app-server PID(s) still running after SIGTERM: ${restart.surviving.join(", ")}. ` +
+        "Stop them manually if the model list stays stale.",
     );
   }
   return { processes, warned: false, restart, hint };

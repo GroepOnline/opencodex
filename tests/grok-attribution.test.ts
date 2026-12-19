@@ -14,7 +14,9 @@ import type { OcxConfig } from "../src/types";
  */
 
 test("the managed fence stamps the grok attribution header on every model", () => {
-  const block = buildGrokManagedBlock(10100, [{ id: "kimi/k3", contextWindow: 262_144 }]);
+  const block = buildGrokManagedBlock(10100, [
+    { id: "kimi/k3", contextWindow: 262_144 },
+  ]);
   expect(block).toContain('extra_headers = { "x-opencodex-grok" = "1" }');
   // One line per model, after the api_key line, so Grok parses it inside the table.
   const modelSections = block.split("[model.").slice(1);
@@ -27,7 +29,11 @@ test("the fence survives a write and keeps the header line parseable", () => {
   const grokHome = join(root, ".grok");
   mkdirSync(grokHome);
   try {
-    const result = injectGrokConfig(10100, [{ id: "gpt-5.6-sol", contextWindow: 372_000 }], { grokHome });
+    const result = injectGrokConfig(
+      10100,
+      [{ id: "gpt-5.6-sol", contextWindow: 372_000 }],
+      { grokHome },
+    );
     expect(result.ok).toBe(true);
     const content = readFileSync(join(grokHome, "config.toml"), "utf8");
     expect(content).toContain('extra_headers = { "x-opencodex-grok" = "1" }');
@@ -40,18 +46,29 @@ function chatReq(headers: Record<string, string>): Request {
   return new Request("http://localhost/v1/chat/completions", {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
-    body: JSON.stringify({ model: "prov/model", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({
+      model: "prov/model",
+      messages: [{ role: "user", content: "hi" }],
+    }),
   });
 }
 
-const config = { port: 0, defaultProvider: "mock", providers: {} } as unknown as OcxConfig;
+const config = {
+  port: 0,
+  defaultProvider: "mock",
+  providers: {},
+} as unknown as OcxConfig;
 
 test("a request carrying the header is tagged grok; one without is not", async () => {
   // The handler sets logCtx.surface before any upstream work; a routing failure for the
   // unknown provider still leaves the tag set, so this drives the header path without
   // needing a live provider.
   const tagged: RequestLogContext = { model: "", provider: "" };
-  await handleChatCompletions(chatReq({ "x-opencodex-grok": "1" }), config, tagged).catch(() => {});
+  await handleChatCompletions(
+    chatReq({ "x-opencodex-grok": "1" }),
+    config,
+    tagged,
+  ).catch(() => {});
   expect(tagged.surface).toBe("grok");
 
   const plain: RequestLogContext = { model: "", provider: "" };

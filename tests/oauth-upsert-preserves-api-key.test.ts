@@ -18,7 +18,11 @@ import type { OcxConfig } from "../src/types";
  * explicit `authMode: "key"` billing choice back to the subscription. Providers whose registry
  * entry sets `allowKeyAuthOverride` (xai, github-copilot) are the ones that can hold both.
  */
-function configWithKey(provider: string, adapter: string, baseUrl: string): OcxConfig {
+function configWithKey(
+  provider: string,
+  adapter: string,
+  baseUrl: string,
+): OcxConfig {
   return {
     port: 10100,
     defaultProvider: provider,
@@ -40,12 +44,18 @@ describe("upsertOAuthProvider credential preservation", () => {
     upsertOAuthProvider(config, "xai");
     const provider = config.providers.xai!;
     expect(provider.apiKey).toBe("stored-key-sentinel");
-    expect(provider.apiKeyPool).toEqual([{ id: "aaaaaaaa", key: "stored-key-sentinel" }]);
+    expect(provider.apiKeyPool).toEqual([
+      { id: "aaaaaaaa", key: "stored-key-sentinel" },
+    ]);
     expect(provider.authMode).toBe("key");
   });
 
   test("keeps a stored API key for github-copilot", () => {
-    const config = configWithKey("github-copilot", "openai-chat", "https://api.githubcopilot.com");
+    const config = configWithKey(
+      "github-copilot",
+      "openai-chat",
+      "https://api.githubcopilot.com",
+    );
     upsertOAuthProvider(config, "github-copilot");
     const provider = config.providers["github-copilot"]!;
     expect(provider.apiKey).toBe("stored-key-sentinel");
@@ -74,14 +84,18 @@ describe("upsertOAuthProvider credential preservation", () => {
   test("persists key mode for env-backed keys without consulting the login CLI environment", () => {
     const config = configWithKey("xai", "openai-chat", "https://api.x.ai/v1");
     config.providers.xai!.apiKey = "${OCX_TEST_XAI_API_KEY}";
-    config.providers.xai!.apiKeyPool = [{ id: "env-key", key: "${OCX_TEST_XAI_API_KEY}" }];
+    config.providers.xai!.apiKeyPool = [
+      { id: "env-key", key: "${OCX_TEST_XAI_API_KEY}" },
+    ];
     const previous = process.env.OCX_TEST_XAI_API_KEY;
     delete process.env.OCX_TEST_XAI_API_KEY;
     try {
       upsertOAuthProvider(config, "xai");
       const provider = config.providers.xai!;
       expect(provider.apiKey).toBe("${OCX_TEST_XAI_API_KEY}");
-      expect(provider.apiKeyPool).toEqual([{ id: "env-key", key: "${OCX_TEST_XAI_API_KEY}" }]);
+      expect(provider.apiKeyPool).toEqual([
+        { id: "env-key", key: "${OCX_TEST_XAI_API_KEY}" },
+      ]);
       expect(provider.authMode).toBe("key");
     } finally {
       if (previous === undefined) delete process.env.OCX_TEST_XAI_API_KEY;
@@ -92,7 +106,9 @@ describe("upsertOAuthProvider credential preservation", () => {
   test("falls back to OAuth at routing time when the proxy cannot resolve the active key", () => {
     const config = configWithKey("xai", "openai-chat", "https://api.x.ai/v1");
     config.providers.xai!.apiKey = "${OCX_TEST_XAI_API_KEY_MISSING}";
-    config.providers.xai!.apiKeyPool = [{ id: "env-key", key: "${OCX_TEST_XAI_API_KEY_MISSING}" }];
+    config.providers.xai!.apiKeyPool = [
+      { id: "env-key", key: "${OCX_TEST_XAI_API_KEY_MISSING}" },
+    ];
     upsertOAuthProvider(config, "xai");
     expect(config.providers.xai!.authMode).toBe("key");
 
@@ -104,7 +120,8 @@ describe("upsertOAuthProvider credential preservation", () => {
       expect(routed.apiKey).toBeUndefined();
       expect(config.providers.xai!.authMode).toBe("key");
     } finally {
-      if (previous === undefined) delete process.env.OCX_TEST_XAI_API_KEY_MISSING;
+      if (previous === undefined)
+        delete process.env.OCX_TEST_XAI_API_KEY_MISSING;
       else process.env.OCX_TEST_XAI_API_KEY_MISSING = previous;
     }
   });
@@ -112,7 +129,9 @@ describe("upsertOAuthProvider credential preservation", () => {
   test("uses key billing at routing time when the proxy resolves the env-backed active key", () => {
     const config = configWithKey("xai", "openai-chat", "https://api.x.ai/v1");
     config.providers.xai!.apiKey = "${OCX_TEST_XAI_API_KEY}";
-    config.providers.xai!.apiKeyPool = [{ id: "env-key", key: "${OCX_TEST_XAI_API_KEY}" }];
+    config.providers.xai!.apiKeyPool = [
+      { id: "env-key", key: "${OCX_TEST_XAI_API_KEY}" },
+    ];
     upsertOAuthProvider(config, "xai");
     expect(config.providers.xai!.authMode).toBe("key");
 
@@ -132,7 +151,9 @@ describe("upsertOAuthProvider credential preservation", () => {
   test("CLI and proxy env visibility can diverge without rewriting stored authMode", () => {
     const config = configWithKey("xai", "openai-chat", "https://api.x.ai/v1");
     config.providers.xai!.apiKey = "${OCX_TEST_XAI_SPLIT_ENV}";
-    config.providers.xai!.apiKeyPool = [{ id: "env-key", key: "${OCX_TEST_XAI_SPLIT_ENV}" }];
+    config.providers.xai!.apiKeyPool = [
+      { id: "env-key", key: "${OCX_TEST_XAI_SPLIT_ENV}" },
+    ];
     const previous = process.env.OCX_TEST_XAI_SPLIT_ENV;
 
     // Login CLI sees the secret; upsert still records key intent, not CLI resolution.
@@ -188,8 +209,12 @@ describe("upsertOAuthProvider credential preservation", () => {
 
       const listed = listProviderApiKeys(config, "xai");
       expect(listed.activeId).toBe(activeId);
-      expect(listed.keys.find(entry => entry.id === activeId)?.active).toBe(true);
-      expect(listed.keys.find(entry => entry.id === "pool-visible")?.active).toBe(false);
+      expect(listed.keys.find((entry) => entry.id === activeId)?.active).toBe(
+        true,
+      );
+      expect(
+        listed.keys.find((entry) => entry.id === "pool-visible")?.active,
+      ).toBe(false);
 
       expect(setActiveProviderApiKey(config, "xai", "pool-visible")).toBe(true);
       expect(config.providers.xai!.apiKey).toBe("pool-visible-key");
@@ -199,7 +224,9 @@ describe("upsertOAuthProvider credential preservation", () => {
       expect(config.providers.xai!.apiKey).toBe("routing-only-key");
       expect(removeProviderApiKey(config, "xai", activeId)).toBe(true);
       expect(config.providers.xai!.apiKey).toBe("pool-visible-key");
-      expect(config.providers.xai!.apiKeyPool).toEqual([{ id: "pool-visible", key: "pool-visible-key" }]);
+      expect(config.providers.xai!.apiKeyPool).toEqual([
+        { id: "pool-visible", key: "pool-visible-key" },
+      ]);
       expect(listProviderApiKeys(config, "xai").activeId).toBe("pool-visible");
     } finally {
       if (previousHome === undefined) delete process.env.OPENCODEX_HOME;
@@ -250,7 +277,9 @@ describe("upsertOAuthProvider credential preservation", () => {
     const provider = config.providers.xai!;
     expect(provider.authMode).toBe("key");
     expect(provider.apiKey).toBe("safe-alternate");
-    expect(provider.apiKeyPool).toEqual([{ id: "safe", key: "safe-alternate" }]);
+    expect(provider.apiKeyPool).toEqual([
+      { id: "safe", key: "safe-alternate" },
+    ]);
     expect(routeModel(config, "xai/grok-4.5").provider.authMode).toBe("key");
   });
 
@@ -321,7 +350,11 @@ describe("upsertOAuthProvider credential preservation", () => {
   });
 
   test("a fresh login on an unconfigured provider gets the untouched preset", () => {
-    const config = { port: 10100, defaultProvider: "openai", providers: {} } as unknown as OcxConfig;
+    const config = {
+      port: 10100,
+      defaultProvider: "openai",
+      providers: {},
+    } as unknown as OcxConfig;
     upsertOAuthProvider(config, "xai");
     const provider = config.providers.xai!;
     expect(provider.authMode).toBe("oauth");

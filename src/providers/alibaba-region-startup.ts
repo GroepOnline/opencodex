@@ -21,13 +21,16 @@ export function runAlibabaRegionStartupMigration(
   config: OcxConfig,
   deps: AlibabaRegionStartupDeps = {
     project: projectAlibabaRegionMigration,
-    backup: () => { backupConfigBeforeAlibabaRegionMigration(); },
+    backup: () => {
+      backupConfigBeforeAlibabaRegionMigration();
+    },
     save: saveConfig,
   },
 ): OcxConfig {
   const projection = deps.project(config);
   // Warnings are emitted even on a no-op: the collision case IS the warning.
-  for (const warning of projection.warnings) console.warn(`[alibaba-region-migration] ${warning}`);
+  for (const warning of projection.warnings)
+    console.warn(`[alibaba-region-migration] ${warning}`);
   if (!projection.changed) return projection.config;
   // Strictly before the save: the snapshot must describe the config as it was.
   deps.backup();

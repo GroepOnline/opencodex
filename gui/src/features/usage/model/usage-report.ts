@@ -135,7 +135,10 @@ export function quantileBuckets(values: number[]): number[] {
   return [q(0.25), q(0.5), q(0.75), q(0.95)];
 }
 
-export function bucketLevel(value: number, buckets: number[]): 0 | 1 | 2 | 3 | 4 {
+export function bucketLevel(
+  value: number,
+  buckets: number[],
+): 0 | 1 | 2 | 3 | 4 {
   if (value <= 0) return 0;
   if (value <= buckets[0]) return 1;
   if (value <= buckets[1]) return 2;

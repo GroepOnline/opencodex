@@ -8,7 +8,11 @@
  * profileArn/region/client registration are persisted per OCX account so switching the account pool
  * never combines one account's access token with another account's local Kiro profile metadata.
  */
-import type { KiroOAuthMetadata, OAuthController, OAuthCredentials } from "./types";
+import type {
+  KiroOAuthMetadata,
+  OAuthController,
+  OAuthCredentials,
+} from "./types";
 import {
   discardKiroCliSessionRecovery,
   inferRegionFromProfileArn,
@@ -56,19 +60,27 @@ export class KiroTokenRefreshError extends Error {
     readonly httpStatus: number,
     readonly oauthError?: string,
   ) {
-    super(`Kiro token refresh failed: ${httpStatus}${oauthError ? ` (${oauthError})` : ""}`);
+    super(
+      `Kiro token refresh failed: ${httpStatus}${oauthError ? ` (${oauthError})` : ""}`,
+    );
     this.name = "KiroTokenRefreshError";
   }
 }
 
-export type KiroCliRunner = (args: string[], signal?: AbortSignal) => Promise<KiroCliCommandResult>;
+export type KiroCliRunner = (
+  args: string[],
+  signal?: AbortSignal,
+) => Promise<KiroCliCommandResult>;
 
 export interface KiroLoginOptions {
   forceLogin?: boolean;
   cliRunner?: KiroCliRunner;
 }
 
-const pendingKiroLoginTransactions = new WeakMap<OAuthCredentials, KiroCliSessionSnapshot>();
+const pendingKiroLoginTransactions = new WeakMap<
+  OAuthCredentials,
+  KiroCliSessionSnapshot
+>();
 /** Forced logins that started with no native CLI DB must logout on persistence failure. */
 const pendingKiroEmptyPriorSessions = new WeakSet<OAuthCredentials>();
 
@@ -86,7 +98,10 @@ function logoutKiroCliBestEffort(): void {
 }
 
 /** Settle the external CLI side of a forced login after OCX credential persistence resolves. */
-export function settleKiroLoginTransaction(credential: OAuthCredentials, persisted: boolean): void {
+export function settleKiroLoginTransaction(
+  credential: OAuthCredentials,
+  persisted: boolean,
+): void {
   const snapshot = pendingKiroLoginTransactions.get(credential);
   const emptyPrior = pendingKiroEmptyPriorSessions.has(credential);
   pendingKiroLoginTransactions.delete(credential);
@@ -103,7 +118,11 @@ export function settleKiroLoginTransaction(credential: OAuthCredentials, persist
   if (snapshot) discardKiroCliSessionRecovery(snapshot);
 }
 
-function restoreKiroLoginOrThrow(snapshot: KiroCliSessionSnapshot | null, emptyPrior: boolean, cause: unknown): never {
+function restoreKiroLoginOrThrow(
+  snapshot: KiroCliSessionSnapshot | null,
+  emptyPrior: boolean,
+  cause: unknown,
+): never {
   if (snapshot) {
     try {
       restoreKiroCliSession(snapshot);
@@ -124,7 +143,10 @@ function throwIfKiroLoginCancelled(signal?: AbortSignal): void {
   if (signal?.aborted) throw new Error("Kiro login cancelled.");
 }
 
-async function defaultKiroCliRunner(args: string[], signal?: AbortSignal): Promise<KiroCliCommandResult> {
+async function defaultKiroCliRunner(
+  args: string[],
+  signal?: AbortSignal,
+): Promise<KiroCliCommandResult> {
   throwIfKiroLoginCancelled(signal);
   let child: ReturnType<typeof Bun.spawn>;
   try {
@@ -144,7 +166,9 @@ async function defaultKiroCliRunner(args: string[], signal?: AbortSignal): Promi
   try {
     const [exitCode, stdout] = await Promise.all([
       child.exited,
-      child.stdout instanceof ReadableStream ? new Response(child.stdout).text() : Promise.resolve(""),
+      child.stdout instanceof ReadableStream
+        ? new Response(child.stdout).text()
+        : Promise.resolve(""),
     ]);
     throwIfKiroLoginCancelled(signal);
     return { exitCode, stdout };
@@ -153,19 +177,25 @@ async function defaultKiroCliRunner(args: string[], signal?: AbortSignal): Promi
   }
 }
 
-async function readKiroCliIdentity(runner: KiroCliRunner, signal?: AbortSignal): Promise<{ email?: string }> {
+async function readKiroCliIdentity(
+  runner: KiroCliRunner,
+  signal?: AbortSignal,
+): Promise<{ email?: string }> {
   try {
     const result = await runner(["whoami", "--format", "json"], signal);
     if (result.exitCode !== 0) return {};
     const parsed = JSON.parse(result.stdout) as { email?: unknown };
-    const email = typeof parsed.email === "string" ? parsed.email.trim().toLowerCase() : "";
+    const email =
+      typeof parsed.email === "string" ? parsed.email.trim().toLowerCase() : "";
     return email && email.length <= 320 ? { email } : {};
   } catch {
     return {};
   }
 }
 
-function metadataFromImported(imported: ImportedKiroCredential): KiroOAuthMetadata | undefined {
+function metadataFromImported(
+  imported: ImportedKiroCredential,
+): KiroOAuthMetadata | undefined {
   const metadata: KiroOAuthMetadata = {
     ...(imported.profileArn ? { profileArn: imported.profileArn } : {}),
     ...(imported.ssoRegion ? { ssoRegion: imported.ssoRegion } : {}),
@@ -177,14 +207,18 @@ function metadataFromImported(imported: ImportedKiroCredential): KiroOAuthMetada
 }
 
 /** Persistable routing subset from explicit KIRO_* environment overrides (never local CLI state). */
-export function environmentKiroRoutingMetadata(): Pick<KiroOAuthMetadata, "profileArn" | "apiRegion" | "ssoRegion"> | undefined {
+export function environmentKiroRoutingMetadata():
+  | Pick<KiroOAuthMetadata, "profileArn" | "apiRegion" | "ssoRegion">
+  | undefined {
   const profileArn = process.env.KIRO_PROFILE_ARN?.trim() || undefined;
-  const apiRegion = process.env.KIRO_API_REGION !== undefined
-    ? requireKiroRegion(process.env.KIRO_API_REGION)
-    : undefined;
-  const ssoRegion = process.env.KIRO_REGION !== undefined
-    ? requireKiroRegion(process.env.KIRO_REGION)
-    : undefined;
+  const apiRegion =
+    process.env.KIRO_API_REGION !== undefined
+      ? requireKiroRegion(process.env.KIRO_API_REGION)
+      : undefined;
+  const ssoRegion =
+    process.env.KIRO_REGION !== undefined
+      ? requireKiroRegion(process.env.KIRO_REGION)
+      : undefined;
   if (!profileArn && !apiRegion && !ssoRegion) return undefined;
   return {
     ...(profileArn ? { profileArn } : {}),
@@ -206,7 +240,9 @@ async function bindMatchingLegacyIdentitylessKiroAccounts(
   const set = getAccountSet("kiro");
   if (!set) return;
   const legacyAccounts = set.accounts.filter(
-    account => account.credential.accountId === undefined && account.credential.email === undefined,
+    (account) =>
+      account.credential.accountId === undefined &&
+      account.credential.email === undefined,
   );
   if (legacyAccounts.length === 0) return;
 
@@ -232,7 +268,10 @@ async function oauthCredentialFromImported(
   runner: KiroCliRunner,
   signal?: AbortSignal,
 ): Promise<OAuthCredentials> {
-  const identity = imported.source === "sqlite" ? await readKiroCliIdentity(runner, signal) : {};
+  const identity =
+    imported.source === "sqlite"
+      ? await readKiroCliIdentity(runner, signal)
+      : {};
   const metadata = metadataFromImported(imported);
   return {
     access: imported.access,
@@ -248,10 +287,19 @@ async function oauthCredentialFromImported(
 export type KiroCliImportDiagnosticStatus = KiroImportDiagnostic["status"];
 export type KiroCliImportDiagnostic = KiroImportDiagnostic;
 
-export function inspectKiroCliSqlite(): { token: ImportedKiroToken | null; diagnostics: KiroCliImportDiagnostic[] } {
+export function inspectKiroCliSqlite(): {
+  token: ImportedKiroToken | null;
+  diagnostics: KiroCliImportDiagnostic[];
+} {
   const { credential, diagnostics } = inspectKiroCliSqliteSources();
   return {
-    token: credential ? { access: credential.access, refresh: credential.refresh, expires: credential.expires } : null,
+    token: credential
+      ? {
+          access: credential.access,
+          refresh: credential.refresh,
+          expires: credential.expires,
+        }
+      : null,
     diagnostics,
   };
 }
@@ -259,7 +307,13 @@ export function inspectKiroCliSqlite(): { token: ImportedKiroToken | null; diagn
 /** Read the kiro-cli SQLite token store (mac/linux). Returns null if no token found. */
 export function readKiroCliSqlite(): ImportedKiroToken | null {
   const imported = readKiroCliSqliteCredential();
-  return imported ? { access: imported.access, refresh: imported.refresh, expires: imported.expires } : null;
+  return imported
+    ? {
+        access: imported.access,
+        refresh: imported.refresh,
+        expires: imported.expires,
+      }
+    : null;
 }
 
 /**
@@ -268,7 +322,10 @@ export function readKiroCliSqlite(): ImportedKiroToken | null {
  * so the GUI renders the paste-input field, then blocks on onManualCodeInput for the token.
  * If neither onAuth nor onManualCodeInput is available, throws a clear error.
  */
-export async function loginKiro(ctrl: OAuthController, options: KiroLoginOptions = {}): Promise<OAuthCredentials> {
+export async function loginKiro(
+  ctrl: OAuthController,
+  options: KiroLoginOptions = {},
+): Promise<OAuthCredentials> {
   const runner = options.cliRunner ?? defaultKiroCliRunner;
   // A prior process may have exited after switching the external CLI account but before
   // settlement. Recover that durable transaction before either importing or switching again.
@@ -277,7 +334,8 @@ export async function loginKiro(ctrl: OAuthController, options: KiroLoginOptions
     throwIfKiroLoginCancelled(ctrl.signal);
     ctrl.onAuth?.({
       url: "",
-      instructions: "Kiro CLI is opening a fresh browser login. This also switches the account used by kiro-cli.",
+      instructions:
+        "Kiro CLI is opening a fresh browser login. This also switches the account used by kiro-cli.",
     });
     ctrl.onProgress?.("Opening a fresh Kiro CLI browser login.");
     // Never log out of a session we could not capture: the recovery contract promises an exact
@@ -300,18 +358,30 @@ export async function loginKiro(ctrl: OAuthController, options: KiroLoginOptions
     try {
       const logout = await runner(["logout"], ctrl.signal);
       throwIfKiroLoginCancelled(ctrl.signal);
-      if (logout.exitCode !== 0) throw new Error("Kiro CLI could not prepare a fresh login.");
+      if (logout.exitCode !== 0)
+        throw new Error("Kiro CLI could not prepare a fresh login.");
       const login = await runner(["login"], ctrl.signal);
       throwIfKiroLoginCancelled(ctrl.signal);
-      if (login.exitCode !== 0) throw new Error("Kiro CLI login did not complete successfully.");
+      if (login.exitCode !== 0)
+        throw new Error("Kiro CLI login did not complete successfully.");
       const fresh = readKiroCliSqliteCredential();
-      if (!fresh) throw new Error("Kiro CLI login completed but no credential could be imported.");
-      const credential = await oauthCredentialFromImported(fresh, runner, ctrl.signal);
+      if (!fresh)
+        throw new Error(
+          "Kiro CLI login completed but no credential could be imported.",
+        );
+      const credential = await oauthCredentialFromImported(
+        fresh,
+        runner,
+        ctrl.signal,
+      );
       throwIfKiroLoginCancelled(ctrl.signal);
       if (!credential.accountId && !credential.email) {
-        throw new Error("Kiro login completed but OCX could not determine a stable account identity.");
+        throw new Error(
+          "Kiro login completed but OCX could not determine a stable account identity.",
+        );
       }
-      if (previousSession) pendingKiroLoginTransactions.set(credential, previousSession);
+      if (previousSession)
+        pendingKiroLoginTransactions.set(credential, previousSession);
       else pendingKiroEmptyPriorSessions.add(credential);
       return credential;
     } catch (error) {
@@ -321,7 +391,11 @@ export async function loginKiro(ctrl: OAuthController, options: KiroLoginOptions
 
   const imported = readImportedKiroCredential();
   if (imported) {
-    ctrl.onProgress?.(imported.source === "json" ? "Imported token from Kiro credentials file." : "Imported token from installed kiro-cli login.");
+    ctrl.onProgress?.(
+      imported.source === "json"
+        ? "Imported token from Kiro credentials file."
+        : "Imported token from installed kiro-cli login.",
+    );
     return oauthCredentialFromImported(imported, runner, ctrl.signal);
   }
 
@@ -349,7 +423,9 @@ export async function loginKiro(ctrl: OAuthController, options: KiroLoginOptions
         "Otherwise install the Kiro CLI (`curl -fsSL https://cli.kiro.dev/install | bash`), " +
         "run `kiro-cli login`, and retry — or set KIRO_ACCESS_TOKEN.",
     });
-    ctrl.onProgress?.("No kiro-cli token found. Paste a Kiro access token (starts with 'aoa'), or install the Kiro CLI and run `kiro-cli login` first.");
+    ctrl.onProgress?.(
+      "No kiro-cli token found. Paste a Kiro access token (starts with 'aoa'), or install the Kiro CLI and run `kiro-cli login` first.",
+    );
     const raw = (await ctrl.onManualCodeInput()).trim();
     if (raw) {
       const routing = environmentKiroRoutingMetadata();
@@ -372,13 +448,20 @@ export async function loginKiro(ctrl: OAuthController, options: KiroLoginOptions
 
 /** Account metadata is authoritative; legacy accountless calls use KIRO_REGION → local import → default. */
 export function resolveKiroRegion(account?: KiroOAuthMetadata): string {
-  if (account !== undefined) return normalizeKiroRegion(account.ssoRegion) || DEFAULT_REGION;
-  if (process.env.KIRO_REGION !== undefined) return requireKiroRegion(process.env.KIRO_REGION);
-  return normalizeKiroRegion(readImportedKiroCredential()?.ssoRegion) || DEFAULT_REGION;
+  if (account !== undefined)
+    return normalizeKiroRegion(account.ssoRegion) || DEFAULT_REGION;
+  if (process.env.KIRO_REGION !== undefined)
+    return requireKiroRegion(process.env.KIRO_REGION);
+  return (
+    normalizeKiroRegion(readImportedKiroCredential()?.ssoRegion) ||
+    DEFAULT_REGION
+  );
 }
 
 /** Account metadata is authoritative; legacy accountless calls may use KIRO_API_REGION/local import. */
-export function resolveKiroApiRegion(account?: Pick<KiroOAuthMetadata, "apiRegion" | "profileArn" | "ssoRegion">): string {
+export function resolveKiroApiRegion(
+  account?: Pick<KiroOAuthMetadata, "apiRegion" | "profileArn" | "ssoRegion">,
+): string {
   if (account !== undefined) {
     return (
       normalizeKiroRegion(account.apiRegion) ||
@@ -387,13 +470,16 @@ export function resolveKiroApiRegion(account?: Pick<KiroOAuthMetadata, "apiRegio
       DEFAULT_REGION
     );
   }
-  if (process.env.KIRO_API_REGION !== undefined) return requireKiroRegion(process.env.KIRO_API_REGION);
+  if (process.env.KIRO_API_REGION !== undefined)
+    return requireKiroRegion(process.env.KIRO_API_REGION);
   const imported = readImportedKiroCredential();
   return (
     normalizeKiroRegion(imported?.apiRegion) ||
     inferRegionFromProfileArn(imported?.profileArn) ||
     normalizeKiroRegion(imported?.ssoRegion) ||
-    (process.env.KIRO_REGION !== undefined ? requireKiroRegion(process.env.KIRO_REGION) : undefined) ||
+    (process.env.KIRO_REGION !== undefined
+      ? requireKiroRegion(process.env.KIRO_REGION)
+      : undefined) ||
     DEFAULT_REGION
   );
 }
@@ -403,18 +489,25 @@ export function resolveKiroApiRegion(account?: Pick<KiroOAuthMetadata, "apiRegio
  * Account metadata is authoritative. Legacy accountless calls use KIRO_PROFILE_ARN → local import.
  * Returns undefined if absent (the adapter decides whether that is fatal).
  */
-export function resolveKiroProfileArn(account?: Pick<KiroOAuthMetadata, "profileArn">): string | undefined {
+export function resolveKiroProfileArn(
+  account?: Pick<KiroOAuthMetadata, "profileArn">,
+): string | undefined {
   if (account !== undefined) return account.profileArn;
   const env = process.env.KIRO_PROFILE_ARN;
   if (env) return env;
   return readImportedKiroCredential()?.profileArn;
 }
 
-async function kiroTokenRefreshError(response: Response): Promise<KiroTokenRefreshError> {
+async function kiroTokenRefreshError(
+  response: Response,
+): Promise<KiroTokenRefreshError> {
   let oauthError: string | undefined;
   try {
-    const payload = await response.json() as { error?: unknown };
-    if (typeof payload.error === "string" && KIRO_TERMINAL_REFRESH_ERRORS.has(payload.error)) {
+    const payload = (await response.json()) as { error?: unknown };
+    if (
+      typeof payload.error === "string" &&
+      KIRO_TERMINAL_REFRESH_ERRORS.has(payload.error)
+    ) {
       oauthError = payload.error;
     }
   } catch {
@@ -423,9 +516,17 @@ async function kiroTokenRefreshError(response: Response): Promise<KiroTokenRefre
   return new KiroTokenRefreshError(response.status, oauthError);
 }
 
-async function readTokenResponse(res: Response, oldRefresh: string): Promise<OAuthCredentials> {
-  const data = (await res.json()) as { accessToken?: string; refreshToken?: string; expiresIn?: number };
-  if (!data.accessToken) throw new Error("Kiro refresh returned no accessToken");
+async function readTokenResponse(
+  res: Response,
+  oldRefresh: string,
+): Promise<OAuthCredentials> {
+  const data = (await res.json()) as {
+    accessToken?: string;
+    refreshToken?: string;
+    expiresIn?: number;
+  };
+  if (!data.accessToken)
+    throw new Error("Kiro refresh returned no accessToken");
   return {
     access: data.accessToken,
     refresh: data.refreshToken || oldRefresh,
@@ -438,7 +539,11 @@ function kiroRefreshSignal(signal?: AbortSignal): AbortSignal {
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
-async function refreshKiroDesktopToken(refresh: string, signal?: AbortSignal, metadata?: KiroOAuthMetadata): Promise<OAuthCredentials> {
+async function refreshKiroDesktopToken(
+  refresh: string,
+  signal?: AbortSignal,
+  metadata?: KiroOAuthMetadata,
+): Promise<OAuthCredentials> {
   const region = resolveKiroRegion(metadata);
   const res = await fetch(REFRESH_URL.replace("{region}", region), {
     method: "POST",
@@ -468,25 +573,28 @@ async function refreshAwsSsoOidcToken(
   // honor explicit KIRO_* routing; other stored accounts pin an empty marker (default region).
   // Only a truly accountless refresh (no stored credential) keeps the legacy env/local fallback.
   if (!metadata && credential) {
-    metadata = credential.source === "environment" || credential.source === "manual"
-      ? environmentKiroRoutingMetadata() ?? {}
-      : {};
+    metadata =
+      credential.source === "environment" || credential.source === "manual"
+        ? (environmentKiroRoutingMetadata() ?? {})
+        : {};
   }
   const clientId = metadata?.clientId;
   const clientSecret = metadata?.clientSecret;
-  if (!clientId || !clientSecret) return refreshKiroDesktopToken(refresh, signal, metadata);
+  if (!clientId || !clientSecret)
+    return refreshKiroDesktopToken(refresh, signal, metadata);
   const region = resolveKiroRegion(metadata);
-  const run = async (refreshToken: string): Promise<Response> => fetch(OIDC_URL.replace("{region}", region), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      grantType: "refresh_token",
-      clientId,
-      clientSecret,
-      refreshToken,
-    }),
-    signal: kiroRefreshSignal(signal),
-  });
+  const run = async (refreshToken: string): Promise<Response> =>
+    fetch(OIDC_URL.replace("{region}", region), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        grantType: "refresh_token",
+        clientId,
+        clientSecret,
+        refreshToken,
+      }),
+      signal: kiroRefreshSignal(signal),
+    });
   const res = await run(refresh);
   if (!res.ok) throw await kiroTokenRefreshError(res);
   return readTokenResponse(res, refresh);
@@ -496,12 +604,19 @@ function matchingRotatedKiroCliCredential(
   refresh: string,
   credential?: OAuthCredentials,
 ): ImportedKiroCredential | undefined {
-  const storedIdentities = [credential?.kiro?.profileArn, credential?.accountId]
-    .filter((value): value is string => Boolean(value));
-  if (storedIdentities.length === 0 || new Set(storedIdentities).size !== 1) return undefined;
+  const storedIdentities = [
+    credential?.kiro?.profileArn,
+    credential?.accountId,
+  ].filter((value): value is string => Boolean(value));
+  if (storedIdentities.length === 0 || new Set(storedIdentities).size !== 1)
+    return undefined;
   try {
     const local = readKiroCliSqliteCredential();
-    if (!local?.profileArn || storedIdentities.some(identity => identity !== local.profileArn)) return undefined;
+    if (
+      !local?.profileArn ||
+      storedIdentities.some((identity) => identity !== local.profileArn)
+    )
+      return undefined;
     if (!local.refresh || local.refresh === refresh) return undefined;
     return local;
   } catch {
@@ -528,7 +643,9 @@ function metadataForRotatedKiroCliCredential(
   return {
     ...storedRouting,
     ...localRouting,
-    ...(local.authType === "aws_sso_oidc" && local.clientId && local.clientSecret
+    ...(local.authType === "aws_sso_oidc" &&
+    local.clientId &&
+    local.clientSecret
       ? { clientId: local.clientId, clientSecret: local.clientSecret }
       : {}),
   };
@@ -539,15 +656,22 @@ export async function refreshKiroToken(
   signal?: AbortSignal,
   credential?: OAuthCredentials,
 ): Promise<OAuthCredentials> {
-  if (!refresh) throw new Error("Kiro: no refresh token available (re-run `kiro-cli login`).");
+  if (!refresh)
+    throw new Error(
+      "Kiro: no refresh token available (re-run `kiro-cli login`).",
+    );
   try {
     return await refreshAwsSsoOidcToken(refresh, signal, credential);
   } catch (error) {
-    if (!(error instanceof KiroTokenRefreshError) || error.httpStatus !== 400) throw error;
+    if (!(error instanceof KiroTokenRefreshError) || error.httpStatus !== 400)
+      throw error;
     if (!credential) throw error;
     const local = matchingRotatedKiroCliCredential(refresh, credential);
     if (!local) throw error;
-    const retryMetadata = metadataForRotatedKiroCliCredential(credential, local);
+    const retryMetadata = metadataForRotatedKiroCliCredential(
+      credential,
+      local,
+    );
     const fresh = await refreshAwsSsoOidcToken(local.refresh, signal, {
       ...credential,
       refresh: local.refresh,
