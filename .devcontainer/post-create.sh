@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 
 bun install --frozen-lockfile
 bun install --frozen-lockfile --cwd gui
+bun run setup:hooks
 
 if [ ! -f .env ]; then
   cp .env.example .env
