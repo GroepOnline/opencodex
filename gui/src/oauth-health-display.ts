@@ -56,17 +56,6 @@ export function oauthProviderReadiness(
       : "unknown";
 }
 
-export function oauthProviderOperationalStatus(
-  accounts: readonly unknown[] | undefined,
-): OperationalStatus {
-  const state = oauthProviderReadiness(accounts);
-  return state === "ready"
-    ? "healthy"
-    : state === "needs-setup"
-      ? "auth-failed"
-      : "unknown";
-}
-
 export type OAuthHealthBadgeTone = "ok" | "warn" | "muted" | "err";
 
 export function oauthHealthBadgeTone(

@@ -4,7 +4,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import { LanguageProvider } from "../src/i18n/provider";
 import AddProviderModal from "../src/components/AddProviderModal";
-import { OAUTH_LOGIN_POLL_INTERVAL_MS } from "../src/components/use-add-provider-oauth";
+import { OAUTH_LOGIN_POLL_INTERVAL_MS } from "../src/hooks/useOAuthLoginSession";
 
 import { seedDicts } from "./helpers/locales";
 
@@ -18,10 +18,17 @@ await seedDicts();
  * worse than the missing-copy-button bug this surface was added to fix.
  */
 
-const A_URL = "https://auth.alpha.test/oauth/authorize?client_id=alpha&state=aaa";
+const A_URL =
+  "https://auth.alpha.test/oauth/authorize?client_id=alpha&state=aaa";
 const B_URL = "https://auth.beta.test/oauth/authorize?client_id=beta&state=bbb";
 
-const globals = ["document", "window", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 let previous: Record<(typeof globals)[number], unknown>;
 let win: Window;
 let host: HTMLElement;
@@ -31,22 +38,43 @@ let pendingLogins: Array<(url: string) => void> = [];
 let oauthStatus: { loggedIn: boolean; error?: string } = { loggedIn: false };
 
 const PRESETS = [
-  { id: "claude", label: "Claude", adapter: "anthropic", baseUrl: "https://api.anthropic.com", auth: "oauth", oauthProvider: "claude" },
-  { id: "gemini", label: "Gemini", adapter: "gemini", baseUrl: "https://generativelanguage.googleapis.com", auth: "oauth", oauthProvider: "gemini" },
+  {
+    id: "claude",
+    label: "Claude",
+    adapter: "anthropic",
+    baseUrl: "https://api.anthropic.com",
+    auth: "oauth",
+    oauthProvider: "claude",
+  },
+  {
+    id: "gemini",
+    label: "Gemini",
+    adapter: "gemini",
+    baseUrl: "https://generativelanguage.googleapis.com",
+    auth: "oauth",
+    oauthProvider: "gemini",
+  },
 ];
 
 beforeEach(() => {
-  previous = Object.fromEntries(globals.map((k) => [k, Reflect.get(globalThis, k)])) as typeof previous;
+  previous = Object.fromEntries(
+    globals.map((k) => [k, Reflect.get(globalThis, k)]),
+  ) as typeof previous;
   originalFetch = globalThis.fetch;
   win = new Window({ url: "http://localhost/" });
-  Object.defineProperty(win.navigator, "language", { configurable: true, value: "en-US" });
+  Object.defineProperty(win.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: win.document },
     window: { configurable: true, value: win },
     navigator: { configurable: true, value: win.navigator },
     localStorage: { configurable: true, value: win.localStorage },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
 
   pendingLogins = [];
   oauthStatus = { loggedIn: false };
@@ -54,16 +82,25 @@ beforeEach(() => {
     configurable: true,
     value: async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), "http://localhost");
-      if (url.pathname === "/api/oauth/providers") return Response.json({ providers: ["claude", "gemini"] });
-      if (url.pathname === "/api/provider-presets") return Response.json({ providers: PRESETS });
-      if (url.pathname === "/api/usage") return Response.json({ providers: [] });
-      if (url.pathname === "/api/oauth/login" && (init?.method ?? "GET") === "POST") {
+      if (url.pathname === "/api/oauth/providers")
+        return Response.json({ providers: ["claude", "gemini"] });
+      if (url.pathname === "/api/provider-presets")
+        return Response.json({ providers: PRESETS });
+      if (url.pathname === "/api/usage")
+        return Response.json({ providers: [] });
+      if (
+        url.pathname === "/api/oauth/login" &&
+        (init?.method ?? "GET") === "POST"
+      ) {
         // Held open so the test controls when the URL lands.
         return await new Promise<Response>((resolve) => {
-          pendingLogins.push((authUrl: string) => resolve(Response.json({ url: authUrl })));
+          pendingLogins.push((authUrl: string) =>
+            resolve(Response.json({ url: authUrl })),
+          );
         });
       }
-      if (url.pathname === "/api/oauth/status") return Response.json(oauthStatus);
+      if (url.pathname === "/api/oauth/status")
+        return Response.json(oauthStatus);
       return Response.json({});
     },
   });
@@ -75,13 +112,21 @@ beforeEach(() => {
 afterEach(async () => {
   if (root) {
     const current = root;
-    await act(async () => { current.unmount(); });
+    await act(async () => {
+      current.unmount();
+    });
     root = null;
   }
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previous[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previous[key],
+    });
   }
-  Object.defineProperty(globalThis, "fetch", { configurable: true, value: originalFetch });
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: originalFetch,
+  });
   await win.happyDOM?.close?.();
 });
 
@@ -91,34 +136,52 @@ async function mountModal(onAdded: (name: string) => void = () => {}) {
     root = createRoot(host);
     root.render(
       <LanguageProvider>
-        <AddProviderModal apiBase="" existingNames={[]} initialTier="paid" onClose={() => {}} onAdded={onAdded} />
+        <AddProviderModal
+          apiBase=""
+          existingNames={[]}
+          initialTier="paid"
+          onClose={() => undefined}
+          onAdded={onAdded}
+        />
       </LanguageProvider>,
     );
   });
-  await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 40));
+  });
 }
 
 function clickByText(fragment: string) {
-  const el = Array.from(host.querySelectorAll("button, [role='button']")).find((node) =>
-    (node.textContent ?? "").includes(fragment),
+  const el = Array.from(host.querySelectorAll("button, [role='button']")).find(
+    (node) => (node.textContent ?? "").includes(fragment),
   );
   expect(el).toBeTruthy();
-  (el as HTMLElement).dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  (el as HTMLElement).dispatchEvent(
+    new win.MouseEvent("click", { bubbles: true }),
+  );
 }
 
 test("an authorization URL arriving after a preset switch is never rendered", async () => {
   await mountModal();
 
   clickByText("Claude");
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
   clickByText("Log in with Claude");
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
 
   // Abandon Claude for Gemini while the login request is still in flight.
   clickByText("Back");
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
   clickByText("Gemini");
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
 
   await act(async () => {
     pendingLogins.shift()?.(A_URL);
@@ -133,9 +196,13 @@ test("the in-flight provider's own authorization URL does render", async () => {
   await mountModal();
 
   clickByText("Claude");
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
   clickByText("Log in with Claude");
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
 
   await act(async () => {
     pendingLogins.shift()?.(A_URL);
@@ -149,17 +216,27 @@ test("a late URL for an abandoned provider cannot overwrite the one already show
   await mountModal();
 
   clickByText("Claude");
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
   clickByText("Log in with Claude");
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
 
   // Switch to Gemini and start its login while Claude's request is still open.
   clickByText("Back");
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
   clickByText("Gemini");
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
   clickByText("Log in with Gemini");
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
 
   // Gemini answers first, then Claude's stale response lands.
   await act(async () => {
@@ -195,7 +272,7 @@ test("a login error wins over a retained OAuth credential", async () => {
   }) as typeof setTimeout);
 
   try {
-    await mountModal(name => added.push(name));
+    await mountModal((name) => added.push(name));
     await act(async () => {
       clickByText("Claude");
       await new Promise((r) => setTimeout(r, 20));
