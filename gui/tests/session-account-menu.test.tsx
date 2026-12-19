@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import type { Root } from "react-dom/client";
-import { LanguageProvider } from "../src/i18n";
+import { LanguageProvider } from "../src/i18n/provider";
 import SessionIdentity from "../src/app/header/SessionIdentity";
 import SessionExpiredBanner from "../src/app/SessionExpiredBanner";
 import { seedDicts } from "./helpers/locales";
