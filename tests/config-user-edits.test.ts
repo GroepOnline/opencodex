@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   armClaudeCodeBaseline,
   getConfigPath,
@@ -265,24 +271,297 @@ test("an unarmed config saves without reconciliation", () => {
   );
 });
 
-// DOCUMENTED RESIDUAL, asserted so it cannot drift into an assumed guarantee: only the
-// `claudeCode` subtree is reconciled. A hand edit to `providers` is still lost.
-test("a providers hand edit is NOT preserved", () => {
+test("disjoint disk provider additions and defaultProvider changes survive an unrelated live save", () => {
   const live = loadConfig();
   armClaudeCodeBaseline(live);
   writeDiskConfig({
+    defaultProvider: "handEdited",
     providers: {
+      test: live.providers.test,
       handEdited: {
         adapter: "openai-chat",
         baseUrl: "http://127.0.0.1:2/v1",
+        apiKey: "sk-disk",
         allowPrivateNetwork: true,
       },
     },
   });
 
-  live.port = 10103;
+  live.disabledModels = ["test/one"];
   saveConfigPreservingClaudeCode(live);
+
+  const savedProviders = diskConfig().providers as Record<
+    string,
+    Record<string, unknown>
+  >;
+  expect(Object.keys(savedProviders).sort()).toEqual(["handEdited", "test"]);
+  expect(savedProviders.handEdited?.apiKey).toBe("sk-disk");
+  expect(diskConfig().defaultProvider).toBe("handEdited");
+  expect(live.providers.handEdited?.apiKey).toBe("sk-disk");
+  expect(live.defaultProvider).toBe("handEdited");
+  expect(diskConfig().disabledModels).toEqual(["test/one"]);
+});
+
+test("live provider deletion wins over stale disk copy while preserving disjoint disk additions", () => {
+  const initial = loadConfig();
+  initial.providers.removable = {
+    adapter: "openai-chat",
+    baseUrl: "http://127.0.0.1:3/v1",
+    apiKey: "sk-rem",
+    allowPrivateNetwork: true,
+  };
+  saveConfig(initial);
+
+  const live = loadConfig();
+  armClaudeCodeBaseline(live);
+
+  // External disk write adds `fromDisk` while still carrying `removable`
+  writeDiskConfig({
+    providers: {
+      test: live.providers.test,
+      removable: live.providers.removable,
+      fromDisk: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:4/v1",
+        apiKey: "sk-disk",
+        allowPrivateNetwork: true,
+      },
+    },
+  });
+
+  // Live management deletes `removable`
+  delete live.providers.removable;
+  saveConfigPreservingClaudeCode(live);
+
+  const savedProviders = diskConfig().providers as Record<string, unknown>;
+  expect(Object.keys(savedProviders).sort()).toEqual(["fromDisk", "test"]);
+  expect(live.providers.removable).toBeUndefined();
+  expect(live.providers.fromDisk).toBeDefined();
+});
+
+test("live provider and defaultProvider edits win same-key conflicts and rebase the baseline", () => {
+  const live = loadConfig();
+  armClaudeCodeBaseline(live);
+
+  writeDiskConfig({
+    defaultProvider: "diskOnly",
+    providers: {
+      test: {
+        ...live.providers.test,
+        apiKey: "disk-key",
+      },
+      diskOnly: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:5/v1",
+        apiKey: "sk-disk-only",
+        allowPrivateNetwork: true,
+      },
+    },
+  });
+
+  // Live edits `test.apiKey` and adds/selects `liveOnly`
+  live.providers.test!.apiKey = "live-key";
+  live.providers.liveOnly = {
+    adapter: "openai-chat",
+    baseUrl: "http://127.0.0.1:6/v1",
+    apiKey: "sk-live-only",
+    allowPrivateNetwork: true,
+  };
+  live.defaultProvider = "liveOnly";
+  saveConfigPreservingClaudeCode(live);
+
+  const savedProviders = diskConfig().providers as Record<
+    string,
+    Record<string, unknown>
+  >;
+  expect(savedProviders.test?.apiKey).toBe("live-key");
+  expect(savedProviders.diskOnly?.apiKey).toBe("sk-disk-only");
+  expect(savedProviders.liveOnly?.apiKey).toBe("sk-live-only");
+  expect(diskConfig().defaultProvider).toBe("liveOnly");
+
+  // Rebased: a subsequent disk edit to `test.apiKey` now survives an unrelated live save
+  writeDiskConfig({
+    providers: {
+      ...savedProviders,
+      test: {
+        ...savedProviders.test,
+        apiKey: "disk-key-v2",
+      },
+    },
+  });
+  live.disabledModels = ["liveOnly/m1"];
+  saveConfigPreservingClaudeCode(live);
+  expect(
+    (diskConfig().providers as Record<string, Record<string, unknown>>).test
+      ?.apiKey,
+  ).toBe("disk-key-v2");
+});
+
+test("dangling disk defaultProvider pointing to a live-deleted provider is not adopted", () => {
+  const initial = loadConfig();
+  initial.providers.ephemeral = {
+    adapter: "openai-chat",
+    baseUrl: "http://127.0.0.1:7/v1",
+    apiKey: "sk-eph",
+    allowPrivateNetwork: true,
+  };
+  saveConfig(initial);
+
+  const live = loadConfig();
+  armClaudeCodeBaseline(live);
+
+  writeDiskConfig({ defaultProvider: "ephemeral" });
+  delete live.providers.ephemeral;
+  saveConfigPreservingClaudeCode(live);
+
+  expect(live.defaultProvider).toBe("test");
+  expect(diskConfig().defaultProvider).toBe("test");
+  expect(live.providers.test).toBeDefined();
+  expect(
+    (diskConfig().providers as Record<string, unknown>).test,
+  ).toBeDefined();
+});
+
+test("a non-object providers hand edit is backed up before the live save overwrites it", () => {
+  const live = loadConfig();
+  armClaudeCodeBaseline(live);
+
+  writeDiskConfig({ providers: ["not", "an", "object"] });
+  live.disabledModels = ["test/two"];
+  saveConfigPreservingClaudeCode(live);
+
+  const backups = readdirSync(home).filter((name) =>
+    name.startsWith("config.json.invalid-"),
+  );
+  expect(backups).toHaveLength(1);
+  const backup = JSON.parse(
+    readFileSync(join(home, backups[0]!), "utf8"),
+  ) as Record<string, unknown>;
+  expect(backup.providers).toEqual(["not", "an", "object"]);
   expect(
     Object.keys(diskConfig().providers as Record<string, unknown>),
   ).toEqual(["test"]);
+});
+
+test("malformed on-disk providers are ignored without failing the live save", () => {
+  const live = loadConfig();
+  armClaudeCodeBaseline(live);
+
+  writeDiskConfig({
+    providers: {
+      broken: { adapter: "", baseUrl: 123 },
+    },
+  });
+
+  live.disabledModels = ["test/two"];
+  expect(() => saveConfigPreservingClaudeCode(live)).not.toThrow();
+  expect(
+    Object.keys(diskConfig().providers as Record<string, unknown>),
+  ).toEqual(["test"]);
+  expect(diskConfig().disabledModels).toEqual(["test/two"]);
+});
+
+test("one malformed provider does not discard valid provider hand edits", () => {
+  const live = loadConfig();
+  armClaudeCodeBaseline(live);
+
+  writeDiskConfig({
+    providers: {
+      test: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:1/v1",
+        apiKey: "k",
+        allowPrivateNetwork: true,
+      },
+      broken: { adapter: "", baseUrl: 123 },
+      handedit: {
+        adapter: "openai-chat",
+        baseUrl: "https://handedit.example.test/v1",
+        apiKey: "sk-handedit",
+      },
+    },
+  });
+
+  live.disabledModels = ["test/two"];
+  expect(() => saveConfigPreservingClaudeCode(live)).not.toThrow();
+
+  const providers = diskConfig().providers as Record<string, unknown>;
+  expect(providers.handedit).toMatchObject({
+    adapter: "openai-chat",
+    baseUrl: "https://handedit.example.test/v1",
+  });
+  expect(providers.broken).toBeUndefined();
+});
+
+test("a hand-edited provider colliding with a Codex account namespace is quarantined before save", () => {
+  const live = loadConfig();
+  live.codexAccountNamespaces = { side: "acc-1" };
+  armClaudeCodeBaseline(live);
+
+  writeDiskConfig({
+    providers: {
+      test: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:1/v1",
+        apiKey: "k",
+        allowPrivateNetwork: true,
+      },
+      side: {
+        adapter: "openai-chat",
+        baseUrl: "https://side.example.test/v1",
+        apiKey: "sk-side",
+      },
+    },
+  });
+
+  live.disabledModels = ["test/two"];
+  expect(() => saveConfigPreservingClaudeCode(live)).not.toThrow();
+
+  const providers = diskConfig().providers as Record<string, unknown>;
+  expect(providers.side).toBeUndefined();
+  expect(providers.test).toBeDefined();
+  expect(diskConfig().codexAccountNamespaces).toEqual({ side: "acc-1" });
+  expect(() => loadConfig()).not.toThrow();
+});
+
+test("semantically invalid provider hand edits are quarantined before save", () => {
+  const live = loadConfig();
+  armClaudeCodeBaseline(live);
+
+  writeDiskConfig({
+    providers: {
+      test: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:1/v1",
+        apiKey: "k",
+        allowPrivateNetwork: true,
+      },
+      localbad: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:4319/v1",
+        apiKey: "sk-localbad",
+      },
+    },
+  });
+
+  live.disabledModels = ["test/two"];
+  expect(() => saveConfigPreservingClaudeCode(live)).not.toThrow();
+
+  const providers = diskConfig().providers as Record<string, unknown>;
+  expect(providers.localbad).toBeUndefined();
+  expect(() => loadConfig()).not.toThrow();
+
+  const configDir = dirname(getConfigPath());
+  const backups = readdirSync(configDir).filter((name) =>
+    name.startsWith("config.json.invalid-"),
+  );
+  expect(backups).toHaveLength(1);
+  const backup = JSON.parse(
+    readFileSync(join(configDir, backups[0]!), "utf8"),
+  ) as { providers?: Record<string, unknown> };
+  expect(backup.providers?.localbad).toMatchObject({
+    adapter: "openai-chat",
+    baseUrl: "http://127.0.0.1:4319/v1",
+    apiKey: "sk-localbad",
+  });
 });

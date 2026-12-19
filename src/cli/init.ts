@@ -1,21 +1,11 @@
 import * as readline from "node:readline";
 import { StringDecoder } from "node:string_decoder";
+import { existsSync } from "node:fs";
 import {
-  constants as fsConstants,
-  copyFileSync,
-  existsSync,
-  readFileSync,
-  unlinkSync,
-} from "node:fs";
-import { injectCodexConfig } from "../codex/inject";
-import {
-  classifyOpenAiTierBackup,
   getConfigPath,
-  getDefaultConfig,
   hasOwnProvider,
   isValidProviderName,
   loadConfig,
-  saveConfig,
 } from "../config";
 import { enrichProviderFromCatalog } from "../oauth/key-providers";
 import {
@@ -23,13 +13,26 @@ import {
   type ProviderConnectivityResult,
 } from "../providers/connectivity";
 import { deriveInitProviders } from "../providers/derive";
+import type { LiveProxy } from "../server/proxy-liveness";
 import type { OcxConfig, OcxProviderConfig } from "../types";
+import {
+  buildInitConfigForSave,
+  cleanupOpenAiTierBackupAfterInit,
+  createConfigBackup,
+  formatInitCancellationMessage,
+  formatInitCompletionMessage,
+  persistInitConfig,
+  runPostInitWiring,
+  type PersistInitConfigResult,
+} from "./init-sync";
+export { cleanupOpenAiTierBackupAfterInit, createConfigBackup };
 import {
   CliUsageError,
   PromptCancelledError,
   promptSecret,
   type CliStdin,
   type CliStdout,
+  type RuntimeApiDeps,
 } from "./runtime-api";
 
 export interface InitPrompt {
@@ -58,6 +61,12 @@ export interface InitDeps {
     config: OcxConfig,
   ) => Promise<{ success: boolean; message: string }>;
   installShim?: () => { installed: boolean; message: string };
+  findLiveProxy?: () => Promise<LiveProxy | null>;
+  runtimeRequest?: (
+    path: string,
+    init?: RequestInit,
+    deps?: RuntimeApiDeps,
+  ) => Promise<unknown>;
 }
 
 const INIT_USAGE = "Usage: ocx init [--reset] [--skip-test]";
@@ -68,11 +77,6 @@ function writeLine(message: string): void {
 
 function writeErrorLine(message: string): void {
   process.stderr.write(`${message}\n`);
-}
-
-function confirmsDefaultYes(answer: string): boolean {
-  const normalized = answer.trim().toLowerCase();
-  return normalized === "" || normalized === "y" || normalized === "yes";
 }
 
 export function parseInitArgs(argv: string[]): InitOptions {
@@ -300,54 +304,6 @@ function printMenu(providers: InitProvider[]): void {
 const envKeyFor = (id: string) =>
   `${id.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}_API_KEY`;
 
-/** Create a collision-safe `.bak` copy of an existing config before `--reset` overwrites it. */
-export function createConfigBackup(configPath = getConfigPath()): string {
-  for (let attempt = 0; attempt < 16; attempt++) {
-    const backupPath = `${configPath}.${Date.now()}${attempt ? `-${attempt}` : ""}.bak`;
-    try {
-      copyFileSync(configPath, backupPath, fsConstants.COPYFILE_EXCL);
-      return backupPath;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
-      throw error;
-    }
-  }
-  throw new Error(`Unable to allocate a backup file for ${configPath}`);
-}
-
-/** Post-init cleanup of `.pre-openai-tiers-v2.bak` with rollback preservation (issue #257). */
-export function cleanupOpenAiTierBackupAfterInit(
-  configPath = getConfigPath(),
-): void {
-  const backup = `${configPath}.pre-openai-tiers-v2.bak`;
-  try {
-    if (!existsSync(backup)) return;
-    if (classifyOpenAiTierBackup(readFileSync(backup)) === "stale") {
-      unlinkSync(backup);
-      return;
-    }
-    // Publish the preserved snapshot with a no-replace copy (COPYFILE_EXCL) so a
-    // destination collision (frozen/rolled-back clock, pre-created file) can never
-    // silently overwrite another rollback snapshot; retry with a sequence suffix.
-    for (let attempt = 0; attempt < 16; attempt++) {
-      const preserved = `${configPath}.pre-openai-tiers-v1-rollback.${Date.now()}${attempt ? `-${attempt}` : ""}.bak`;
-      try {
-        copyFileSync(backup, preserved, fsConstants.COPYFILE_EXCL);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
-        throw error;
-      }
-      unlinkSync(backup);
-      writeErrorLine(
-        `⚠️  Kept your pre-migration config rollback snapshot at ${preserved}`,
-      );
-      return;
-    }
-  } catch {
-    /* cleanup is best-effort; never block init on backup housekeeping */
-  }
-}
-
 export async function runInit(
   argv: string[] = [],
   deps: InitDeps = {},
@@ -367,6 +323,7 @@ export async function runInit(
 
   const prompt = deps.prompt ?? createPrompt(deps.stdin, deps.stdout);
   const probe = deps.probeConnectivity ?? probeProviderConnectivity;
+  let completionMessage: string | null = null;
 
   try {
     writeLine("\n🔧 opencodex (ocx) setup\n");
@@ -585,6 +542,7 @@ export async function runInit(
     const port = parsePortInput(portStr, defaultPort);
 
     let defaultProvider = providerName;
+    let keptExistingDefault = false;
     if (
       existingConfig &&
       existingConfig.defaultProvider &&
@@ -595,116 +553,53 @@ export async function runInit(
       );
       if (!isConfirmed(changeDefault)) {
         defaultProvider = existingConfig.defaultProvider;
+        keptExistingDefault = true;
       }
     }
 
     // Reload latest on-disk config right before saving in merge mode so concurrent
     // `ocx init` runs do not clobber each other's provider additions.
-    const latestConfig =
-      !options.reset && existsSync(configPath) ? loadConfig() : existingConfig;
-    const mergedPort =
-      latestConfig && !portStr.trim() ? latestConfig.port : port;
-    const config: OcxConfig = latestConfig
-      ? {
-          ...latestConfig,
-          port: mergedPort,
-          providers: {
-            ...latestConfig.providers,
-            [providerName]: providerConfig,
-          },
-          defaultProvider,
-        }
-      : {
-          ...getDefaultConfig(),
-          port,
-          providers: { [providerName]: providerConfig },
-          defaultProvider,
-        };
+    const saveState = buildInitConfigForSave({
+      existingConfig,
+      providerName,
+      providerConfig,
+      defaultProvider,
+      keptExistingDefault,
+      port,
+      portStr,
+      reset: options.reset,
+      configPath,
+    });
+    const config = saveState.config;
+    const latestConfig = saveState.latestConfig;
+    defaultProvider = saveState.defaultProvider;
 
-    if (options.reset && existsSync(configPath)) {
-      const backupPath = createConfigBackup(configPath);
-      writeLine(`📦 Backed up previous config to ${backupPath}`);
-    }
-
-    saveConfig(config);
-    // Init writes a fresh config, so a stale pre-migration backup from a previous
-    // installation would make the next `ocx start` crash on a stale-backup
-    // collision (issue #257). But only a STALE backup (unparseable, or already a
-    // post-migration v2 snapshot) may be deleted; a backup that still parses as a
-    // valid pre-migration (v1) config is a user-intentional rollback point and is
-    // preserved by renaming it out of the collision path (sol review 260722).
-    cleanupOpenAiTierBackupAfterInit();
-    writeLine(`\n✅ Config saved to ${configPath}`);
+    const syncResult: PersistInitConfigResult = await persistInitConfig({
+      config,
+      configPath,
+      latestConfig,
+      providerName,
+      providerConfig,
+      defaultProvider,
+      reset: options.reset,
+      deps,
+      createBackup: createConfigBackup,
+      cleanupTierBackup: cleanupOpenAiTierBackupAfterInit,
+      writeLine,
+      writeErrorLine,
+    });
+    completionMessage = formatInitCompletionMessage(providerName, syncResult);
     if (oauthHint)
       writeLine(
         `🔐 Authenticate this provider with:  ocx login ${providerName}`,
       );
 
-    // Standalone vibe proxy: Claude Code is the first-class wired client. Offer it before Codex.
-    const claudeAnswer = await prompt.ask(
-      "Launch Claude Code wired to this proxy? [Y/n]: ",
-    );
-    if (confirmsDefaultYes(claudeAnswer)) {
-      try {
-        const runClaude =
-          deps.runClaude ??
-          (async () => {
-            const { cmdClaude } = await import("./claude");
-            return await cmdClaude([]);
-          });
-        const code = await runClaude();
-        writeLine(
-          code === 0
-            ? `✅ Claude Code launched wired to the proxy.`
-            : `⚠️  Claude Code launch returned status ${code}.`,
-        );
-      } catch (err) {
-        writeLine(
-          `⚠️  Claude Code wiring skipped: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
-    }
+    await runPostInitWiring({ prompt, config, deps, writeLine });
 
-    const injectAnswer = await prompt.ask(
-      "Inject into Codex config.toml? [Y/n]: ",
-    );
-    if (confirmsDefaultYes(injectAnswer)) {
-      writeLine("Fetching available models from provider...");
-      const inject = deps.injectCodex ?? injectCodexConfig;
-      const result = await inject(port, config);
-      writeLine(
-        result.success ? `✅ ${result.message}` : `⚠️  ${result.message}`,
-      );
-    }
-
-    const shimAnswer = await prompt.ask(
-      "Install Codex autostart shim? [Y/n]: ",
-    );
-    if (confirmsDefaultYes(shimAnswer)) {
-      try {
-        const installShim =
-          deps.installShim ??
-          (async () => {
-            const { installCodexShim } = await import("../codex/shim");
-            return installCodexShim();
-          });
-        const result = await installShim();
-        writeLine(
-          result.installed ? `✅ ${result.message}` : `⚠️  ${result.message}`,
-        );
-      } catch (err) {
-        writeLine(
-          `⚠️  Codex autostart shim skipped: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
-    }
-
-    writeLine(
-      `\n🚀 Setup complete! Run 'ocx start' (or 'ocx claude') to start the proxy.`,
-    );
+    writeLine(formatInitCompletionMessage(providerName, syncResult));
   } catch (err) {
     if (err instanceof PromptCancelledError) {
-      writeLine("\nSetup cancelled.");
+      writeLine(formatInitCancellationMessage(completionMessage));
       exit(130);
     }
     throw err;
