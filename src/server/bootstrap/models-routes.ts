@@ -4,7 +4,9 @@ import {
   readAppliedDesktop3pLibrary,
 } from "../../claude/desktop-3p";
 import { websocketsEnabled } from "../../config";
+import type { OcxApiKeyEntry } from "../../api-key-types";
 import type { OcxConfig } from "../../types";
+import { isModelAllowedForApiKey } from "../api-key-policy";
 import { jsonResponse, withCors, withNoStore } from "../auth-cors";
 import { fetchAllModels } from "../management-api";
 import type { WsData } from "../ws-bridge";
@@ -18,6 +20,7 @@ async function handleAnthropicModelsList(
   config: OcxConfig,
   goOrdered: OrderedModel[],
   visibleNativeSlugs: (cfg: OcxConfig) => string[],
+  apiKey?: OcxApiKeyEntry,
 ): Promise<Response> {
   if (config.claudeCode?.enabled === false) {
     return jsonResponse({ data: [] }, 200, req, config);
@@ -43,13 +46,16 @@ async function handleAnthropicModelsList(
         : /^claude-code\//i.test(req.headers.get("user-agent") ?? "")
           ? ("readable" as const)
           : ("desktop3p" as const);
-  const data = buildAnthropicModelInfos(
+  const rawData = buildAnthropicModelInfos(
     [...visibleNativeSlugs(config)],
     goOrdered,
     resolveAutoContext(config.claudeCode),
     idStyle,
     activeDesktop3pAlias,
   );
+  const data = apiKey?.allowedModels
+    ? rawData.filter((item) => isModelAllowedForApiKey(apiKey, item.id))
+    : rawData;
   return jsonResponse({ data }, 200, req, config);
 }
 
@@ -59,6 +65,7 @@ async function handleCodexCatalogModels(
   config: OcxConfig,
   nativeSlugs: string[],
   goOrdered: OrderedModel[],
+  apiKey?: OcxApiKeyEntry,
 ): Promise<Response> {
   const {
     applyNativeVisibility,
@@ -96,13 +103,21 @@ async function handleCodexCatalogModels(
     exactComboCatalogSlugs(config),
     authoritativeNativeEntries,
   );
+  const visibleModels = applyNativeVisibility(
+    entries,
+    disabledNativeSlugs(config),
+    authoritativeNativeSlugs,
+  );
+  const filteredModels = apiKey?.allowedModels
+    ? visibleModels.filter(
+        (entry) =>
+          typeof entry.slug === "string" &&
+          isModelAllowedForApiKey(apiKey, entry.slug),
+      )
+    : visibleModels;
   return jsonResponse(
     {
-      models: applyNativeVisibility(
-        entries,
-        disabledNativeSlugs(config),
-        authoritativeNativeSlugs,
-      ),
+      models: filteredModels,
     },
     200,
     req,
@@ -148,12 +163,20 @@ export async function handleModelsRoute(
       config,
       goOrdered,
       visibleNativeSlugs,
+      admitted.apiKey,
     );
   }
   if (url.searchParams.has("client_version")) {
-    return handleCodexCatalogModels(req, url, config, nativeSlugs, goOrdered);
+    return handleCodexCatalogModels(
+      req,
+      url,
+      config,
+      nativeSlugs,
+      goOrdered,
+      admitted.apiKey,
+    );
   }
-  const data = [
+  const allModels = [
     ...visibleNativeSlugs(config).map((id) => ({
       id,
       object: "model",
@@ -167,6 +190,9 @@ export async function handleModelsRoute(
       owned_by: m.owned_by ?? m.provider,
     })),
   ];
+  const data = admitted.apiKey?.allowedModels
+    ? allModels.filter((m) => isModelAllowedForApiKey(admitted.apiKey, m.id))
+    : allModels;
   return jsonResponse({ object: "list", data }, 200, req, config);
 }
 

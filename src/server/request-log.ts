@@ -12,6 +12,7 @@ import {
 } from "../codex/account-label";
 import { readCodexCatalogPath } from "../codex/catalog";
 import type { OcxConfig, OcxUsage } from "../types";
+import { usageIdentity } from "../api-key-types";
 import type { AdapterRequest } from "../adapters/base";
 import { redactSecretString } from "../lib/redact";
 import { maskClientAddress } from "../lib/client-ip";
@@ -104,6 +105,7 @@ export interface RequestLogContext {
   providerAdapter?: string;
   /** Structural prompt-cache metadata captured from the exact outbound adapter body. */
   promptCache?: PromptCacheRequestObservation;
+  apiKeyId?: string;
   /**
    * Stable store id for the OAuth account or key-pool entry that served this request.
    * Distinct from the display `account` label persisted on the usage row.
@@ -176,6 +178,7 @@ export interface RequestLogEntry {
   upstreamError?: string;
   /** Pseudonymized account label when the provider display name carries a pool suffix. */
   account?: string;
+  apiKeyId?: string;
   /** Stable store id for the account or key that served this request. */
   providerAccountId?: string;
   usageStatus: UsageStatus;
@@ -572,10 +575,7 @@ export function addRequestLog(entry: RequestLogEntry) {
         ? { clientUserAgent: sanitizeClientUserAgent(entry.clientUserAgent) }
         : {}),
       ...(entry.conversationId ? { conversationId: entry.conversationId } : {}),
-      ...(account ? { account } : {}),
-      ...(entry.providerAccountId
-        ? { providerAccountId: entry.providerAccountId }
-        : {}),
+      ...usageIdentity(account, entry),
       ...(entry.resolvedModel ? { resolvedModel: entry.resolvedModel } : {}),
       ...(entry.requestedModel ? { requestedModel: entry.requestedModel } : {}),
       ...(entry.requestedEffort
@@ -1297,8 +1297,7 @@ export function addFinalRequestLog(
       provider,
       ...(adapter ? { adapter } : {}),
       ...(logCtx.promptCache ? { promptCache: { ...logCtx.promptCache } } : {}),
-      ...(account ? { account } : {}),
-      ...(providerAccountId ? { providerAccountId } : {}),
+      ...usageIdentity(account, logCtx, providerAccountId),
       ...(logCtx.surface ? { surface: logCtx.surface } : {}),
       ...(maskedClientAddress ? { clientAddress: maskedClientAddress } : {}),
       ...(sanitizeClientUserAgent(logCtx.clientUserAgent)

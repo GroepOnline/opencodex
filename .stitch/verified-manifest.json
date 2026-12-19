@@ -2,63 +2,231 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "858ec6c7bae612ac7c32ddf391c64171f152508e",
-  "headSha": "8377d4303000a7165bb5336741ecfffd03784bc9",
-  "treeSha": "f391e92f0432ae5207e5b4c78f3834540afcb9cf",
+  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
+  "headSha": "bf98e2c4e2436ed986a2aac827b3662fa26a7739",
+  "treeSha": "c22896b3f028ce631c007a44d5c3c547ee9b1ee5",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "cb3e5a7f930b681842a99dc48e84583b80007729fd98b657d7f4ef6f7ec1413f",
+      "sha256": "4a92a675b886bd3d443a91a5cf1cfdd9a89f85dc7233ec18b8525a3dfad59823",
       "sizeBytes": 7848
     },
     {
-      "path": "src/cli/init-sync.ts",
+      "path": "gui/src/components/apikeys-workspace/ApiKeysWorkspace.tsx",
+      "status": "modified",
+      "sha256": "0feb5415f9d9f80e9738b9f5a2eb35d3be2f70aa44154dc1a39dd08816586325",
+      "sizeBytes": 14080
+    },
+    {
+      "path": "gui/src/components/apikeys-workspace/KeyPolicyEditor.tsx",
       "status": "added",
-      "sha256": "0c9781822ee008f59c132b3220a197553e436c897f9ef2bf275f291d7df6795d",
-      "sizeBytes": 11236
+      "sha256": "1dc10029de1043f2e5a405d8a4f7695a460e83a33e686dd091715148112b0b2d",
+      "sizeBytes": 4164
     },
     {
-      "path": "src/cli/init.ts",
+      "path": "gui/src/i18n/en.ts",
       "status": "modified",
-      "sha256": "a8fd28af3f6683488a44437f27037349661d3d8a977dcee42a4660a97f74bef1",
-      "sizeBytes": 18509
+      "sha256": "0b95524ee8a170ab5d1ff0d03852130801f4946be7245edff71c6e54548cf36a",
+      "sizeBytes": 120692
     },
     {
-      "path": "src/config/reconcile-server-binding.ts",
+      "path": "gui/src/pages/api-keys-copy-helpers.tsx",
       "status": "added",
-      "sha256": "69ed62b23b7c82b19aa83948a2e9e405c8494fd2d91983f8f2d38af56c8b441e",
-      "sizeBytes": 898
+      "sha256": "823a380bea5a923c66dfcb15ce3c4b3131a1dd299bf6282dce161073709fc889",
+      "sizeBytes": 4240
     },
     {
-      "path": "src/config/reconcile.ts",
+      "path": "gui/src/pages/api-keys-panels.tsx",
       "status": "modified",
-      "sha256": "4cbc0628291f42423f06b98ead7db2e395001ddb629faa5c5ff03e4a6998934c",
-      "sizeBytes": 16820
+      "sha256": "a3a02d9a7256bbe831f548ceb60f3e42ca9178339564c359ba31188ba1beab43",
+      "sizeBytes": 14737
     },
     {
-      "path": "tests/config-user-edits.test.ts",
-      "status": "modified",
-      "sha256": "a857a8c2f0a426661cae5293ddbbd407c5e9aa5a1cb7b7464568043f474a243f",
-      "sizeBytes": 17689
-    },
-    {
-      "path": "tests/init-backup-cleanup-unlink.test.ts",
+      "path": "gui/src/pages/api-keys-policy-fields.tsx",
       "status": "added",
-      "sha256": "404771b00b258cba97ca2f1e2cad63998bb3dabcc838bd38e5ea597ae7161a6b",
-      "sizeBytes": 3063
+      "sha256": "bf08b388d9954fde695124484df935f07ef04d2e28fab478c82b54d3e15275f7",
+      "sizeBytes": 2426
     },
     {
-      "path": "tests/init-safe-merge.test.ts",
+      "path": "gui/src/pages/api-keys-utils.ts",
       "status": "modified",
-      "sha256": "9372395363fb6b6d132dc908c6c5353978a72789702435c933d422e26163c394",
-      "sizeBytes": 44899
+      "sha256": "b6002f72ad2bdc0a4d0bb1c85c14960b9a2b583812308837e75c5596d3374d57",
+      "sizeBytes": 4343
     },
     {
-      "path": "tests/startup-prompt.test.ts",
+      "path": "gui/src/pages/ApiKeys.tsx",
       "status": "modified",
-      "sha256": "93d118c4cc05c55cfde0caadee4cdeaf447104a6a55accbc5ec33ac185baed57",
-      "sizeBytes": 4777
+      "sha256": "a2bd01017c0d634d242a1283ea50a2abe7aa8cff2eb513b0945f82e9ff6bb83c",
+      "sizeBytes": 14508
+    },
+    {
+      "path": "gui/src/styles-apikeys-workspace.css",
+      "status": "modified",
+      "sha256": "b1912616cf97391986d6f1c29df55ed59e9921b9fdc933b79e7715a040db7d0b",
+      "sizeBytes": 14982
+    },
+    {
+      "path": "gui/tests/apikeys-workspace.test.tsx",
+      "status": "modified",
+      "sha256": "d6868485ebf3079e8d2cd9eb3069639d6e31171dd4c60d103d4e12dd0093efe7",
+      "sizeBytes": 9163
+    },
+    {
+      "path": "src/api-key-types.ts",
+      "status": "added",
+      "sha256": "e36144530c83a68c191cdb713c6c70ae5a41296d0ce8205a809d1b3fca046905",
+      "sizeBytes": 1346
+    },
+    {
+      "path": "src/cli/access.ts",
+      "status": "modified",
+      "sha256": "9639db7d02fd31132c4759ec89814d372970863775f52fcfb8e578780d2e792f",
+      "sizeBytes": 9608
+    },
+    {
+      "path": "src/server/api-key-admission.ts",
+      "status": "added",
+      "sha256": "c09e6459c924153bb81b7fdfe1326e8649f0e3d93b069ca1606f1163cb88fec6",
+      "sizeBytes": 3574
+    },
+    {
+      "path": "src/server/api-key-policy.ts",
+      "status": "added",
+      "sha256": "627450efd7c20ab9961b39906cf44ad7f4639b5b2911a288e64481b213bd02b1",
+      "sizeBytes": 8278
+    },
+    {
+      "path": "src/server/auth-cors.ts",
+      "status": "modified",
+      "sha256": "c98b3667cb31582fbc3319955c7e4f06be75a73322fd5dba86d3b409a7e2b473",
+      "sizeBytes": 25062
+    },
+    {
+      "path": "src/server/bootstrap/data-plane-routes.ts",
+      "status": "modified",
+      "sha256": "0ad1254987ef18d276915d809b2ee0d12983813c9b49249a168672eac9a5eaad",
+      "sizeBytes": 14728
+    },
+    {
+      "path": "src/server/bootstrap/middleware.ts",
+      "status": "modified",
+      "sha256": "81df0ece61080d432b8075d609bf74992092f30c3f47843ae5bafe7d897398ee",
+      "sizeBytes": 8706
+    },
+    {
+      "path": "src/server/bootstrap/models-routes.ts",
+      "status": "modified",
+      "sha256": "147746bbabe64089425d4227f8c16be957c6787f779af639bc37b91fa418c29a",
+      "sizeBytes": 7141
+    },
+    {
+      "path": "src/server/bootstrap/ws-upgrade-routes.ts",
+      "status": "modified",
+      "sha256": "c862a91d422065e16385182e53588bac81e24872f577bf238c6165ec60e72243",
+      "sizeBytes": 5017
+    },
+    {
+      "path": "src/server/index.ts",
+      "status": "modified",
+      "sha256": "d0e916b46f667ba5e9fecbf794af2f87c98087f266b84723b99c54676ba4601f",
+      "sizeBytes": 13633
+    },
+    {
+      "path": "src/server/management-rbac.ts",
+      "status": "modified",
+      "sha256": "b6e01b2021d6e3fa963b44384a702b3b3f56c7d831ee1973fbb9002610447bab",
+      "sizeBytes": 10786
+    },
+    {
+      "path": "src/server/management/api-key-routes.ts",
+      "status": "added",
+      "sha256": "12c9bcc7fe2f5ac38248bce1bd402d670cae940420b90c9af8e712b0ef566ac2",
+      "sizeBytes": 5313
+    },
+    {
+      "path": "src/server/management/oauth-account-routes.ts",
+      "status": "modified",
+      "sha256": "c890bfed6df0eeecfcff9767c8b43780f1ed71c55a8bfa28e87fc27547b40ab4",
+      "sizeBytes": 32239
+    },
+    {
+      "path": "src/server/rate-limit-auth.ts",
+      "status": "modified",
+      "sha256": "5fcc8dad88db5cf597bbeaf656f1f4c2af675ea021063a01d963b6d6379b3c31",
+      "sizeBytes": 1675
+    },
+    {
+      "path": "src/server/rate-limit.ts",
+      "status": "modified",
+      "sha256": "df503ca68c240ba2121330a5b3bf51f00e8f63e54e7c39d748e56cc6ee909d59",
+      "sizeBytes": 14931
+    },
+    {
+      "path": "src/server/request-log.ts",
+      "status": "modified",
+      "sha256": "52d0e0a0f041bef7513d3a235045040df2ee89b31fe3db250d4e7a81b105c733",
+      "sizeBytes": 58206
+    },
+    {
+      "path": "src/server/ws-bridge.ts",
+      "status": "modified",
+      "sha256": "f18bba2e61e73aeafdcf3f774ad2796f467085d68912156c4444a0ab98081a2d",
+      "sizeBytes": 12900
+    },
+    {
+      "path": "src/server/ws-prefix.ts",
+      "status": "added",
+      "sha256": "6f22c8740572db624482c706dd92c92f8fbb6bf882dc36c3c938eb3f4c74d95b",
+      "sizeBytes": 1466
+    },
+    {
+      "path": "src/types.ts",
+      "status": "modified",
+      "sha256": "b3d4a188a7a83fb2db8d3d70f11b5a7b5f7db0d2fde6b6ac31a25832c31de9d0",
+      "sizeBytes": 66489
+    },
+    {
+      "path": "src/usage/api-key-budgets.ts",
+      "status": "added",
+      "sha256": "0354a528a7795f81448167d869bf437d3491ae294c2e22c97fe5df0995ffee0d",
+      "sizeBytes": 1334
+    },
+    {
+      "path": "src/usage/budget-types.ts",
+      "status": "added",
+      "sha256": "bfb8d8cc0741f3d206a52bcb64e47c147d4b37815b24526791240932cb21024e",
+      "sizeBytes": 1366
+    },
+    {
+      "path": "src/usage/budgets.ts",
+      "status": "modified",
+      "sha256": "e0aa9d5dbafbd2b995ffe91943c27b896d35d462260d405f4ce6ba0374135d17",
+      "sizeBytes": 16629
+    },
+    {
+      "path": "src/usage/log-observation.ts",
+      "status": "added",
+      "sha256": "307cb23de95a8447248eea9f78da6ab3d96d305918173c939ad76739245e3580",
+      "sizeBytes": 1669
+    },
+    {
+      "path": "src/usage/log.ts",
+      "status": "modified",
+      "sha256": "40acb20201d922c91cd6195c70afbf1668bd72c0a8b103f0e3aab9aef0fa559a",
+      "sizeBytes": 48761
+    },
+    {
+      "path": "src/usage/pricing.ts",
+      "status": "modified",
+      "sha256": "e045dd71f378c85750edab1045b49e4b56c32719c71b4516c204df091d76ba10",
+      "sizeBytes": 4700
+    },
+    {
+      "path": "tests/virtual-key-policies.test.ts",
+      "status": "added",
+      "sha256": "98b0f08825cf46dcbc50b6d04f613bed89e5a5fb971548f80ac317672a9c2f00",
+      "sizeBytes": 18856
     }
   ],
   "proofArtifacts": [
