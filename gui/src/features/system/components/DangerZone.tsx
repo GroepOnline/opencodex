@@ -94,7 +94,9 @@ export default function DangerZone() {
     if (!outcome.accepted) {
       setStopping(false);
       setConfirming(false);
-      alert(outcome.message);
+      if (!outcome.permissionDenied) {
+        alert(outcome.message);
+      }
     }
   };
 

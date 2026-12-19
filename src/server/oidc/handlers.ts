@@ -144,6 +144,11 @@ async function authorizeCallbackIdentity(params: {
       req,
       403,
       "OIDC authorization policy is not configured",
+      {
+        accountEmail: identity.email,
+        guidance:
+          "Ask your OpenCodex administrator to configure OIDC role group variables, or sign out and switch to an authorized account.",
+      },
     );
   }
   const resourceCheck = await verifyCallbackAccessTokenResource({
@@ -163,7 +168,11 @@ async function authorizeCallbackIdentity(params: {
   }
   if (resourceCheck.status !== "active") {
     consumePendingFlow(state);
-    return clearFlowErrorResponse(req, 403, "OIDC token resource mismatch");
+    return clearFlowErrorResponse(req, 403, "OIDC token resource mismatch", {
+      accountEmail: identity.email,
+      guidance:
+        "Sign out and switch to an authorized account, or contact your OpenCodex administrator if this problem persists.",
+    });
   }
   let groups: string[] | undefined;
   try {
@@ -187,7 +196,11 @@ async function authorizeCallbackIdentity(params: {
   const role = resolveOidcRoleFromGroups(groups, policy);
   if (!role || !groupsSatisfyRequirement(groups, oidcAllowedGroups(policy))) {
     consumePendingFlow(state);
-    return clearFlowErrorResponse(req, 403, "OIDC group membership required");
+    return clearFlowErrorResponse(req, 403, "OIDC group membership required", {
+      accountEmail: identity.email,
+      guidance:
+        "Request OpenCodex access from your administrator, or sign out and switch to an authorized account.",
+    });
   }
   if (groups !== undefined) identity.groups = groups;
   identity.role = role;

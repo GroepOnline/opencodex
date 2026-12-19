@@ -4445,6 +4445,32 @@ button.prov-account-row.active {
   outline: 2px solid var(--accent-ring);
   outline-offset: 2px;
 }
+.permission-denied-dismiss {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color var(--motion-fast),
+    background var(--motion-fast);
+}
+.permission-denied-dismiss:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.permission-denied-dismiss:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
 
 /* view tabs: text labels, active = accent underline (no tablist role — these are
    view navigations, not tab panels) */

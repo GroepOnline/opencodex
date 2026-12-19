@@ -78,6 +78,9 @@ export const en = {
   "session.expiredChip": "Session expired",
   "session.expiredStatus": "Session expired",
   "session.expiredAccountMenu": "Session expired — open account menu",
+  "session.role.viewer": "Viewer",
+  "session.role.operator": "Operator",
+  "session.role.owner": "Owner",
   "auth.adminDialogTitle": "Admin access required",
   "auth.adminDialogBody": "Enter your OpenCodex admin token to continue.",
   "auth.adminTokenLabel": "Admin token",
@@ -87,6 +90,15 @@ export const en = {
   "auth.unlock": "Unlock",
   "auth.adminLockedBanner":
     "Admin access is locked. Enter your admin token to continue.",
+  "auth.insufficientRoleBanner":
+    "Action requires {requiredRole} role (your role: {role}).",
+  "auth.insufficientRoleRequiredOnlyBanner":
+    "Action requires {requiredRole} role.",
+  "auth.insufficientRoleGenericBanner":
+    "You do not have permission to perform this action.",
+  "auth.oidcForbiddenBanner":
+    "Your account no longer has access to this OpenCodex dashboard.",
+  "auth.signOutAndSwitch": "Sign out and switch account",
   "app.claudeOn": "Claude ON",
   "app.claudeOff": "Claude OFF",
   "theme.label": "Theme",

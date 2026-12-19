@@ -4726,4 +4726,62 @@ try {
     );
     expect(cb.status).toBe(403);
   });
+
+  test("403 callback HTML page renders escaped account email, guidance, and /oauth/logout recovery without looping links", async () => {
+    configureOidc(true);
+    process.env.OIDC_OWNER_GROUPS = "secret-owner-group";
+    delete process.env.OIDC_REQUIRED_GROUPS;
+
+    mockOidcNetwork({});
+    const started = await startLogin("/");
+    const maliciousEmail =
+      'unassigned+<script>alert("xss")</script>@example.test';
+    mockOidcNetwork({
+      idToken: signJwt(
+        validPayload({
+          nonce: started.nonce,
+          email: maliciousEmail,
+          groups: ["unrelated-group"],
+        }),
+      ),
+      accessToken: "secret-access-token-value",
+      userinfoGroups: ["unrelated-group"],
+    });
+
+    const cb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=denied-403&state=${started.state}`,
+        {
+          headers: {
+            Host: "127.0.0.1:10100",
+            Cookie: started.flow,
+            Accept: "text/html,application/xhtml+xml",
+          },
+        },
+      ),
+    );
+
+    expect(cb.status).toBe(403);
+    expect(cb.headers.get("Content-Type")).toContain("text/html");
+    expect(cb.headers.get("Content-Security-Policy")).toContain(
+      "default-src 'none'",
+    );
+    expect(cb.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(cb.headers.get("X-Content-Type-Options")).toBe("nosniff");
+
+    const html = await cb.text();
+    expect(html).toContain("OIDC group membership required");
+    expect(html).toContain(
+      "unassigned+&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;@example.test",
+    );
+    expect(html).not.toContain("<script>alert");
+    expect(html).toContain("Request OpenCodex access from your administrator");
+    expect(html).toContain('href="/oauth/logout"');
+    expect(html).toContain("Sign out and switch account");
+    expect(html).not.toContain('href="/oauth/login"');
+    expect(html).not.toContain('href="/"');
+    expect(html).not.toContain("secret-owner-group");
+    expect(html).not.toContain("unrelated-group");
+    expect(html).not.toContain("secret-access-token-value");
+  });
 });
