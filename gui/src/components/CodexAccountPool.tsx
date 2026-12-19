@@ -1,24 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/shared";
-import { IconPlus } from "../icons";
+import { RoleGate } from "../role-context";
 import {
-  Empty,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "./primitives/empty";
+  CodexAccountPoolEmpty,
+  CodexAccountPoolSectionHeader,
+} from "./codex-account-pool-section-header";
 import AddCodexAccountModal from "./AddCodexAccountModal";
-import { useCodexAccountPool, type CodexAccountPoolController } from "../hooks/useCodexAccountPool";
+import {
+  useCodexAccountPool,
+  type CodexAccountPoolController,
+} from "../hooks/useCodexAccountPool";
 import type { ReactNode } from "react";
 import type { CodexAccountModeState } from "../codex-multi-state";
 import CodexAutoSwitchSetting from "./CodexAutoSwitchSetting";
 import CodexPoolStrategySetting from "./CodexPoolStrategySetting";
 import { useCodexAutoSwitch } from "../hooks/useCodexAutoSwitch";
 import { readJsonIfOk } from "../fetch-json";
-import { CodexAccountPoolCards, CodexAccountPoolReauthBanner } from "./codex-account-pool-cards";
+import {
+  CodexAccountPoolCards,
+  CodexAccountPoolReauthBanner,
+} from "./codex-account-pool-cards";
 import { CodexAccountSwitchModal } from "./codex-account-switch-modal";
 import { CodexAccountResetModal } from "./codex-account-reset-modal";
-import { CodexAccountPoolLoadStates, CodexAccountPoolMainCard, CodexAccountPoolPageHead } from "./codex-account-pool-main-card";
+import {
+  CodexAccountPoolLoadStates,
+  CodexAccountPoolMainCard,
+  CodexAccountPoolPageHead,
+} from "./codex-account-pool-main-card";
 import { redeemResetCredit } from "./codex-account-pool-handlers";
 import type { CodexAccountEntry } from "./codex-account-pool-types";
 import { accountNeedsReauth } from "../oauth-health-display";
@@ -36,7 +44,14 @@ const DOCTOR_CMD = "ocx doctor";
  * (the Codex Auth page passes its mode banner); `embedded` (WP090) omits page
  * title chrome while retaining the shared account actions in the Providers workspace.
  */
-export default function CodexAccountPool({ apiBase, accountModeState = null, banner = null, embedded = false, onActiveNeedsReauthChange, controller: injectedController }: {
+export default function CodexAccountPool({
+  apiBase,
+  accountModeState = null,
+  banner = null,
+  embedded = false,
+  onActiveNeedsReauthChange,
+  controller: injectedController,
+}: {
   apiBase: string;
   accountModeState?: CodexAccountModeState | null;
   banner?: ReactNode;
@@ -55,23 +70,40 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
     updateFailed: t("codexAuth.autoSwitchUpdateFailed"),
     invalid: t("codexAuth.autoSwitchThresholdInvalid"),
   });
-  const { beginServerRead, acceptServerRead, rejectServerRead, hydrateServerValue } = autoSwitch;
+  const {
+    beginServerRead,
+    acceptServerRead,
+    rejectServerRead,
+    hydrateServerValue,
+  } = autoSwitch;
   // A hook cannot be called conditionally, so the fallback instance is always created
   // but stays inert (no load, no polling) whenever a shared controller was injected.
   const ownController = useCodexAccountPool(apiBase, !injectedController);
   const controller = injectedController ?? ownController;
-  const { accounts, activeId, loadState, switchingId, pauseUpdatingId, pausingExhausted, load } = controller;
+  const {
+    accounts,
+    activeId,
+    loadState,
+    switchingId,
+    pauseUpdatingId,
+    pausingExhausted,
+    load,
+  } = controller;
   const [confirm, setConfirm] = useState<CodexAccountEntry | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [reauthId, setReauthId] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
-  const [actionFeedbackTone, setActionFeedbackTone] = useState<"ok" | "err" | null>(null);
+  const [actionFeedbackTone, setActionFeedbackTone] = useState<
+    "ok" | "err" | null
+  >(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [refreshingQuota, setRefreshingQuota] = useState(false);
   const [resetPopup, setResetPopup] = useState<CodexAccountEntry | null>(null);
   const [resetConfirm, setResetConfirm] = useState(false);
   const [redeeming, setRedeeming] = useState(false);
-  const [creditDetails, setCreditDetails] = useState<{ granted_at: string; expires_at: string }[] | null>(null);
+  const [creditDetails, setCreditDetails] = useState<
+    { granted_at: string; expires_at: string }[] | null
+  >(null);
   const [creditDetailsLoading, setCreditDetailsLoading] = useState(false);
   const doctorCopy = useCopyFeedback<string>();
 
@@ -86,13 +118,19 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
     }, 5000);
   }, []);
 
-  useEffect(() => () => {
-    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    },
+    [],
+  );
 
-  const copyDoctor = useCallback((accountId: string) => {
-    doctorCopy.copy(DOCTOR_CMD, accountId);
-  }, [doctorCopy]);
+  const copyDoctor = useCallback(
+    (accountId: string) => {
+      doctorCopy.copy(DOCTOR_CMD, accountId);
+    },
+    [doctorCopy],
+  );
 
   // The controller owns loading and polling. This surface only feeds the auto-switch
   // threshold observer and leases a pause while an OAuth modal is open.
@@ -100,11 +138,20 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
   // returns a fresh object every render, which would resubscribe on every render.
   const { subscribeLoadObserver, readLastThreshold } = controller;
 
-  useEffect(() => subscribeLoadObserver({
-    beginActiveRead: beginServerRead,
-    acceptActiveRead: acceptServerRead,
-    rejectActiveRead: rejectServerRead,
-  }), [subscribeLoadObserver, beginServerRead, acceptServerRead, rejectServerRead]);
+  useEffect(
+    () =>
+      subscribeLoadObserver({
+        beginActiveRead: beginServerRead,
+        acceptActiveRead: acceptServerRead,
+        rejectActiveRead: rejectServerRead,
+      }),
+    [
+      subscribeLoadObserver,
+      beginServerRead,
+      acceptServerRead,
+      rejectServerRead,
+    ],
+  );
 
   // Seed from a value an earlier load already fetched. Tabs mount and unmount their
   // panels, so a panel appearing after that load would otherwise show "Loading" until
@@ -121,10 +168,12 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
     return () => controller.resumeRefresh(token);
   }, [controller, showAdd]);
 
-  const activePoolAccount = activeId && activeId !== "__main__"
-    ? accounts.find(a => a.id === activeId)
-    : null;
-  const activePoolNeedsReauth = !activePoolAccount?.paused && accountNeedsReauth(activePoolAccount);
+  const activePoolAccount =
+    activeId && activeId !== "__main__"
+      ? accounts.find((a) => a.id === activeId)
+      : null;
+  const activePoolNeedsReauth =
+    !activePoolAccount?.paused && accountNeedsReauth(activePoolAccount);
 
   useEffect(() => {
     onActiveNeedsReauthChange?.(activePoolNeedsReauth);
@@ -150,44 +199,62 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
     const result = await controller.switchAccount(id);
     if (!result.ok) {
       if (result.reason === "busy") return;
-      showActionFeedback(t("codexAuth.switchFailed"), true);
+      showActionFeedback(result.error ?? t("codexAuth.switchFailed"), true);
       return;
     }
     setConfirm(null);
     const selectedId = result.activeId;
-    const label = selectedId && selectedId !== "__main__"
-      ? accounts.find(account => account.id === selectedId)?.email ?? t("pws.accountOrdinal", { count: "1" })
-      : t("codexAuth.mainAccount");
-    showActionFeedback(accountModeState === "direct"
-      ? t("codexAuth.poolPreparedToast", { email: label })
-      : t("codexAuth.switched", { email: label }));
+    const label =
+      selectedId && selectedId !== "__main__"
+        ? (accounts.find((account) => account.id === selectedId)?.email ??
+          t("pws.accountOrdinal", { count: "1" }))
+        : t("codexAuth.mainAccount");
+    showActionFeedback(
+      accountModeState === "direct"
+        ? t("codexAuth.poolPreparedToast", { email: label })
+        : t("codexAuth.switched", { email: label }),
+    );
   };
 
   const editAlias = async (account: CodexAccountEntry) => {
     const entered = window.prompt(t("prov.aliasPrompt"), account.alias ?? "");
     if (entered === null) return;
     const result = await controller.saveAlias(account.id, entered);
-    showActionFeedback(t(result.ok ? "prov.aliasSaved" : "prov.aliasSaveFailed"), !result.ok);
+    showActionFeedback(
+      result.ok
+        ? t("prov.aliasSaved")
+        : (result.error ?? t("prov.aliasSaveFailed")),
+      !result.ok,
+    );
   };
 
   const togglePaused = async (account: CodexAccountEntry) => {
     const paused = !account.paused;
     const result = await controller.setAccountPaused(account.id, paused);
     if (!result.ok && result.reason === "busy") return;
-    setConfirm(current => current?.id === account.id ? null : current);
-    showActionFeedback(t(result.ok
-      ? paused ? "codexAuth.pauseSucceeded" : "codexAuth.resumeSucceeded"
-      : paused ? "codexAuth.pauseFailed" : "codexAuth.resumeFailed", {
-      email: account.alias ?? account.email,
-    }), !result.ok);
+    setConfirm((current) => (current?.id === account.id ? null : current));
+    showActionFeedback(
+      result.ok
+        ? t(paused ? "codexAuth.pauseSucceeded" : "codexAuth.resumeSucceeded", {
+            email: account.alias ?? account.email,
+          })
+        : (result.error ??
+            t(paused ? "codexAuth.pauseFailed" : "codexAuth.resumeFailed", {
+              email: account.alias ?? account.email,
+            })),
+      !result.ok,
+    );
   };
 
   const remove = async (id: string) => {
-    const label = accounts.find(account => account.id === id)?.email ?? t("pws.accountOrdinal", { count: "1" });
+    const label =
+      accounts.find((account) => account.id === id)?.email ??
+      t("pws.accountOrdinal", { count: "1" });
     if (!window.confirm(t("codexAuth.removeConfirm", { id: label }))) return;
     const result = await controller.removeAccount(id);
     if (!result.ok) {
-      showActionFeedback(t("codexAuth.removeFailed"), true);
+      if (result.error) showActionFeedback(result.error, true);
+      else showActionFeedback(t("codexAuth.removeFailed"), true);
     }
   };
 
@@ -195,7 +262,10 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
     setRefreshingQuota(true);
     try {
       const ok = await load(true);
-      showActionFeedback(t(ok ? "codexAuth.quotaRefreshed" : "codexAuth.quotaRefreshFailed"), !ok);
+      showActionFeedback(
+        t(ok ? "codexAuth.quotaRefreshed" : "codexAuth.quotaRefreshFailed"),
+        !ok,
+      );
     } finally {
       setRefreshingQuota(false);
     }
@@ -204,11 +274,16 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
   const pauseExhausted = async () => {
     const result = await controller.pauseExhaustedAccounts();
     if (!result.ok && result.reason === "busy") return;
-    showActionFeedback(result.ok
-      ? result.pausedCount > 0
-        ? t("codexAuth.pauseExhaustedSucceeded", { count: String(result.pausedCount) })
-        : t("codexAuth.pauseExhaustedNone")
-      : t("codexAuth.pauseExhaustedFailed"), !result.ok);
+    showActionFeedback(
+      result.ok
+        ? result.pausedCount > 0
+          ? t("codexAuth.pauseExhaustedSucceeded", {
+              count: String(result.pausedCount),
+            })
+          : t("codexAuth.pauseExhaustedNone")
+        : (result.error ?? t("codexAuth.pauseExhaustedFailed")),
+      !result.ok,
+    );
   };
 
   const openResetPopup = async (account: CodexAccountEntry) => {
@@ -217,16 +292,24 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
     setCreditDetails(null);
     setCreditDetailsLoading(true);
     try {
-      const resp = await fetch(`${apiBase}/api/codex-auth/reset-credits?accountId=${encodeURIComponent(account.id)}`);
-      const data = await readJsonIfOk<{ credits?: { granted_at: string; expires_at: string }[] }>(resp);
+      const resp = await fetch(
+        `${apiBase}/api/codex-auth/reset-credits?accountId=${encodeURIComponent(account.id)}`,
+      );
+      const data = await readJsonIfOk<{
+        credits?: { granted_at: string; expires_at: string }[];
+      }>(resp);
       if (data) {
-        const sorted = (data.credits ?? []).sort((a, b) =>
-          new Date(a.granted_at).getTime() - new Date(b.granted_at).getTime()
+        const sorted = (data.credits ?? []).sort(
+          (a, b) =>
+            new Date(a.granted_at).getTime() - new Date(b.granted_at).getTime(),
         );
         setCreditDetails(sorted);
       }
-    } catch { /* detail fetch is non-blocking */ }
-    finally { setCreditDetailsLoading(false); }
+    } catch {
+      /* detail fetch is non-blocking */
+    } finally {
+      setCreditDetailsLoading(false);
+    }
   };
 
   const handleRedeem = async (accountId: string) => {
@@ -245,10 +328,14 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
     }
   };
 
-  const main = accounts.find(a => a.isMain);
-  const pool = accounts.filter(a => !a.isMain);
+  const main = accounts.find((a) => a.isMain);
+  const pool = accounts.filter((a) => !a.isMain);
   const isMainActive = !main?.paused && (!activeId || activeId === "__main__");
-  const switchActionLabel = t(accountModeState === "direct" ? "codexAuth.prepareForPool" : "codexAuth.setAsNext");
+  const switchActionLabel = t(
+    accountModeState === "direct"
+      ? "codexAuth.prepareForPool"
+      : "codexAuth.setAsNext",
+  );
   const pauseBusy = pauseUpdatingId !== null || pausingExhausted;
   const autoSwitchThreshold = autoSwitch.threshold ?? 0;
 
@@ -262,8 +349,12 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
         actionFeedbackTone={actionFeedbackTone}
         pausingExhausted={pausingExhausted}
         pauseBusy={pauseBusy}
-        onRefresh={() => { void refreshQuotas(); }}
-        onPauseExhausted={() => { void pauseExhausted(); }}
+        onRefresh={() => {
+          void refreshQuotas();
+        }}
+        onPauseExhausted={() => {
+          void pauseExhausted();
+        }}
       />
 
       {banner}
@@ -274,7 +365,9 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
         t={t}
         loadState={loadState}
         accountsCount={accounts.length}
-        onRetry={() => { void load(); }}
+        onRetry={() => {
+          void load();
+        }}
       />
 
       {!(loadState === "loading" && accounts.length === 0) && (
@@ -295,28 +388,15 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
             doctorCopyOutcomeFor={doctorCopy.outcomeFor}
           />
 
-          <div className="section-sep">
-            <span className="section-label">{t("codexAuth.accountPool")}</span>
-            <div className="sep-line" />
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowAdd(true)}>
-              <IconPlus width={15} /> {t("codexAuth.add")}
-            </button>
-          </div>
+          <CodexAccountPoolSectionHeader t={t} onAdd={() => setShowAdd(true)} />
 
           {activePoolNeedsReauth && activePoolAccount && (
-            <CodexAccountPoolReauthBanner onReauth={() => openReauth(activePoolAccount.id)} />
+            <CodexAccountPoolReauthBanner
+              onReauth={() => openReauth(activePoolAccount.id)}
+            />
           )}
 
-          {pool.length === 0 && (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <IconPlus aria-hidden="true" />
-                </EmptyMedia>
-                <EmptyTitle>{t("codexAuth.noPool")}</EmptyTitle>
-              </EmptyHeader>
-            </Empty>
-          )}
+          {pool.length === 0 && <CodexAccountPoolEmpty t={t} />}
 
           <CodexAccountPoolCards
             pool={pool}
@@ -338,23 +418,25 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
         </>
       )}
 
-      <CodexAutoSwitchSetting
-        threshold={autoSwitch.threshold}
-        draft={autoSwitch.draft}
-        hydrated={autoSwitch.hydrated}
-        saving={autoSwitch.saving}
-        loadError={autoSwitch.loadError}
-        feedback={autoSwitch.feedback}
-        onDraftChange={autoSwitch.setDraft}
-        onEditingChange={autoSwitch.setEditing}
-        onCommit={autoSwitch.commit}
-        onCancel={autoSwitch.cancel}
-        onToggle={autoSwitch.toggle}
-        onRetry={() => {
-          autoSwitch.retry();
-          void load();
-        }}
-      />
+      <RoleGate requiredRole="operator">
+        <CodexAutoSwitchSetting
+          threshold={autoSwitch.threshold}
+          draft={autoSwitch.draft}
+          hydrated={autoSwitch.hydrated}
+          saving={autoSwitch.saving}
+          loadError={autoSwitch.loadError}
+          feedback={autoSwitch.feedback}
+          onDraftChange={autoSwitch.setDraft}
+          onEditingChange={autoSwitch.setEditing}
+          onCommit={autoSwitch.commit}
+          onCancel={autoSwitch.cancel}
+          onToggle={autoSwitch.toggle}
+          onRetry={() => {
+            autoSwitch.retry();
+            void load();
+          }}
+        />
+      </RoleGate>
 
       <CodexPoolStrategySetting
         apiBase={apiBase}
@@ -369,7 +451,9 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
           accountModeState={accountModeState}
           switchingId={switchingId}
           onCancel={() => setConfirm(null)}
-          onConfirm={() => { void setActive(confirm.id === "__main__" ? "__main__" : confirm.id); }}
+          onConfirm={() => {
+            void setActive(confirm.id === "__main__" ? "__main__" : confirm.id);
+          }}
         />
       )}
 
@@ -380,10 +464,16 @@ export default function CodexAccountPool({ apiBase, accountModeState = null, ban
           creditDetails={creditDetails}
           creditDetailsLoading={creditDetailsLoading}
           redeeming={redeeming}
-          onClose={() => { setResetPopup(null); setResetConfirm(false); setCreditDetails(null); }}
+          onClose={() => {
+            setResetPopup(null);
+            setResetConfirm(false);
+            setCreditDetails(null);
+          }}
           onShowConfirm={() => setResetConfirm(true)}
           onCancelConfirm={() => setResetConfirm(false)}
-          onRedeem={() => { void handleRedeem(resetPopup.id); }}
+          onRedeem={() => {
+            void handleRedeem(resetPopup.id);
+          }}
         />
       )}
 

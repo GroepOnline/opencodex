@@ -1,4 +1,7 @@
-import type { AccountLoginRow, AccountLoginStatus } from "../components/provider-catalog/ProviderCatalog";
+import type {
+  AccountLoginRow,
+  AccountLoginStatus,
+} from "../components/provider-catalog/ProviderCatalog";
 import { formatProviderDisplayName } from "../provider-icons";
 import { codexAccountProviderNames } from "../provider-payload";
 import type { OAuthStatus, ProvidersConfig } from "./providers-shared";
@@ -9,16 +12,15 @@ export function buildAddModalAccountRows(
   oauthProviders: string[],
 ): AccountLoginRow[] {
   return [
-    ...codexAccountProviderNames(config.providers)
-      .map(name => ({
-        id: name,
-        label: formatProviderDisplayName(name),
-        kind: "codex" as const,
-        href: "#codex-auth",
-      })),
+    ...codexAccountProviderNames(config.providers).map((name) => ({
+      id: name,
+      label: formatProviderDisplayName(name),
+      kind: "codex" as const,
+      href: "#codex-auth",
+    })),
     ...oauthProviders
       .toSorted((a, b) => a.localeCompare(b))
-      .map(id => ({ id, label: oauthLabel(id), kind: "oauth" as const })),
+      .map((id) => ({ id, label: oauthLabel(id), kind: "oauth" as const })),
   ];
 }
 
@@ -34,4 +36,13 @@ export function buildAccountLoginStatus(
     }
   }
   return accountLoginStatus;
+}
+
+export function buildPeerProviders(config: ProvidersConfig) {
+  return Object.entries(config.providers).map(([name, p]) => ({
+    name,
+    disabled: p.disabled,
+    models: p.models,
+    defaultModel: p.defaultModel,
+  }));
 }

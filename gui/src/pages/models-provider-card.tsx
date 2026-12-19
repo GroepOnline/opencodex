@@ -12,6 +12,7 @@ import { PlusIcon, RefreshCwIcon } from "lucide-react";
 import { Switch } from "../ui";
 import { IconChevron } from "../icons";
 import { useT } from "../i18n/shared";
+import { useRoleGate } from "../role-context";
 import { modelLabel } from "../model-display";
 import { modelVisible, type ProviderModelMap } from "../model-visibility";
 import type {
@@ -192,6 +193,7 @@ function ModelCatalogRow({
   off: boolean;
 }) {
   const t = useT();
+  const operatorGate = useRoleGate("operator");
   return (
     <div
       key={m.namespaced}
@@ -236,8 +238,9 @@ function ModelCatalogRow({
         size="touch"
         checked={!off}
         onCheckedChange={() => onToggleVisibility(m, off)}
-        disabled={busy}
+        disabled={busy || !operatorGate.allowed}
         aria-label={m.native ? m.id : m.namespaced}
+        title={operatorGate.reason ?? undefined}
       />
     </div>
   );
@@ -356,6 +359,8 @@ function ProviderSettings({
   bulkToggle: (enable: boolean) => void;
 }) {
   const t = useT();
+  const operatorGate = useRoleGate("operator");
+  const ownerGate = useRoleGate("owner");
   const { provider, native: isNative } = group;
   const canFetchModels =
     !isNative &&
@@ -375,7 +380,11 @@ function ProviderSettings({
                 variant="ghost"
                 size="sm"
                 className="text-caption"
-                disabled={busy || fetchingProvider !== null}
+                disabled={
+                  busy || fetchingProvider !== null || !operatorGate.allowed
+                }
+                aria-disabled={!operatorGate.allowed || undefined}
+                title={operatorGate.reason ?? undefined}
                 onClick={(e) => {
                   e.stopPropagation();
                   onFetchModels();
@@ -397,6 +406,9 @@ function ProviderSettings({
                 variant="ghost"
                 size="sm"
                 className="text-caption"
+                disabled={!ownerGate.allowed}
+                aria-disabled={!ownerGate.allowed || undefined}
+                title={ownerGate.reason ?? undefined}
                 onClick={(e) => {
                   e.stopPropagation();
                   onAddCustom();
@@ -413,7 +425,9 @@ function ProviderSettings({
               variant="ghost"
               size="sm"
               className="text-caption"
-              disabled={busy || allOn}
+              disabled={busy || allOn || !operatorGate.allowed}
+              aria-disabled={!operatorGate.allowed || undefined}
+              title={operatorGate.reason ?? undefined}
               onClick={() => bulkToggle(true)}
             >
               {t("models.allOn")}
@@ -423,7 +437,9 @@ function ProviderSettings({
               variant="ghost"
               size="sm"
               className="text-caption"
-              disabled={busy || allOff}
+              disabled={busy || allOff || !operatorGate.allowed}
+              aria-disabled={!operatorGate.allowed || undefined}
+              title={operatorGate.reason ?? undefined}
               onClick={() => bulkToggle(false)}
             >
               {t("models.allOff")}
@@ -433,7 +449,7 @@ function ProviderSettings({
                 <Switch
                   on={capOn}
                   onClick={onToggleCap}
-                  disabled={busy}
+                  disabled={busy || !ownerGate.allowed}
                   label={t("models.capValue", {
                     value: fmtK(contextCapValue),
                   })}

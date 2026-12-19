@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Notice } from "../ui";
 import { useI18n, LOCALES } from "../i18n/shared";
 import { PageHeader, PageSubtitle } from "../components/primitives/page-header";
-import { readJsonIfOk, readJsonOrThrow } from "../fetch-json";
+import {
+  readJsonIfOk,
+  readJsonOrThrow,
+  resolveMutationErrorMessage,
+} from "../fetch-json";
 import {
   classifyExternalModel,
   externalModelFromAdminRow,
@@ -252,8 +256,10 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
       setNewName("");
       void fetchKeys();
       return true;
-    } catch {
-      setActionError(t("api.createFailed"));
+    } catch (err) {
+      setActionError(
+        resolveMutationErrorMessage(err, t("api.createFailed"), t),
+      );
       return false;
     } finally {
       creatingRef.current = false;
@@ -269,13 +275,12 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
       });
-      if (!res.ok) {
-        setActionError(t("api.deleteFailed"));
-        return;
-      }
+      await readJsonOrThrow(res, t("api.deleteFailed"));
       void fetchKeys();
-    } catch {
-      setActionError(t("api.deleteFailed"));
+    } catch (err) {
+      setActionError(
+        resolveMutationErrorMessage(err, t("api.deleteFailed"), t),
+      );
     }
   };
 

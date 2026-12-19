@@ -17,6 +17,7 @@ import {
   IconX,
 } from "../../icons";
 import { useT } from "../../i18n/shared";
+import { useRoleGate } from "../../role-context";
 import { Trans } from "../../i18n/provider";
 import { modelLabel } from "../../model-display";
 import {
@@ -46,6 +47,7 @@ export default function SubagentsWorkspace({
   onSave,
 }: SubagentsWorkspaceProps) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -54,12 +56,14 @@ export default function SubagentsWorkspace({
 
   const featuredFiltered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return chosen.filter(m => !q || m.toLowerCase().includes(q));
+    return chosen.filter((m) => !q || m.toLowerCase().includes(q));
   }, [chosen, query]);
 
   const availableFiltered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return available.filter(m => !chosenSet.has(m) && (!q || m.toLowerCase().includes(q)));
+    return available.filter(
+      (m) => !chosenSet.has(m) && (!q || m.toLowerCase().includes(q)),
+    );
   }, [available, chosenSet, query]);
 
   const selectedIndex = selected ? chosen.indexOf(selected) : -1;
@@ -68,42 +72,58 @@ export default function SubagentsWorkspace({
   return (
     <div className="subagents-workspace-shell">
       <div className="subagents-workspace-root">
-        <aside className="subagents-workspace-rail" aria-label={t("nav.subagents")}>
+        <aside
+          className="subagents-workspace-rail"
+          aria-label={t("nav.subagents")}
+        >
           <div className="subagents-workspace-rail-header">
-            <span className="subagents-workspace-rail-title">{t("nav.subagents")}</span>
-            <span className="subagents-workspace-rail-count">{chosen.length}/{FEATURED_MAX}</span>
+            <span className="subagents-workspace-rail-title">
+              {t("nav.subagents")}
+            </span>
+            <span className="subagents-workspace-rail-count">
+              {chosen.length}/{FEATURED_MAX}
+            </span>
           </div>
           <div className="subagents-workspace-rail-search configure-workspace-search">
-            <IconSearch className="configure-workspace-search-icon" aria-hidden="true" />
+            <IconSearch
+              className="configure-workspace-search-icon"
+              aria-hidden="true"
+            />
             <input
               className="input"
               value={query}
-              onChange={e => setQuery(e.target.value)}
+              onChange={(e) => setQuery(e.target.value)}
               placeholder={t("sub.search")}
               aria-label={t("sub.search")}
             />
           </div>
           <div className="subagents-workspace-rail-list ocx-reveal-list">
-            {featuredFiltered.length === 0 && availableFiltered.length === 0 && (
-              <Empty className="subagents-workspace-rail-empty">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <IconBot aria-hidden="true" />
-                  </EmptyMedia>
-                  <EmptyTitle>{t("sub.noModels")}</EmptyTitle>
-                </EmptyHeader>
-              </Empty>
-            )}
+            {featuredFiltered.length === 0 &&
+              availableFiltered.length === 0 && (
+                <Empty className="subagents-workspace-rail-empty">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <IconBot aria-hidden="true" />
+                    </EmptyMedia>
+                    <EmptyTitle>{t("sub.noModels")}</EmptyTitle>
+                  </EmptyHeader>
+                </Empty>
+              )}
             {featuredFiltered.length > 0 && (
               <div className="subagents-workspace-rail-group">
                 <div className="subagents-workspace-rail-group-head">
                   <span>{t("sub.featured")}</span>
-                  <span className="subagents-workspace-rail-group-count">{featuredFiltered.length}</span>
+                  <span className="subagents-workspace-rail-group-count">
+                    {featuredFiltered.length}
+                  </span>
                 </div>
-                {featuredFiltered.map(m => {
+                {featuredFiltered.map((m) => {
                   const priority = chosen.indexOf(m) + 1;
                   return (
-                    <div key={m} className={`subagents-workspace-rail-row${selected === m ? " subagents-workspace-rail-row--selected" : ""}`}>
+                    <div
+                      key={m}
+                      className={`subagents-workspace-rail-row${selected === m ? " subagents-workspace-rail-row--selected" : ""}`}
+                    >
                       <button
                         type="button"
                         className="subagents-workspace-rail-row-main"
@@ -111,14 +131,18 @@ export default function SubagentsWorkspace({
                         aria-current={selected === m ? "true" : undefined}
                       >
                         <span className="swi-rail-priority">{priority}</span>
-                        <span className="subagents-workspace-rail-name">{modelLabel(m)}</span>
+                        <span className="subagents-workspace-rail-name">
+                          {modelLabel(m)}
+                        </span>
                       </button>
                       <button
                         type="button"
                         className="subagents-workspace-rail-toggle subagents-workspace-rail-toggle--on"
                         onClick={() => onToggle(m)}
                         disabled={busy}
-                        aria-label={t("sub.workspace.removeFromFeatured", { m })}
+                        aria-label={t("sub.workspace.removeFromFeatured", {
+                          m,
+                        })}
                         title={t("sub.workspace.removeFromFeatured", { m })}
                       >
                         <IconCheck style={{ width: 14, height: 14 }} />
@@ -132,10 +156,15 @@ export default function SubagentsWorkspace({
               <div className="subagents-workspace-rail-group">
                 <div className="subagents-workspace-rail-group-head">
                   <span>{t("sub.workspace.allModels")}</span>
-                  <span className="subagents-workspace-rail-group-count">{availableFiltered.length}</span>
+                  <span className="subagents-workspace-rail-group-count">
+                    {availableFiltered.length}
+                  </span>
                 </div>
-                {availableFiltered.map(m => (
-                  <div key={m} className={`subagents-workspace-rail-row${selected === m ? " subagents-workspace-rail-row--selected" : ""}`}>
+                {availableFiltered.map((m) => (
+                  <div
+                    key={m}
+                    className={`subagents-workspace-rail-row${selected === m ? " subagents-workspace-rail-row--selected" : ""}`}
+                  >
                     <button
                       type="button"
                       className="subagents-workspace-rail-row-main"
@@ -143,15 +172,23 @@ export default function SubagentsWorkspace({
                       aria-current={selected === m ? "true" : undefined}
                     >
                       <span className="swi-rail-priority" aria-hidden="true" />
-                      <span className="subagents-workspace-rail-name">{modelLabel(m)}</span>
+                      <span className="subagents-workspace-rail-name">
+                        {modelLabel(m)}
+                      </span>
                     </button>
                     <button
                       type="button"
                       className={`subagents-workspace-rail-toggle${full || busy ? " subagents-workspace-rail-toggle--disabled" : ""}`}
-                      onClick={() => { if (!full && !busy) onToggle(m); }}
+                      onClick={() => {
+                        if (!full && !busy) onToggle(m);
+                      }}
                       disabled={full || busy}
                       aria-label={t("sub.workspace.addToFeatured", { m })}
-                      title={full ? t("sub.workspace.featuredFull") : t("sub.workspace.addToFeatured", { m })}
+                      title={
+                        full
+                          ? t("sub.workspace.featuredFull")
+                          : t("sub.workspace.addToFeatured", { m })
+                      }
                     >
                       <IconPlus style={{ width: 14, height: 14 }} />
                     </button>
@@ -162,15 +199,24 @@ export default function SubagentsWorkspace({
           </div>
         </aside>
 
-        <section className="subagents-workspace-main" aria-label={t("sub.workspace.mainAria")}>
+        <section
+          className="subagents-workspace-main"
+          aria-label={t("sub.workspace.mainAria")}
+        >
           {selected ? (
             <div className="swi-detail">
-              <button type="button" className="swi-detail-back" onClick={() => setSelected(null)}>
+              <button
+                type="button"
+                className="swi-detail-back"
+                onClick={() => setSelected(null)}
+              >
                 <IconChevron className="swi-detail-back-chevron" />
                 {t("modal.back")}
               </button>
               <div className="swi-detail-head">
-                <span className="swi-detail-icon"><IconBot style={{ width: 24, height: 24 }} /></span>
+                <span className="swi-detail-icon">
+                  <IconBot style={{ width: 24, height: 24 }} />
+                </span>
                 <h2 className="swi-detail-title">{modelLabel(selected)}</h2>
               </div>
 
@@ -178,28 +224,56 @@ export default function SubagentsWorkspace({
                 <dl className="swi-detail-kv">
                   <div className="swi-detail-kv-row">
                     <dt>{t("sub.workspace.selector")}</dt>
-                    <dd><code>{selected}</code></dd>
+                    <dd>
+                      <code>{selected}</code>
+                    </dd>
                   </div>
                   <div className="swi-detail-kv-row">
                     <dt>{t("sub.workspace.priority")}</dt>
-                    <dd>{selectedIsFeatured ? selectedIndex + 1 : t("sub.workspace.notFeatured")}</dd>
+                    <dd>
+                      {selectedIsFeatured
+                        ? selectedIndex + 1
+                        : t("sub.workspace.notFeatured")}
+                    </dd>
                   </div>
                 </dl>
               </div>
 
               <div className="swi-detail-section">
-                <h3 className="swi-detail-section-title">{t("sub.featured")}</h3>
+                <h3 className="swi-detail-section-title">
+                  {t("sub.featured")}
+                </h3>
                 <div className="swi-detail-actions">
                   {selectedIsFeatured ? (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => onToggle(selected)} disabled={busy}>
-                      <IconX /> {t("sub.workspace.removeFromFeatured", { m: selected })}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => onToggle(selected)}
+                      disabled={busy}
+                    >
+                      <IconX />{" "}
+                      {t("sub.workspace.removeFromFeatured", { m: selected })}
                     </button>
                   ) : (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => onToggle(selected)} disabled={full || busy}>
-                      <IconPlus /> {full ? t("sub.workspace.featuredFull") : t("sub.workspace.addToFeatured", { m: selected })}
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => onToggle(selected)}
+                      disabled={full || busy}
+                    >
+                      <IconPlus />{" "}
+                      {full
+                        ? t("sub.workspace.featuredFull")
+                        : t("sub.workspace.addToFeatured", { m: selected })}
                     </button>
                   )}
-                  <button type="button" className="btn btn-primary" onClick={onSave} disabled={busy}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={onSave}
+                    disabled={busy || ownerGate.disabled}
+                    title={ownerGate.reason}
+                  >
                     {t("common.save")}
                   </button>
                 </div>
@@ -209,11 +283,15 @@ export default function SubagentsWorkspace({
             <>
               <div className="swi-featured-head">
                 <h2 className="swi-featured-title">{t("sub.featured")}</h2>
-                <span className="swi-featured-count">{chosen.length}/{FEATURED_MAX}</span>
+                <span className="swi-featured-count">
+                  {chosen.length}/{FEATURED_MAX}
+                </span>
               </div>
               <p className="swi-featured-hint">
                 <IconInfo width={15} height={15} aria-hidden="true" />
-                <span><Trans k="sub.orderHint" cmd="spawn_agent" /></span>
+                <span>
+                  <Trans k="sub.orderHint" cmd="spawn_agent" />
+                </span>
               </p>
 
               {chosen.length === 0 ? (
@@ -232,13 +310,32 @@ export default function SubagentsWorkspace({
                       <span className="swi-featured-pos">{i + 1}</span>
                       <span className="swi-featured-name">{modelLabel(m)}</span>
                       <span className="swi-featured-actions">
-                        <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => onMove(i, -1)} disabled={busy || i === 0} aria-label={t("sub.moveUp", { m })}>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon btn-sm"
+                          onClick={() => onMove(i, -1)}
+                          disabled={busy || i === 0}
+                          aria-label={t("sub.moveUp", { m })}
+                        >
                           <IconArrowUp />
                         </button>
-                        <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => onMove(i, 1)} disabled={busy || i === chosen.length - 1} aria-label={t("sub.moveDown", { m })}>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon btn-sm"
+                          onClick={() => onMove(i, 1)}
+                          disabled={busy || i === chosen.length - 1}
+                          aria-label={t("sub.moveDown", { m })}
+                        >
                           <IconArrowDown />
                         </button>
-                        <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => onToggle(m)} disabled={busy} aria-label={t("sub.removeAria", { m })} style={{ color: "var(--red)" }}>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon btn-sm"
+                          onClick={() => onToggle(m)}
+                          disabled={busy}
+                          aria-label={t("sub.removeAria", { m })}
+                          style={{ color: "var(--red)" }}
+                        >
                           <IconX />
                         </button>
                       </span>
@@ -248,7 +345,18 @@ export default function SubagentsWorkspace({
               )}
 
               <div className="swi-save-row">
-                <button type="button" className="btn btn-primary" onClick={onSave} disabled={busy}>{t("common.save")}</button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={onSave}
+                  disabled={busy || ownerGate.disabled}
+                  title={ownerGate.reason}
+                >
+                  {t("common.save")}
+                </button>
+                {!ownerGate.allowed && ownerGate.reason && (
+                  <span className="role-gate-hint">{ownerGate.reason}</span>
+                )}
               </div>
             </>
           )}

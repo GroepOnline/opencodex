@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { useI18n, type TKey } from "../i18n/shared";
-import { recommendedStartupCommand, startupRiskDetailKey } from "../startup-health-ui";
+import { useRoleGate } from "../role-context";
+import {
+  recommendedStartupCommand,
+  startupRiskDetailKey,
+} from "../startup-health-ui";
 import { IconAlert, IconCheck, IconChevron, IconPower } from "../icons";
 import { Panel, PanelHeader } from "../components/primitives/panel";
 import {
@@ -11,12 +15,9 @@ import {
   CollapsibleGroupToggle,
 } from "../components/primitives/collapsible-group";
 import { StatGroup } from "../components/primitives/stat";
-import type {
-  StartupHealthData,
-  StartupInstallAction,
-  TrayStatusData,
-} from "./startup-shared";
+import type { StartupHealthData, StartupInstallAction } from "./startup-shared";
 import { PROTECTION_KEYS, STATUS_KEYS, SUMMARY_KEYS } from "./startup-shared";
+export { StartupTraySection } from "./startup-tray-section";
 
 function StartupStateBadge({
   ok,
@@ -150,6 +151,7 @@ export function StartupDetailsSection({
   ) => void;
 }) {
   const { t } = useI18n();
+  const ownerGate = useRoleGate("owner");
   // Repair only rewrites stale assets — conflict/disabled need uninstall/reinstall, not repair.
   const serviceNeedsRepair =
     data.serviceSupported &&
@@ -157,7 +159,8 @@ export function StartupDetailsSection({
     data.serviceStale &&
     !data.serviceConflict;
   const shimNeedsRepair = data.shimInstalled && !data.shimHealthy;
-  const actionsDisabled = installBusy !== null || failed || loading;
+  const actionsDisabled =
+    installBusy !== null || failed || loading || ownerGate.disabled;
   const detailsTitleId = "startup-details-title";
 
   return (
@@ -298,120 +301,6 @@ export function StartupDetailsSection({
   );
 }
 
-export function StartupTraySection({
-  tray,
-  trayLoading,
-  trayError,
-  trayBusy,
-  onTrayAction,
-}: {
-  tray: TrayStatusData | null;
-  trayLoading: boolean;
-  trayError: boolean;
-  trayBusy: boolean;
-  onTrayAction: (action: "install" | "start" | "stop" | "uninstall") => void;
-}) {
-  const { t } = useI18n();
-  const trayTitleId = "startup-tray-title";
-
-  return (
-    <Panel className="panel startup-actions" titleId={trayTitleId}>
-      <PanelHeader
-        titleId={trayTitleId}
-        title={t("startup.tray.title")}
-        actions={<IconPower />}
-      />
-      <p className="muted">{t("startup.tray.hint")}</p>
-      <div className="startup-detail-row">
-        <div>
-          <strong>{t("startup.tray.login")}</strong>
-          <span>{t("startup.tray.notProtection")}</span>
-        </div>
-        {trayLoading || trayError || !tray ? (
-          <span className="badge badge-amber">
-            {t(
-              trayLoading ? "startup.tray.loading" : "startup.tray.unavailable",
-            )}
-          </span>
-        ) : (
-          <StartupStateBadge
-            ok={tray.running && !tray.stale}
-            yes={t("startup.tray.running")}
-            no={t(
-              tray.stale
-                ? "startup.tray.stale"
-                : tray.installed
-                  ? "startup.tray.stopped"
-                  : "startup.tray.notInstalled",
-            )}
-          />
-        )}
-      </div>
-      <div className="startup-tray-buttons">
-        {!trayLoading &&
-          !trayError &&
-          tray &&
-          !tray.installed &&
-          !tray.stale && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={trayBusy}
-              onClick={() => onTrayAction("install")}
-            >
-              {t("startup.tray.install")}
-            </button>
-          )}
-        {!trayLoading &&
-          !trayError &&
-          tray?.installed &&
-          !tray.stale &&
-          !tray.running && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={trayBusy}
-              onClick={() => onTrayAction("start")}
-            >
-              {t("startup.tray.start")}
-            </button>
-          )}
-        {!trayLoading && !trayError && tray?.running && !tray.stale && (
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={trayBusy}
-            onClick={() => onTrayAction("stop")}
-          >
-            {t("startup.tray.stop")}
-          </button>
-        )}
-        {!trayLoading &&
-          !trayError &&
-          tray &&
-          (tray.installed || tray.stale) && (
-            <button
-              type="button"
-              className="btn btn-danger"
-              disabled={trayBusy}
-              onClick={() => {
-                if (window.confirm(t("startup.tray.uninstall")))
-                  onTrayAction("uninstall");
-              }}
-            >
-              {t("startup.tray.uninstall")}
-            </button>
-          )}
-      </div>
-      {(trayError || tray?.stale) && (
-        <div className="notice notice-warn startup-tray-error" role="alert">
-          {t("startup.tray.error")}
-        </div>
-      )}
-    </Panel>
-  );
-}
-
 export function StartupRecoverySection({
   data,
   copied,
@@ -439,71 +328,85 @@ export function StartupRecoverySection({
           expanded={open}
           onClick={() => setOpen((current) => !current)}
         >
-          <IconChevron className="ocx-chevron" width={15} height={15} aria-hidden="true" />
+          <IconChevron
+            className="ocx-chevron"
+            width={15}
+            height={15}
+            aria-hidden="true"
+          />
           <CollapsibleGroupName>{t("startup.recovery")}</CollapsibleGroupName>
         </CollapsibleGroupToggle>
       </CollapsibleGroupHead>
       {open ? (
         <div id="startup-recovery-body" className="ocx-group-body">
-          <Panel className="panel startup-actions" titleId="startup-recovery-panel">
+          <Panel
+            className="panel startup-actions"
+            titleId="startup-recovery-panel"
+          >
             <p className="muted">
-              {t(data.routingKind === "custom-local" ? "startup.riskDetailCustomLocal" : "startup.recoveryHint")}
+              {t(
+                data.routingKind === "custom-local"
+                  ? "startup.riskDetailCustomLocal"
+                  : "startup.recoveryHint",
+              )}
             </p>
             {data.routingKind !== "custom-local" && (
               <div className="startup-command-list">
-              {data.serviceSupported && (
+                {data.serviceSupported && (
+                  <div className="startup-command-row">
+                    <div>
+                      <strong>{t("startup.command.service")}</strong>
+                      <code>{data.commands.installService}</code>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => onCopy(data.commands.installService)}
+                    >
+                      {copied === data.commands.installService
+                        ? t("startup.copied")
+                        : t("startup.copy")}
+                    </button>
+                  </div>
+                )}
                 <div className="startup-command-row">
                   <div>
-                    <strong>{t("startup.command.service")}</strong>
-                    <code>{data.commands.installService}</code>
+                    <strong>{t("startup.command.shim")}</strong>
+                    <code>{data.commands.installShim}</code>
                   </div>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
-                    onClick={() => onCopy(data.commands.installService)}
+                    onClick={() => onCopy(data.commands.installShim)}
                   >
-                    {copied === data.commands.installService
+                    {copied === data.commands.installShim
                       ? t("startup.copied")
                       : t("startup.copy")}
                   </button>
                 </div>
-              )}
-              <div className="startup-command-row">
-                <div>
-                  <strong>{t("startup.command.shim")}</strong>
-                  <code>{data.commands.installShim}</code>
+                <div className="startup-command-row">
+                  <div>
+                    <strong>{t("startup.command.native")}</strong>
+                    <code>{data.commands.restoreNative}</code>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => onCopy(data.commands.restoreNative)}
+                  >
+                    {copied === data.commands.restoreNative
+                      ? t("startup.copied")
+                      : t("startup.copy")}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => onCopy(data.commands.installShim)}
-                >
-                  {copied === data.commands.installShim
-                    ? t("startup.copied")
-                    : t("startup.copy")}
-                </button>
-              </div>
-              <div className="startup-command-row">
-                <div>
-                  <strong>{t("startup.command.native")}</strong>
-                  <code>{data.commands.restoreNative}</code>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => onCopy(data.commands.restoreNative)}
-                >
-                  {copied === data.commands.restoreNative
-                    ? t("startup.copied")
-                    : t("startup.copy")}
-                </button>
-              </div>
               </div>
             )}
             {recommended && (
-              <div className="notice notice-warn startup-action-notice" role="alert">
-                <IconPower />{" "}
-                {t("startup.recommended", { cmd: recommended })}
+              <div
+                className="notice notice-warn startup-action-notice"
+                role="alert"
+              >
+                <IconPower /> {t("startup.recommended", { cmd: recommended })}
               </div>
             )}
           </Panel>

@@ -1,4 +1,5 @@
 import { useT } from "../i18n/shared";
+import { useRoleGate } from "../role-context";
 import { IconAlert, IconPause, IconPlay, IconX } from "../icons";
 import { displayAccountId } from "../lib/privacy";
 import type { CodexAccountEntry } from "./codex-account-pool-types";
@@ -52,6 +53,8 @@ export function CodexAccountPoolCards({
   doctorCopyOutcomeFor?: (accountId: string) => "copied" | "unavailable" | null;
 }) {
   const t = useT();
+  const operatorGate = useRoleGate("operator");
+  const ownerGate = useRoleGate("owner");
   const isNext = (account: CodexAccountEntry) =>
     !account.paused && activeId === account.id;
 
@@ -124,6 +127,9 @@ export function CodexAccountPoolCards({
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm codex-account-switch"
+                  disabled={!operatorGate.allowed}
+                  aria-disabled={!operatorGate.allowed || undefined}
+                  title={operatorGate.reason ?? undefined}
                   onClick={() => onSwitch(a)}
                 >
                   {switchActionLabel}
@@ -132,8 +138,10 @@ export function CodexAccountPoolCards({
               <button
                 type="button"
                 className={`btn btn-sm ${showReauth ? "btn-primary" : "btn-ghost"} codex-auth-action-btn`}
+                disabled={!ownerGate.allowed}
+                aria-disabled={!ownerGate.allowed || undefined}
                 onClick={() => onReauth(a.id)}
-                title={t("codexAuth.reauthenticate")}
+                title={ownerGate.reason ?? t("codexAuth.reauthenticate")}
               >
                 {t("codexAuth.reauthenticate")}
               </button>
@@ -152,8 +160,12 @@ export function CodexAccountPoolCards({
                 type="button"
                 className="btn btn-sm btn-ghost codex-auth-action-btn"
                 onClick={() => onTogglePause(a)}
-                disabled={pauseBusy}
-                title={a.paused ? t("codexAuth.pausedHint") : undefined}
+                disabled={pauseBusy || !operatorGate.allowed}
+                aria-disabled={!operatorGate.allowed || undefined}
+                title={
+                  operatorGate.reason ??
+                  (a.paused ? t("codexAuth.pausedHint") : undefined)
+                }
                 aria-label={
                   a.paused
                     ? `${t("codexAuth.resume")}. ${t("codexAuth.pausedHint")}`
@@ -170,6 +182,9 @@ export function CodexAccountPoolCards({
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
+                disabled={!ownerGate.allowed}
+                aria-disabled={!ownerGate.allowed || undefined}
+                title={ownerGate.reason ?? undefined}
                 onClick={() => void onEditAlias(a)}
               >
                 {t("prov.editAlias")}
@@ -178,7 +193,9 @@ export function CodexAccountPoolCards({
                 type="button"
                 className="btn-icon btn-icon-danger card-right"
                 aria-label={`${t("common.remove")} — ${a.email}`}
-                title={`${t("common.remove")} — ${a.email}`}
+                title={ownerGate.reason ?? `${t("common.remove")} — ${a.email}`}
+                disabled={!ownerGate.allowed}
+                aria-disabled={!ownerGate.allowed || undefined}
                 onClick={(e) => {
                   e.stopPropagation();
                   void onRemove(a.id);

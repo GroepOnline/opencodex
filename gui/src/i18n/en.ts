@@ -68,10 +68,22 @@ export const en = {
   "app.logoAria": "opencodex logo",
   "app.skipToContent": "Skip to content",
   "session.signedInAs": "Signed in as {email}",
+  "session.signedInAsWithRole": "Signed in as {email} ({role})",
   "session.signedInViaChefGroep": "Signed in via ChefGroep Auth",
   "session.signedInViaCloudflare": "Signed in via Cloudflare Access",
   "session.accountMenu": "Account menu for {email}",
+  "session.accountMenuWithRole": "Account menu for {email} ({role})",
+  "session.roleLabel": "Role: {role}",
   "session.signOut": "Sign out",
+  "rbac.role.viewer": "Viewer",
+  "rbac.role.operator": "Operator",
+  "rbac.role.owner": "Owner",
+  "rbac.requiresRole": "Requires {role} role",
+  "rbac.insufficientRole":
+    "Permission denied: requires {required} role (your role is {current}).",
+  "rbac.insufficientRoleUnknown":
+    "Permission denied: requires {required} role.",
+  "ops.cacheClearFailed": "Could not clear response cache.",
   "session.expiredBanner":
     "Your ChefGroep Auth session expired. Sign in again to continue.",
   "session.signInAgain": "Sign in again",

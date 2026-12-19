@@ -15,6 +15,7 @@ import {
 import type { CodexAccountEntry } from "./codex-account-pool-types";
 import type { CodexAccountModeState } from "../codex-multi-state";
 import type { TFn } from "../i18n/shared";
+import { useRoleGate } from "../role-context";
 import {
   doctorCopyButtonLabel,
   formatOAuthHealthLabel,
@@ -55,6 +56,7 @@ export function CodexAccountPoolMainCard({
   onCopyDoctor?: (accountId: string) => void;
   doctorCopyOutcomeFor?: (accountId: string) => "copied" | "unavailable" | null;
 }) {
+  const operatorGate = useRoleGate("operator");
   const mainFallbackLabel = t("codexAuth.codexApp");
   const mainId = main?.id ?? "__main__";
   const mainSwitchEntry: CodexAccountEntry = {
@@ -133,6 +135,9 @@ export function CodexAccountPoolMainCard({
           <button
             type="button"
             className="btn btn-ghost btn-sm codex-account-switch"
+            disabled={!operatorGate.allowed}
+            aria-disabled={!operatorGate.allowed || undefined}
+            title={operatorGate.reason ?? undefined}
             onClick={() => onSwitch(mainSwitchEntry)}
           >
             {switchActionLabel}
@@ -154,8 +159,12 @@ export function CodexAccountPoolMainCard({
             type="button"
             className="btn btn-sm btn-ghost codex-auth-action-btn"
             onClick={() => onTogglePause(mainSwitchEntry)}
-            disabled={pauseBusy}
-            title={main.paused ? t("codexAuth.pausedHint") : undefined}
+            disabled={pauseBusy || !operatorGate.allowed}
+            aria-disabled={!operatorGate.allowed || undefined}
+            title={
+              operatorGate.reason ??
+              (main.paused ? t("codexAuth.pausedHint") : undefined)
+            }
             aria-label={
               main.paused
                 ? `${t("codexAuth.resume")}. ${t("codexAuth.pausedHint")}`
@@ -220,6 +229,7 @@ export function CodexAccountPoolPageHead({
   onRefresh: () => void;
   onPauseExhausted: () => void;
 }) {
+  const operatorGate = useRoleGate("operator");
   const actions = (
     <>
       <span
@@ -233,7 +243,14 @@ export function CodexAccountPoolPageHead({
         type="button"
         className="btn btn-sm btn-ghost codex-auth-action-btn"
         onClick={onPauseExhausted}
-        disabled={refreshingQuota || pausingExhausted || !!pauseBusy}
+        disabled={
+          refreshingQuota ||
+          pausingExhausted ||
+          !!pauseBusy ||
+          !operatorGate.allowed
+        }
+        aria-disabled={!operatorGate.allowed || undefined}
+        title={operatorGate.reason ?? undefined}
       >
         <IconPause width={15} />{" "}
         {pausingExhausted

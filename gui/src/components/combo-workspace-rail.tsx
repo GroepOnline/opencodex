@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { ComboItem } from "../combo-workspace-data";
 import { IconChevron, IconPlus, IconSearch, IconShuffle } from "../icons";
 import { useT, type TKey } from "../i18n/shared";
+import { useRoleGate } from "../role-context";
 import {
   Empty,
   EmptyDescription,
@@ -26,6 +27,7 @@ export function ComboWorkspaceRailHeader({
   onAdd: () => void;
 }) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   return (
     <div className="combos-workspace-rail-header">
       <div>
@@ -35,6 +37,8 @@ export function ComboWorkspaceRailHeader({
       <button
         type="button"
         className="btn btn-primary btn-sm"
+        disabled={ownerGate.disabled}
+        title={ownerGate.reason}
         onClick={onAdd}
         aria-label={t("cws.add")}
       >
