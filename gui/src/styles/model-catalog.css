@@ -365,19 +365,6 @@
   transform: scaleX(1);
   opacity: 0.65;
 }
-.matrix-mark {
-  flex: none;
-  fill: currentColor;
-}
-.matrix-mark circle {
-  opacity: 0.3;
-}
-.matrix-mark circle[data-ring="0"] {
-  opacity: 0.85;
-}
-.matrix-mark circle[data-ring="1"] {
-  opacity: 0.55;
-}
 .model-inspector-identifier-head {
   display: flex;
   align-items: center;
@@ -425,20 +412,6 @@
   }
   .model-inspector-identifier:has(button:focus-visible)::after {
     transition: none;
-  }
-  .matrix-mark circle {
-    animation: matrix-arrive 600ms ease-out backwards;
-  }
-  .matrix-mark circle[data-ring="1"] {
-    animation-delay: 110ms;
-  }
-  .matrix-mark circle[data-ring="2"] {
-    animation-delay: 220ms;
-  }
-  @keyframes matrix-arrive {
-    from {
-      opacity: 0;
-    }
   }
   .model-inspector.is-populated .model-inspector-heading {
     animation: model-detail-in 140ms ease-out;
