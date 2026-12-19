@@ -1,10 +1,19 @@
 import { existsSync, readFileSync } from "node:fs";
+import { codexProviderNamespaceKey } from "../codex/account-namespace-match";
 import type { OcxConfig } from "../types";
 import {
+  backupInvalidConfig,
   normalizePersistedClaudeCode,
   readConfigDiagnostics,
 } from "./diagnostics";
 import { getConfigPath } from "./paths";
+import {
+  readPersistedServerBinding,
+  type PersistedServerBinding,
+} from "./reconcile-server-binding";
+import { refineConfigSchema } from "./schema-refinements";
+import { providerConfigSchema } from "./schemas";
+import { hasOwnProvider, isValidProviderName } from "./validators";
 
 // ---------------------------------------------------------------------------
 // Hand-edit protection for the `claudeCode` subtree (devlog 260726_claude_auth_auto/040 H1).
@@ -23,6 +32,8 @@ import { getConfigPath } from "./paths";
  * against, or a later stale save would masquerade as "our own change".
  */
 const claudeCodeBaseline = new WeakMap<OcxConfig, unknown>();
+const providersBaseline = new WeakMap<OcxConfig, Record<string, unknown>>();
+const defaultProviderBaseline = new WeakMap<OcxConfig, string>();
 
 /**
  * The live config retains the address of the socket Bun actually opened, while
@@ -30,8 +41,6 @@ const claudeCodeBaseline = new WeakMap<OcxConfig, unknown>();
  * Keeping them separate prevents an unrelated live save from restoring a stale
  * externally exposed bind after OAuth adopted a newer loopback disk config.
  */
-type PersistedServerBinding = Pick<OcxConfig, "port" | "hostname">;
-
 const persistedLiveServerBinding = new WeakMap<
   OcxConfig,
   PersistedServerBinding
@@ -44,6 +53,11 @@ const persistedLiveServerBinding = new WeakMap<
  */
 export function armClaudeCodeBaseline(config: OcxConfig): void {
   claudeCodeBaseline.set(config, structuredClone(config.claudeCode));
+  providersBaseline.set(
+    config,
+    structuredClone(config.providers ?? {}) as Record<string, unknown>,
+  );
+  defaultProviderBaseline.set(config, config.defaultProvider);
 }
 
 /** Test seam only: is this instance armed? */
@@ -219,6 +233,15 @@ export function reconcileLiveConfigFromDisk(
     else config.claudeCode = structuredClone(persisted.claudeCode);
     claudeCodeBaseline.set(config, structuredClone(config.claudeCode));
   }
+  if (providersBaseline.has(config)) {
+    providersBaseline.set(
+      config,
+      structuredClone(persisted.providers ?? {}) as Record<string, unknown>,
+    );
+  }
+  if (defaultProviderBaseline.has(config)) {
+    defaultProviderBaseline.set(config, persisted.defaultProvider);
+  }
 }
 
 /** The literal file, with no schema merge or default injection. */
@@ -237,42 +260,128 @@ function readRawConfigJson(): Record<string, unknown> | undefined {
   }
 }
 
-/**
- * Read only schema-valid binding fields from the literal file. Missing fields mean
- * their schema defaults; malformed fields keep the last known persisted value.
- */
-function readPersistedServerBinding(
+interface PersistedProvidersRead {
+  providers: Record<string, unknown>;
+  skippedKeys: Set<string>;
+  hadInvalidRows: boolean;
+}
+
+function readPersistedProviders(
   raw: Record<string, unknown>,
-  baseline: PersistedServerBinding,
-): PersistedServerBinding {
-  const port =
-    raw.port === undefined
-      ? 10100
-      : typeof raw.port === "number" &&
-          Number.isInteger(raw.port) &&
-          raw.port >= 0 &&
-          raw.port <= 65535
-        ? raw.port
-        : baseline.port;
-  const hostname =
-    raw.hostname === undefined
-      ? undefined
-      : typeof raw.hostname === "string"
-        ? raw.hostname
-        : baseline.hostname;
-  return { port, ...(hostname !== undefined ? { hostname } : {}) };
+  validationConfig?: Pick<
+    OcxConfig,
+    "codexAccountNamespaces" | "codexAccounts"
+  >,
+): PersistedProvidersRead | undefined {
+  if (!isPlainConfigRecord(raw.providers)) return undefined;
+  const shapeValid: Record<string, unknown> = {};
+  const skippedKeys = new Set<string>();
+  let hadInvalidRows = false;
+  for (const [name, value] of Object.entries(raw.providers)) {
+    if (FORBIDDEN_CONFIG_KEYS.has(name) || !isValidProviderName(name)) {
+      skippedKeys.add(name);
+      hadInvalidRows = true;
+      continue;
+    }
+    const parsed = providerConfigSchema.safeParse(value);
+    if (!parsed.success) {
+      skippedKeys.add(name);
+      hadInvalidRows = true;
+      continue;
+    }
+    shapeValid[name] = parsed.data;
+  }
+
+  // Keep malformed rows out of the next save, but do not let one bad row discard
+  // unrelated valid hand edits. Validate the candidate set with the same semantic
+  // provider refinement used for normal config loading, then quarantine only the
+  // rows that own an issue.
+  const providerNames = Object.keys(shapeValid);
+  if (providerNames.length === 0) {
+    return { providers: {}, skippedKeys, hadInvalidRows };
+  }
+  const issues: { path?: unknown[] }[] = [];
+  const ctx = {
+    addIssue: (issue: { path?: unknown[] }) => {
+      issues.push(issue);
+    },
+  } as unknown as Parameters<typeof refineConfigSchema>[1];
+  refineConfigSchema(
+    {
+      providers: shapeValid as Record<
+        string,
+        Record<string, unknown> & { adapter: string; baseUrl: string }
+      >,
+      defaultProvider: providerNames[0]!,
+      ...(validationConfig?.codexAccountNamespaces !== undefined
+        ? {
+            codexAccountNamespaces: validationConfig.codexAccountNamespaces,
+          }
+        : {}),
+      ...(validationConfig?.codexAccounts !== undefined
+        ? { codexAccounts: validationConfig.codexAccounts }
+        : {}),
+    },
+    ctx,
+  );
+  const invalidProviders = new Set<string>();
+  for (const issue of issues) {
+    if (!Array.isArray(issue.path)) continue;
+    if (issue.path[0] === "providers" && typeof issue.path[1] === "string") {
+      invalidProviders.add(issue.path[1]);
+      continue;
+    }
+    // Namespace collisions are reported on the namespace key, not on the
+    // provider row. Attribute them back to the colliding hand-edited provider
+    // so that row is quarantined instead of being merged into an unbootable save.
+    if (
+      issue.path[0] === "codexAccountNamespaces" &&
+      typeof issue.path[1] === "string"
+    ) {
+      const namespaceKey = codexProviderNamespaceKey(issue.path[1]);
+      for (const name of Object.keys(shapeValid)) {
+        if (codexProviderNamespaceKey(name) === namespaceKey) {
+          invalidProviders.add(name);
+        }
+      }
+    }
+  }
+  const validated: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(shapeValid)) {
+    if (invalidProviders.has(name)) {
+      skippedKeys.add(name);
+      hadInvalidRows = true;
+    } else {
+      validated[name] = value;
+    }
+  }
+  return { providers: validated, skippedKeys, hadInvalidRows };
+}
+
+function readPersistedDefaultProvider(
+  raw: Record<string, unknown>,
+): string | undefined {
+  return typeof raw.defaultProvider === "string" &&
+    raw.defaultProvider.length > 0
+    ? raw.defaultProvider
+    : undefined;
 }
 
 /**
- * Reconcile claudeCode and persisted server binding prior to saving a LIVE server config.
+ * Reconcile claudeCode, providers, defaultProvider, and persisted server binding prior to saving a LIVE server config.
  */
 export function saveConfigWithLiveGuards(
   config: OcxConfig,
   writeConfig: (value: OcxConfig) => void,
 ): void {
   const bindingBaseline = persistedLiveServerBinding.get(config);
+  const providersGuardArmed = providersBaseline.has(config);
+  const defaultProviderGuardArmed = defaultProviderBaseline.has(config);
   const onDisk =
-    claudeCodeBaseline.has(config) || bindingBaseline
+    claudeCodeBaseline.has(config) ||
+    providersGuardArmed ||
+    defaultProviderGuardArmed ||
+    bindingBaseline
       ? readRawConfigJson()
       : undefined;
   if (claudeCodeBaseline.has(config)) {
@@ -285,6 +394,59 @@ export function saveConfigWithLiveGuards(
       const weChanged = !deepEqual(config.claudeCode, baseline);
       if (diskChanged && !weChanged) {
         config.claudeCode = persistedClaudeCode;
+      }
+    }
+  }
+  if (providersGuardArmed && onDisk !== undefined) {
+    if (
+      Object.hasOwn(onDisk, "providers") &&
+      !isPlainConfigRecord(onDisk.providers)
+    ) {
+      // A non-object providers hand edit is overwritten by the live save. Keep the
+      // literal pre-save file recoverable just like malformed provider rows.
+      backupInvalidConfig(getConfigPath());
+    }
+    const persistedProviders = readPersistedProviders(onDisk, config);
+    if (persistedProviders !== undefined) {
+      if (!isPlainConfigRecord(config.providers)) {
+        config.providers = {};
+      }
+      const baseline = providersBaseline.get(config)!;
+      const skippedKeys = new Set(persistedProviders.skippedKeys);
+      if (persistedProviders.hadInvalidRows) {
+        // Preserve the literal pre-save file before invalid rows are excluded from
+        // the rewritten config; otherwise a typo in a secret-bearing hand edit is
+        // silently unrecoverable. The backup helper writes a chmod-600 sibling.
+        backupInvalidConfig(getConfigPath());
+        // A malformed hand edit makes deletion intent ambiguous: valid additions and
+        // updates still merge, but missing baseline rows are preserved instead of
+        // being deleted as collateral damage.
+        for (const name of Object.keys(baseline)) {
+          if (!Object.hasOwn(persistedProviders.providers, name)) {
+            skippedKeys.add(name);
+          }
+        }
+      }
+      reconcileConfigRecord(
+        config.providers as unknown as Record<string, unknown>,
+        baseline,
+        persistedProviders.providers,
+        skippedKeys,
+      );
+    }
+  }
+  if (defaultProviderGuardArmed && onDisk !== undefined) {
+    const persistedDefaultProvider = readPersistedDefaultProvider(onDisk);
+    if (persistedDefaultProvider !== undefined) {
+      const baseline = defaultProviderBaseline.get(config)!;
+      const diskChanged = persistedDefaultProvider !== baseline;
+      const weChanged = config.defaultProvider !== baseline;
+      if (
+        diskChanged &&
+        !weChanged &&
+        hasOwnProvider(config.providers, persistedDefaultProvider)
+      ) {
+        config.defaultProvider = persistedDefaultProvider;
       }
     }
   }
@@ -307,5 +469,14 @@ export function saveConfigWithLiveGuards(
   }
   if (claudeCodeBaseline.has(config)) {
     claudeCodeBaseline.set(config, structuredClone(config.claudeCode));
+  }
+  if (providersGuardArmed) {
+    providersBaseline.set(
+      config,
+      structuredClone(config.providers ?? {}) as Record<string, unknown>,
+    );
+  }
+  if (defaultProviderGuardArmed) {
+    defaultProviderBaseline.set(config, config.defaultProvider);
   }
 }

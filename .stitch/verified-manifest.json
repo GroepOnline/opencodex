@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "858ec6c7bae612ac7c32ddf391c64171f152508e",
-  "headSha": "339a01b53b17e024dd885d0c4cecead1d4c1463a",
-  "treeSha": "2cf1ece70233a079ca88d11c45662933a93734b1",
+  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
+  "headSha": "6c10b239001e50c9623fdd7becd55d4bd66dff66",
+  "treeSha": "10d83141d5686ce0ba3b941ed31ea9affe2e4d15",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/access-vs-authentik.md",
@@ -169,6 +169,12 @@
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
