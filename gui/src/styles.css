@@ -1691,6 +1691,34 @@ select.input {
 .notice-err svg {
   color: var(--red);
 }
+.load-error-inline > span {
+  flex: 1;
+  min-width: 0;
+}
+.load-error-inline__content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.load-error-inline__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.load-error-inline__title {
+  font-weight: var(--weight-medium);
+}
+.load-error-inline__detail {
+  font-size: var(--text-caption);
+  opacity: 0.9;
+  overflow-wrap: anywhere;
+}
+.load-error-inline__retry {
+  flex-shrink: 0;
+}
 
 .h-section {
   font-size: var(--text-caption);

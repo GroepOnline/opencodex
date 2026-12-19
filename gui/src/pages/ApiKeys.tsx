@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Notice } from "../ui";
 import { useI18n, LOCALES } from "../i18n/shared";
 import { PageHeader, PageSubtitle } from "../components/primitives/page-header";
-import { readJsonIfOk, readJsonOrThrow } from "../fetch-json";
+import { LoadErrorState } from "../components/primitives/load-error-state";
+import { extractErrorMessage, readJsonOrThrow } from "../fetch-json";
 import {
   classifyExternalModel,
   externalModelFromAdminRow,
@@ -79,17 +79,19 @@ async function fetchPublicModelRows(
 /** Management catalog fallback: session-authenticated, filtered to callable rows. */
 async function fetchAdminModelRows(
   apiBase: string,
-): Promise<ExternalModelRow[] | null> {
+): Promise<{ rows: ExternalModelRow[] | null; error: string | null }> {
   try {
     const res = await fetch(`${apiBase}/api/models`);
-    if (!res.ok) return null;
-    const data = (await res.json()) as unknown;
-    if (!Array.isArray(data)) return null;
-    return data
-      .map((row) => externalModelFromAdminRow(row))
-      .filter((row): row is ExternalModelRow => row !== null);
-  } catch {
-    return null;
+    const data = await readJsonOrThrow<unknown>(res);
+    if (!Array.isArray(data)) return { rows: null, error: null };
+    return {
+      rows: data
+        .map((row) => externalModelFromAdminRow(row))
+        .filter((row): row is ExternalModelRow => row !== null),
+      error: null,
+    };
+  } catch (error) {
+    return { rows: null, error: extractErrorMessage(error) || null };
   }
 }
 
@@ -122,13 +124,20 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
     () => cachedKeys?.claudeCodeEnabled ?? true,
   );
   const [keysLoading, setKeysLoading] = useState(() => !cachedKeys);
+  const [keysFetching, setKeysFetching] = useState(false);
   const [keysLoadFailed, setKeysLoadFailed] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [keysLoadError, setKeysLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{
+    title: string;
+    detail?: string;
+  } | null>(null);
   const [models, setModels] = useState<ExternalModelRow[]>(
     () => cachedModels ?? [],
   );
   const [modelsLoading, setModelsLoading] = useState(() => !cachedModels);
+  const [modelsFetching, setModelsFetching] = useState(false);
   const [modelsLoadFailed, setModelsLoadFailed] = useState(false);
+  const [modelsLoadError, setModelsLoadError] = useState<string | null>(null);
   const [modelQuery, setModelQuery] = useState("");
   const [copiedModelId, setCopiedModelId] = useState<string | null>(null);
   const [modelTests, setModelTests] = useState<
@@ -139,14 +148,20 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const creatingRef = useRef(false);
+  const keysGenRef = useRef(0);
+  const modelsGenRef = useRef(0);
 
   const fetchKeys = useCallback(async () => {
+    const generation = ++keysGenRef.current;
+    setKeysFetching(true);
     try {
       const res = await fetch(`${apiBase}/api/keys`);
-      const data = await readJsonIfOk<KeysResponse>(res);
+      const data = await readJsonOrThrow<KeysResponse>(res);
+      if (generation !== keysGenRef.current) return;
       if (!data) {
         // Keep last-good keys/endpoints/Claude setting; only mark the refresh failed.
         setKeysLoadFailed(true);
+        setKeysLoadError(t("api.keysLoadFailed"));
         return;
       }
       const derived = deriveApiEndpoints(data.endpoint ?? "");
@@ -173,23 +188,37 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
         claudeCodeEnabled: nextClaude,
       });
       setKeysLoadFailed(false);
-    } catch {
+      setKeysLoadError(null);
+    } catch (error) {
+      if (generation !== keysGenRef.current) return;
       setKeysLoadFailed(true);
+      setKeysLoadError(extractErrorMessage(error, t("api.keysLoadFailed")));
     } finally {
-      setKeysLoading(false);
+      if (generation === keysGenRef.current) {
+        setKeysLoading(false);
+        setKeysFetching(false);
+      }
     }
-  }, [apiBase, keysCacheKey]);
+  }, [apiBase, keysCacheKey, t]);
 
   const fetchModels = useCallback(async () => {
+    const generation = ++modelsGenRef.current;
+    setModelsFetching(true);
     if (!hasModelsCacheRef.current) setModelsLoading(true);
-    setModelsLoadFailed(false);
     try {
-      const rawRows =
-        (await fetchPublicModelRows(apiBase)) ??
-        (await fetchAdminModelRows(apiBase));
+      const publicRows = await fetchPublicModelRows(apiBase);
+      let rawRows: ExternalModelRow[] | null = publicRows;
+      let loadDetail: string | null = null;
+      if (!rawRows) {
+        const adminResult = await fetchAdminModelRows(apiBase);
+        rawRows = adminResult.rows;
+        loadDetail = adminResult.error;
+      }
+      if (generation !== modelsGenRef.current) return;
       if (!rawRows) {
         if (!hasModelsCacheRef.current) setModels([]);
         setModelsLoadFailed(true);
+        setModelsLoadError(loadDetail ?? t("api.modelsLoadFailed"));
         return;
       }
       const rows = rawRows.toSorted((a, b) =>
@@ -197,14 +226,21 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
       );
       setModels(rows);
       hasModelsCacheRef.current = true;
+      setModelsLoadFailed(false);
+      setModelsLoadError(null);
       writeSessionListCache(modelsCacheKey, rows);
-    } catch {
+    } catch (error) {
+      if (generation !== modelsGenRef.current) return;
       if (!hasModelsCacheRef.current) setModels([]);
       setModelsLoadFailed(true);
+      setModelsLoadError(extractErrorMessage(error, t("api.modelsLoadFailed")));
     } finally {
-      setModelsLoading(false);
+      if (generation === modelsGenRef.current) {
+        setModelsLoading(false);
+        setModelsFetching(false);
+      }
     }
-  }, [apiBase, modelsCacheKey]);
+  }, [apiBase, modelsCacheKey, t]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -240,20 +276,20 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: effectiveName || "default" }),
       });
-      const data = await readJsonOrThrow<CreateKeyResponse>(
-        res,
-        t("api.createFailed"),
-      );
+      const data = await readJsonOrThrow<CreateKeyResponse>(res);
       if (typeof data?.key !== "string" || data.key.length === 0) {
-        setActionError(t("api.createFailed"));
+        setActionError({ title: t("api.createFailed") });
         return false;
       }
       setNewKey(data.key);
       setNewName("");
       void fetchKeys();
       return true;
-    } catch {
-      setActionError(t("api.createFailed"));
+    } catch (error) {
+      setActionError({
+        title: t("api.createFailed"),
+        detail: extractErrorMessage(error) || undefined,
+      });
       return false;
     } finally {
       creatingRef.current = false;
@@ -269,13 +305,13 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
       });
-      if (!res.ok) {
-        setActionError(t("api.deleteFailed"));
-        return;
-      }
+      await readJsonOrThrow(res);
       void fetchKeys();
-    } catch {
-      setActionError(t("api.deleteFailed"));
+    } catch (error) {
+      setActionError({
+        title: t("api.deleteFailed"),
+        detail: extractErrorMessage(error) || undefined,
+      });
     }
   };
 
@@ -368,14 +404,34 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
         {subtitleParts[2]}
       </PageSubtitle>
 
-      {(keysLoadFailed || actionError) && (
-        <Notice tone="err">{actionError ?? t("api.keysLoadFailed")}</Notice>
+      {actionError && (
+        <LoadErrorState
+          variant="inline"
+          title={actionError.title}
+          detail={actionError.detail}
+        />
+      )}
+      {keysLoadFailed && (
+        <LoadErrorState
+          variant="inline"
+          title={t("api.keysLoadFailed")}
+          detail={keysLoadError}
+          isRetrying={keysFetching}
+          onRetry={() => {
+            void fetchKeys();
+          }}
+        />
       )}
 
       <ApiKeysWorkspace
         keys={keys}
         keysLoading={keysLoading}
         keysLoadFailed={keysLoadFailed}
+        keysLoadError={keysLoadError}
+        isKeysRetrying={keysFetching}
+        onRetryKeys={() => {
+          void fetchKeys();
+        }}
         endpoints={endpoints}
         claudeCodeEnabled={claudeCodeEnabled}
         localeTag={localeTag}
@@ -386,6 +442,11 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
         filteredModels={filteredModels}
         modelsLoading={modelsLoading}
         modelsLoadFailed={modelsLoadFailed}
+        modelsLoadError={modelsLoadError}
+        isModelsRetrying={modelsFetching}
+        onRetryModels={() => {
+          void fetchModels();
+        }}
         modelQuery={modelQuery}
         copiedModelId={copiedModelId}
         modelTests={modelTests}

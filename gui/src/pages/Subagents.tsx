@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readJsonOrThrow } from "../fetch-json";
+import { extractErrorMessage, readJsonOrThrow } from "../fetch-json";
 import { Notice } from "../ui";
 import { useT } from "../i18n/shared";
 import { PageHeader } from "../components/primitives/page-header";
+import { LoadErrorState } from "../components/primitives/load-error-state";
 import { Spinner } from "../components/primitives/spinner";
 import SubagentsWorkspace, {
   FEATURED_MAX,
@@ -29,20 +30,25 @@ export default function Subagents({ apiBase }: { apiBase: string }) {
   );
   const [status, setStatus] = useState("");
   const [ok, setOk] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(() => Boolean(seedSubagents(cacheKey)));
   const [loading, setLoading] = useState(() => !seedSubagents(cacheKey));
+  const [fetching, setFetching] = useState(false);
   const [busy, setBusy] = useState(false);
   /** Sync guard: state-only `busy` can miss clicks before the disabled re-render commits. */
   const saveInFlight = useRef(false);
   const hasCacheRef = useRef(Boolean(seedSubagents(cacheKey)));
+  const hasFailedRef = useRef(false);
 
   const load = useCallback(async () => {
-    if (!hasCacheRef.current) setLoading(true);
+    setFetching(true);
+    if (!hasCacheRef.current && !hasFailedRef.current) setLoading(true);
     try {
       const res = await fetch(`${apiBase}/api/subagent-models`);
       const r = await readJsonOrThrow<{
         available?: string[];
         chosen?: string[];
-      }>(res, t("sub.loadFail"));
+      }>(res);
       if (!r) throw new Error(t("sub.loadFail"));
       const avail: string[] = r.available ?? [];
       const availSet = new Set(avail);
@@ -51,15 +57,17 @@ export default function Subagents({ apiBase }: { apiBase: string }) {
       );
       setAvailable(avail);
       setChosen(nextChosen);
+      setLoadError(null);
+      setLoaded(true);
+      hasFailedRef.current = false;
       hasCacheRef.current = true;
       writeSessionListCache(cacheKey, { available: avail, chosen: nextChosen });
-    } catch {
-      if (!hasCacheRef.current) {
-        setOk(false);
-        setStatus(t("sub.loadFail"));
-      }
+    } catch (error) {
+      hasFailedRef.current = true;
+      setLoadError(extractErrorMessage(error, t("sub.loadFail")));
     } finally {
       setLoading(false);
+      setFetching(false);
     }
   }, [apiBase, cacheKey, t]);
   useEffect(() => {
@@ -102,10 +110,7 @@ export default function Subagents({ apiBase }: { apiBase: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ models: chosen }),
       });
-      const d = await readJsonOrThrow<{ applied?: string[] }>(
-        r,
-        t("sub.saveFailed"),
-      );
+      const d = await readJsonOrThrow<{ applied?: string[] }>(r);
       const applied = d?.applied ?? chosen;
       if (d?.applied) setChosen(d.applied);
       writeSessionListCache(cacheKey, { available, chosen: applied });
@@ -113,11 +118,7 @@ export default function Subagents({ apiBase }: { apiBase: string }) {
       setStatus(t("sub.saved", { n: applied.length, cmd: "ocx sync" }));
     } catch (error) {
       setOk(false);
-      setStatus(
-        error instanceof Error && error.message
-          ? error.message
-          : t("sub.networkError"),
-      );
+      setStatus(extractErrorMessage(error, t("sub.networkError")));
     } finally {
       saveInFlight.current = false;
       setBusy(false);
@@ -126,26 +127,65 @@ export default function Subagents({ apiBase }: { apiBase: string }) {
 
   if (loading)
     return (
-      <div className="ocx-page-root" role="status" style={{ display: "flex", alignItems: "center", gap: 10, padding: 8 }}>
+      <div
+        className="ocx-page-root"
+        role="status"
+        style={{ display: "flex", alignItems: "center", gap: 10, padding: 8 }}
+      >
         <Spinner />
         {t("sub.loading")}
       </div>
     );
 
+  const coldLoadFailed = Boolean(loadError) && !loaded;
+
   return (
     <div className="ocx-page-root">
       <PageHeader title={t("nav.subagents")} />
-      {status && <Notice tone={ok ? "ok" : "err"}>{status}</Notice>}
-      <SubagentsWorkspace
-        available={available}
-        chosen={chosen}
-        busy={busy}
-        onToggle={toggle}
-        onMove={move}
-        onSave={() => {
-          void save();
-        }}
-      />
+      {coldLoadFailed ? (
+        <LoadErrorState
+          title={t("sub.loadFail")}
+          detail={loadError}
+          isRetrying={fetching}
+          onRetry={() => {
+            void load();
+          }}
+        />
+      ) : (
+        <>
+          {loadError && (
+            <LoadErrorState
+              variant="inline"
+              title={t("sub.loadFail")}
+              detail={loadError}
+              isRetrying={fetching}
+              onRetry={() => {
+                void load();
+              }}
+            />
+          )}
+          {status &&
+            (ok ? (
+              <Notice tone="ok">{status}</Notice>
+            ) : (
+              <LoadErrorState
+                variant="inline"
+                title={t("sub.saveFailed")}
+                detail={status}
+              />
+            ))}
+          <SubagentsWorkspace
+            available={available}
+            chosen={chosen}
+            busy={busy}
+            onToggle={toggle}
+            onMove={move}
+            onSave={() => {
+              void save();
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

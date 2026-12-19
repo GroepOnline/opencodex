@@ -8,7 +8,7 @@ import {
 } from "react";
 import { Notice } from "../ui";
 import { useI18n, useT, LOCALES } from "../i18n/shared";
-import { readJsonOrThrow } from "../fetch-json";
+import { extractErrorMessage, readJsonOrThrow } from "../fetch-json";
 import {
   readSessionListCache,
   writeSessionListCache,
@@ -24,6 +24,7 @@ import {
 } from "./claude-code-sections";
 import { serializeSidecarOverride } from "./claude-code-sidecar";
 import { PageHeader, PageSubtitle } from "../components/primitives/page-header";
+import { LoadErrorState } from "../components/primitives/load-error-state";
 import { Spinner } from "../components/primitives/spinner";
 import {
   formatCompactWindow,
@@ -57,22 +58,29 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
   );
   const [status, setStatus] = useState("");
   const [ok, setOk] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(
     () => !seedClaudeCode(cacheKey)?.state,
   );
+  const [fetching, setFetching] = useState(false);
   const [selectedSection, setSelectedSection] = useState("settings");
   const hasCacheRef = useRef(Boolean(seedClaudeCode(cacheKey)?.state));
+  const loadGenerationRef = useRef(0);
+  const inFlightRef = useRef(0);
 
   const load = useCallback(async () => {
+    const generation = ++loadGenerationRef.current;
+    inFlightRef.current += 1;
+    setFetching(true);
     if (!hasCacheRef.current) setLoading(true);
     try {
       const res = await fetch(`${apiBase}/api/claude-code`);
       const r = await readJsonOrThrow<
         ClaudeCodeState & { modelMap?: Record<string, string> }
-      >(res, t("claude.loadFail"));
+      >(res);
+      if (generation !== loadGenerationRef.current) return;
       if (!r) {
-        setOk(false);
-        setStatus(t("claude.loadFail"));
+        setLoadError(t("claude.loadFail"));
         return;
       }
       const nextState: ClaudeCodeState = {
@@ -99,19 +107,18 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
       }));
       setState(nextState);
       setRows(nextRows);
+      setLoadError(null);
       hasCacheRef.current = true;
       writeSessionListCache(cacheKey, { state: nextState, rows: nextRows });
     } catch (error) {
-      if (!hasCacheRef.current) {
-        setOk(false);
-        setStatus(
-          error instanceof Error && error.message
-            ? error.message
-            : t("claude.loadFail"),
-        );
-      }
+      if (generation !== loadGenerationRef.current) return;
+      setLoadError(extractErrorMessage(error, t("claude.loadFail")));
     } finally {
-      setLoading(false);
+      inFlightRef.current = Math.max(0, inFlightRef.current - 1);
+      if (inFlightRef.current === 0) {
+        setLoading(false);
+        setFetching(false);
+      }
     }
   }, [apiBase, cacheKey, t]);
 
@@ -182,21 +189,17 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
           visionSidecar: serializeSidecarOverride(state.visionSidecar),
         }),
       });
-      await readJsonOrThrow(r, t("claude.saveFailed"));
+      await readJsonOrThrow(r);
       setOk(true);
       setStatus(t("claude.saved"));
       await load();
     } catch (error) {
       setOk(false);
-      setStatus(
-        error instanceof Error && error.message
-          ? error.message
-          : t("claude.networkError"),
-      );
+      setStatus(extractErrorMessage(error, t("claude.networkError")));
     }
   };
 
-  if (loading)
+  if (loading && !state && !loadError)
     return (
       <div className="claudecode-workspace-shell ocx-page-root">
         <p className="muted">
@@ -205,7 +208,20 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
       </div>
     );
   if (!state)
-    return <Notice tone="err">{status || t("claude.loadFail")}</Notice>;
+    return (
+      <div className="claudecode-workspace-shell ocx-page-root">
+        <PageHeader title={t("claude.pageTitle")} />
+        <PageSubtitle>{t("claude.subtitle")}</PageSubtitle>
+        <LoadErrorState
+          title={t("claude.loadFail")}
+          detail={loadError ?? (status || undefined)}
+          isRetrying={fetching}
+          onRetry={() => {
+            void load();
+          }}
+        />
+      </div>
+    );
 
   const sections: Array<{ id: string; label: string; body: ReactNode }> = [
     {
@@ -275,7 +291,27 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
         }
       />
       <PageSubtitle>{t("claude.subtitle")}</PageSubtitle>
-      {status && <Notice tone={ok ? "ok" : "err"}>{status}</Notice>}
+      {loadError && (
+        <LoadErrorState
+          variant="inline"
+          title={t("claude.loadFail")}
+          detail={loadError}
+          isRetrying={fetching}
+          onRetry={() => {
+            void load();
+          }}
+        />
+      )}
+      {status &&
+        (ok ? (
+          <Notice tone="ok">{status}</Notice>
+        ) : (
+          <LoadErrorState
+            variant="inline"
+            title={t("claude.saveFailed")}
+            detail={status}
+          />
+        ))}
       <div className="claudecode-workspace-root">
         <aside
           className="claudecode-workspace-rail"
