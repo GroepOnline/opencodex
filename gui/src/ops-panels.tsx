@@ -10,8 +10,10 @@
  * deliberately slow (15s) to stay well under the CF edge rate limit that bit /api/* before.
  */
 import { useEffect, useMemo, useState } from "react";
+import { useKeyedClientResource } from "./client-resource";
 import { formatCountdown } from "./format-countdown";
 import { useI18n } from "./i18n/shared";
+import { roleSatisfies, useManagementRole } from "./management-role";
 import { StatStrip, StatStripItem } from "./components/primitives/stat-strip";
 
 /** Slow poll — CF edge used to 1015 at 100/min on /api/*; keep headroom for other tabs. */
@@ -65,46 +67,46 @@ export function ResponseCachePanel({
   onCleared?: () => void;
 }) {
   const { locale, t } = useI18n();
-  const [view, setView] = useState<ResponseCacheView | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { role, source } = useManagementRole();
+  const canClear = roleSatisfies(role, "operator", source);
+  const clearTooltip = !canClear
+    ? t("role.requiresRole", { role: t("role.operator") })
+    : undefined;
+  const cachePoll = useKeyedClientResource<ResponseCacheView>(
+    `response-cache-panel:${apiBase}`,
+    [],
+    async (signal) => {
+      const res = await fetch(`${apiBase}/api/response-cache`, { signal });
+      if (!res.ok) throw new Error(String(res.status));
+      return (await res.json()) as ResponseCacheView;
+    },
+    { pollMs: OPS_POLL_MS },
+  );
+  const view = cachePoll.data ?? null;
+  const failed = cachePoll.error !== undefined;
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const res = await fetch(`${apiBase}/api/response-cache`);
-        if (!res.ok) throw new Error(String(res.status));
-        const data = (await res.json()) as ResponseCacheView;
-        if (!cancelled) {
-          setView(data);
-          setFailed(false);
-        }
-      } catch {
-        if (!cancelled) setFailed(true);
-      }
-    };
-    void load();
-    const iv = setInterval(() => void load(), OPS_POLL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(iv);
-    };
-  }, [apiBase]);
+  const [clearError, setClearError] = useState<string | null>(null);
 
   const clear = async () => {
+    if (!canClear) return;
     setBusy(true);
+    setClearError(null);
     try {
       const cleared = await fetch(`${apiBase}/api/response-cache/clear`, {
         method: "POST",
       });
-      if (!cleared.ok) throw new Error(String(cleared.status));
-      const res = await fetch(`${apiBase}/api/response-cache`);
-      if (!res.ok) throw new Error(String(res.status));
-      setView((await res.json()) as ResponseCacheView);
+      if (!cleared.ok) {
+        setClearError(
+          cleared.status === 403
+            ? t("role.requiresRole", { role: t("role.operator") })
+            : t("ops.cacheClearFailed"),
+        );
+        return;
+      }
       onCleared?.();
+      cachePoll.refresh();
     } catch {
-      /* keep last-good */
+      setClearError(t("ops.cacheClearFailed"));
     } finally {
       setBusy(false);
     }
@@ -184,11 +186,21 @@ export function ResponseCachePanel({
           className="btn btn-ghost btn-sm"
           style={{ marginLeft: "auto" }}
           onClick={() => void clear()}
-          disabled={busy}
+          disabled={busy || !canClear}
+          title={clearTooltip}
         >
           {busy ? t("ops.clearing") : t("ops.cacheClear")}
         </button>
       </div>
+      {clearError && (
+        <p
+          className="text-caption"
+          role="alert"
+          style={{ color: "var(--red)", marginTop: 6 }}
+        >
+          {clearError}
+        </p>
+      )}
     </div>
   );
 }

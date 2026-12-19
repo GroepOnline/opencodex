@@ -7,7 +7,18 @@ import {
   IconUser,
 } from "../../icons";
 import { useT } from "../../i18n/shared";
-import type { SessionIdentitySource } from "../../session-identity";
+import type {
+  ManagementRole,
+  SessionIdentitySource,
+} from "../../session-identity";
+
+function roleLabelKey(
+  role: ManagementRole,
+): "role.viewer" | "role.operator" | "role.owner" {
+  if (role === "owner") return "role.owner";
+  if (role === "operator") return "role.operator";
+  return "role.viewer";
+}
 
 function logoutHrefFor(source: SessionIdentitySource): string | null {
   if (source === "oidc") return "/oauth/logout";
@@ -18,11 +29,13 @@ function logoutHrefFor(source: SessionIdentitySource): string | null {
 export default function SessionIdentity({
   email,
   source = "oidc",
+  role = null,
   expired = false,
   signInHref = "/oauth/login",
 }: {
   email: string | null;
   source?: SessionIdentitySource;
+  role?: ManagementRole | null;
   expired?: boolean;
   signInHref?: string;
 }) {
@@ -32,6 +45,7 @@ export default function SessionIdentity({
       key={`${email ?? ""}:${expired ? "expired" : "active"}`}
       email={email}
       source={source}
+      role={role}
       expired={expired}
       signInHref={signInHref}
     />
@@ -41,11 +55,13 @@ export default function SessionIdentity({
 function AccountMenu({
   email,
   source,
+  role,
   expired,
   signInHref,
 }: {
   email: string | null;
   source: SessionIdentitySource;
+  role: ManagementRole | null;
   expired: boolean;
   signInHref: string;
 }) {
@@ -85,6 +101,7 @@ function AccountMenu({
   }, [open]);
 
   const logoutHref = logoutHrefFor(source);
+  const roleLabel = role ? t(roleLabelKey(role)) : null;
   const statusLabel = expired
     ? t("session.expiredStatus")
     : source === "cf-access"
@@ -105,7 +122,12 @@ function AccountMenu({
 
   const triggerAriaLabel = expired
     ? t("session.expiredAccountMenu")
-    : t("session.accountMenu", { email: email ?? "" });
+    : roleLabel
+      ? t("session.accountMenuWithRole", {
+          email: email ?? "",
+          role: roleLabel,
+        })
+      : t("session.accountMenu", { email: email ?? "" });
   const triggerTitle = expired
     ? t("session.expiredStatus")
     : t("session.signedInAs", { email: email ?? "" });
@@ -143,6 +165,14 @@ function AccountMenu({
         >
           {expired ? t("session.expiredChip") : email}
         </span>
+        {!expired && roleLabel && role && (
+          <span
+            className={`session-role-badge session-role-badge--${role}`}
+            aria-hidden="true"
+          >
+            {roleLabel}
+          </span>
+        )}
         <IconChevronDown
           size={13}
           className={`session-identity-chevron${open ? " is-open" : ""}`}
@@ -159,6 +189,13 @@ function AccountMenu({
         >
           <div className="session-popover-header">
             {email && <p className="session-popover-email">{email}</p>}
+            {!expired && roleLabel && role && (
+              <span
+                className={`session-role-badge session-role-badge--${role} session-popover-role`}
+              >
+                {roleLabel}
+              </span>
+            )}
             {statusLabel && (
               <p className="session-popover-status">{statusLabel}</p>
             )}

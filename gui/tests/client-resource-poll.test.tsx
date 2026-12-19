@@ -6,6 +6,7 @@ import {
   useClientResource,
   useKeyedClientResource,
 } from "../src/client-resource";
+import { useWarmAddProviderCatalog } from "../src/pages/use-warm-add-provider-catalog";
 
 const globals = [
   "document",
@@ -435,4 +436,75 @@ test("store is evicted after the last subscriber leaves", async () => {
     root.unmount();
   });
   container.remove();
+});
+
+test("a failed add-provider usage refresh is not cached as an empty ranking", async () => {
+  const { createRoot } = await import("react-dom/client");
+  const container = document.createElement("div");
+  document.body.append(container);
+
+  const apiBase = `http://usage-cache-${Date.now()}.test`;
+  const usageKey = `add-provider-usage:${apiBase}`;
+  const originalFetch = globalThis.fetch;
+  const mockFetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/api/provider-presets")) {
+      return Response.json({ providers: [{ id: "fixture" }] });
+    }
+    if (url.endsWith("/api/usage?range=30d")) {
+      return new Response("usage unavailable", { status: 500 });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  }) as typeof fetch;
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: mockFetch,
+  });
+  Object.defineProperty(window, "fetch", {
+    configurable: true,
+    value: mockFetch,
+  });
+
+  function Harness() {
+    useWarmAddProviderCatalog(apiBase);
+    const usageProbe = useKeyedClientResource(
+      usageKey,
+      [apiBase],
+      async () => ({ probe: true }),
+    );
+    return (
+      <span
+        data-error={String(Boolean(usageProbe.error))}
+        data-has-data={String(usageProbe.data !== undefined)}
+      />
+    );
+  }
+
+  let root!: Root;
+  try {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<Harness />);
+    });
+    await waitFor(
+      () =>
+        container.querySelector("span")?.getAttribute("data-error") === "true",
+    );
+    const probe = container.querySelector("span");
+    expect(probe?.getAttribute("data-error")).toBe("true");
+    expect(probe?.getAttribute("data-has-data")).toBe("false");
+  } finally {
+    await act(async () => {
+      root?.unmount();
+    });
+    container.remove();
+    Object.defineProperty(globalThis, "fetch", {
+      configurable: true,
+      value: originalFetch,
+    });
+    Object.defineProperty(window, "fetch", {
+      configurable: true,
+      value: originalFetch,
+    });
+  }
 });

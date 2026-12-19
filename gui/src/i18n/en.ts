@@ -71,6 +71,7 @@ export const en = {
   "session.signedInViaChefGroep": "Signed in via ChefGroep Auth",
   "session.signedInViaCloudflare": "Signed in via Cloudflare Access",
   "session.accountMenu": "Account menu for {email}",
+  "session.accountMenuWithRole": "Account menu for {email} ({role})",
   "session.signOut": "Sign out",
   "session.expiredBanner":
     "Your ChefGroep Auth session expired. Sign in again to continue.",
@@ -78,6 +79,20 @@ export const en = {
   "session.expiredChip": "Session expired",
   "session.expiredStatus": "Session expired",
   "session.expiredAccountMenu": "Session expired — open account menu",
+  "session.insufficientRoleBanner":
+    "This action requires the {requiredRole} role (your active role is {role}).",
+  "session.insufficientRoleBannerFallback":
+    "This action requires the {requiredRole} role.",
+  "session.insufficientRoleGeneric":
+    "Your account does not have the required role for this action.",
+  "session.oidcForbiddenBanner":
+    "Your group access for OpenCodex was revoked or denied. Ask an owner for access or switch accounts.",
+  "session.signOutSwitch": "Sign out and switch account",
+  "role.viewer": "Viewer",
+  "role.operator": "Operator",
+  "role.owner": "Owner",
+  "role.requiresRole": "Requires {role} role",
+  "role.badgeAria": "Role: {role}",
   "auth.adminDialogTitle": "Admin access required",
   "auth.adminDialogBody": "Enter your OpenCodex admin token to continue.",
   "auth.adminTokenLabel": "Admin token",
@@ -1559,6 +1574,10 @@ export const en = {
   "codexAuth.enableOpenai": "Enable OpenAI",
   "codexAuth.enablingOpenai": "Enabling...",
   "codexAuth.enableOpenaiFailed": "Failed to enable the OpenAI provider.",
+  "codexAuth.ownerRoleRequired":
+    "Enabling the OpenAI provider requires the owner role.",
+  "codexAuth.oidcForbidden":
+    "Your group access for OpenCodex was revoked or denied. Sign out and switch accounts or ask an owner for access.",
   "codexAuth.openaiPresetLoadFailed":
     "Failed to load the OpenAI provider preset.",
   "codexAuth.openaiPresetUnavailable": "OpenAI provider preset is unavailable.",
@@ -2286,6 +2305,7 @@ export const en = {
   "ops.persistOn": "on",
   "ops.persistOff": "off",
   "ops.cacheClear": "Clear cache",
+  "ops.cacheClearFailed": "Could not clear response cache.",
   "ops.clearing": "Clearing…",
   "ops.cacheOff":
     "The response cache is off. Enable it with responseCache.enabled in the config.",

@@ -9,6 +9,7 @@ import { ModelsModals } from "../src/pages/models-modals";
 import { QuarantineTrashPanel } from "../src/components/storage-workspace/quarantine-trash-panel";
 import { ArchivedCleanupPanel } from "../src/components/storage-workspace/archived-cleanup-panel";
 import DangerZone from "../src/features/system/components/DangerZone";
+import { ManagementRoleContext } from "../src/management-role";
 import { seedDicts } from "./helpers/locales";
 
 await seedDicts();
@@ -657,7 +658,11 @@ test("DangerZone StopProxyDialog focuses Cancel, traps Tab, blocks Escape while 
       resolveStop = resolve;
     })) as typeof fetch;
 
-  await mount(<DangerZone />);
+  await mount(
+    <ManagementRoleContext value={{ role: "owner", source: "oidc" }}>
+      <DangerZone />
+    </ManagementRoleContext>,
+  );
   const stopTrigger =
     host.querySelector<HTMLButtonElement>("button.btn-danger")!;
   stopTrigger.focus();

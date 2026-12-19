@@ -3,8 +3,10 @@ import { Window } from "happy-dom";
 import {
   buildOidcLoginUrl,
   cancelAdminTokenRequest,
+  dismissPermissionDenied,
   getAdminTokenRequestState,
   getOidcSessionExpired,
+  getPermissionDeniedState,
   installApiAuthFetch,
   reopenAdminTokenRequest,
   resetApiAuthFetchForTests,
@@ -12,7 +14,12 @@ import {
   settleAdminTokenRequestOnUnmount,
   subscribeAdminTokenRequest,
   subscribeOidcSessionExpired,
+  subscribePermissionDenied,
 } from "../src/api";
+import {
+  capturePermissionDeniedInspection,
+  inspectForbiddenResponse,
+} from "../src/api-permission-denied";
 
 function bindTokenDialogResponder(respond: () => string | null): () => void {
   return subscribeAdminTokenRequest(() => {
@@ -726,4 +733,209 @@ test("an older successful API response does not clear a newer OIDC expiry signal
     expired: true,
     loginUrl: "/oauth/login",
   });
+});
+
+test("installApiAuthFetch publishes and dismisses permission-denied state on 403 insufficient_role and oidc_forbidden", async () => {
+  const seen: ReturnType<typeof getPermissionDeniedState>[] = [];
+  const unsubscribe = subscribePermissionDenied(() => {
+    seen.push(getPermissionDeniedState());
+  });
+
+  const mockFetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(
+      input instanceof Request ? input.url : String(input),
+      "http://localhost/",
+    );
+    if (url.pathname === "/api/stop") {
+      return Response.json(
+        {
+          error: "Insufficient management role",
+          code: "insufficient_role",
+          requiredRole: "owner",
+          role: "operator",
+        },
+        { status: 403 },
+      );
+    }
+    if (url.pathname === "/api/usage") {
+      return Response.json(
+        {
+          error: "OIDC access denied",
+          code: "oidc_forbidden",
+          auth: "oidc",
+        },
+        { status: 403 },
+      );
+    }
+    return new Response("forbidden plain text", { status: 403 });
+  }) as typeof fetch;
+
+  await installMockAuthFetch(mockFetch);
+
+  // Non-JSON 403 is ignored without throwing
+  const plainRes = await fetch("/api/plain");
+  expect(plainRes.status).toBe(403);
+  expect(getPermissionDeniedState().denied).toBe(false);
+
+  // Structured insufficient_role publishes banner state and keeps caller body readable
+  const stopRes = await fetch("/api/stop", { method: "POST" });
+  expect(stopRes.status).toBe(403);
+  expect(await stopRes.json()).toMatchObject({ code: "insufficient_role" });
+  expect(getPermissionDeniedState()).toEqual({
+    denied: true,
+    code: "insufficient_role",
+    requiredRole: "owner",
+    role: "operator",
+  });
+
+  dismissPermissionDenied();
+  expect(getPermissionDeniedState()).toEqual({
+    denied: false,
+    code: null,
+    requiredRole: null,
+    role: null,
+  });
+
+  // Structured oidc_forbidden publishes revoked-access banner state
+  const usageRes = await fetch("/api/usage");
+  expect(usageRes.status).toBe(403);
+  expect(getPermissionDeniedState()).toEqual({
+    denied: true,
+    code: "oidc_forbidden",
+    requiredRole: null,
+    role: null,
+  });
+  expect(seen.length).toBeGreaterThanOrEqual(3);
+  unsubscribe();
+});
+
+test("dismissing the permission banner suppresses a 403 inspection already in flight", async () => {
+  let resolveJson: ((payload: object) => void) | null = null;
+  const jsonPromise = new Promise<object>((resolve) => {
+    resolveJson = resolve;
+  });
+  const response = {
+    status: 403,
+    clone: () => ({ json: () => jsonPromise }),
+  } as unknown as Response;
+
+  const inspection = inspectForbiddenResponse(response);
+  await Promise.resolve();
+  dismissPermissionDenied();
+  resolveJson?.({
+    error: "Insufficient management role",
+    code: "insufficient_role",
+    requiredRole: "owner",
+    role: "operator",
+  });
+  await inspection;
+
+  expect(getPermissionDeniedState()).toEqual({
+    denied: false,
+    code: null,
+    requiredRole: null,
+    role: null,
+  });
+});
+
+test("an older concurrent 403 cannot overwrite the newer 403 banner state", async () => {
+  let resolveOlder: ((payload: object) => void) | null = null;
+  let resolveNewer: ((payload: object) => void) | null = null;
+  const olderJson = new Promise<object>((resolve) => {
+    resolveOlder = resolve;
+  });
+  const newerJson = new Promise<object>((resolve) => {
+    resolveNewer = resolve;
+  });
+  const responseFor = (promise: Promise<object>) =>
+    ({
+      status: 403,
+      clone: () => ({ json: () => promise }),
+    }) as unknown as Response;
+
+  const olderToken = capturePermissionDeniedInspection();
+  const newerToken = capturePermissionDeniedInspection();
+  const olderInspection = inspectForbiddenResponse(
+    responseFor(olderJson),
+    olderToken,
+  );
+  const newerInspection = inspectForbiddenResponse(
+    responseFor(newerJson),
+    newerToken,
+  );
+
+  resolveNewer?.({
+    code: "insufficient_role",
+    requiredRole: "owner",
+    role: "viewer",
+  });
+  await newerInspection;
+  expect(getPermissionDeniedState()).toMatchObject({
+    denied: true,
+    requiredRole: "owner",
+    role: "viewer",
+  });
+
+  resolveOlder?.({
+    code: "insufficient_role",
+    requiredRole: "operator",
+    role: "owner",
+  });
+  await olderInspection;
+  expect(getPermissionDeniedState()).toMatchObject({
+    denied: true,
+    requiredRole: "owner",
+    role: "viewer",
+  });
+});
+
+test("a token captured before dismissal suppresses its late 403 even when inspection starts later", async () => {
+  const inspectionToken = capturePermissionDeniedInspection();
+  dismissPermissionDenied();
+  await inspectForbiddenResponse(
+    {
+      status: 403,
+      clone: () => ({
+        json: async () => ({
+          code: "insufficient_role",
+          requiredRole: "owner",
+          role: "operator",
+        }),
+      }),
+    } as unknown as Response,
+    inspectionToken,
+  );
+
+  expect(getPermissionDeniedState()).toEqual({
+    denied: false,
+    code: null,
+    requiredRole: null,
+    role: null,
+  });
+});
+
+test("resetApiAuthFetchForTests keeps mounted permission-denied subscribers notified on subsequent denials", async () => {
+  const seen: ReturnType<typeof getPermissionDeniedState>[] = [];
+  const unsubscribe = subscribePermissionDenied(() => {
+    seen.push(getPermissionDeniedState());
+  });
+
+  resetApiAuthFetchForTests();
+
+  const mockFetch = (async () =>
+    Response.json(
+      {
+        error: "OIDC access denied",
+        code: "oidc_forbidden",
+      },
+      { status: 403 },
+    )) as typeof fetch;
+
+  await installMockAuthFetch(mockFetch);
+  const res = await fetch("/api/usage");
+  expect(res.status).toBe(403);
+  expect(
+    seen.some((entry) => entry.denied && entry.code === "oidc_forbidden"),
+  ).toBe(true);
+  unsubscribe();
 });

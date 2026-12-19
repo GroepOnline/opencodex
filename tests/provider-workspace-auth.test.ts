@@ -134,10 +134,16 @@ describe("workspace account integration seam", () => {
   });
 
   test("owns an accessible dynamic account panel instead of nesting auth in Settings", async () => {
-    const source = await Bun.file(
-      "gui/src/components/provider-workspace/ProviderDetails.tsx",
-    ).text();
-    expect(source).toContain('id: "accounts" as const');
+    const [details, tabBuilder] = await Promise.all([
+      Bun.file(
+        "gui/src/components/provider-workspace/ProviderDetails.tsx",
+      ).text(),
+      Bun.file(
+        "gui/src/components/provider-workspace/provider-detail-tabs.ts",
+      ).text(),
+    ]);
+    const source = details + tabBuilder;
+    expect(tabBuilder).toContain('id: "accounts" as const');
     expect(source).toContain("<PageTabPanel");
     expect(source).toContain("id={activePanelId}");
     expect(source).toContain("labelledBy={activeTabId}");
@@ -244,7 +250,9 @@ describe("workspace account integration seam", () => {
     expect(panel).toContain("pws.reauthenticate");
     expect(panel).toContain("onCancelLogin");
     expect(details).toContain("onReauthenticate=");
-    expect(details).toContain("authHandlers?.onReauth(item.name, active?.id)");
+    expect(details).toContain("effectiveAuthHandlers?.onReauth(");
+    expect(details).toContain("item.name,");
+    expect(details).toContain("active?.id,");
     expect(overview).toContain("onReauthenticate");
     expect(overview).toContain("pws.reauthenticate");
   });

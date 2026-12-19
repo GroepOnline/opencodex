@@ -1,14 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import ProviderWorkspaceShell, {
-  type AddProviderIntent,
-} from "../components/provider-workspace/ProviderWorkspaceShell";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import ProviderWorkspaceShell from "../components/provider-workspace/ProviderWorkspaceShell";
 import ProviderDetails from "../components/provider-workspace/ProviderDetails";
 import type { WorkspaceProvider } from "../provider-workspace/catalog";
 import {
@@ -18,15 +9,12 @@ import {
 } from "../provider-payload";
 import { oauthTosRisk } from "../oauth-tos-risk";
 import { Notice } from "../ui";
-import { IconPlus } from "../icons";
 import { useT } from "../i18n/shared";
-import { PageHeader } from "../components/primitives/page-header";
 import { Spinner } from "../components/primitives/spinner";
 import { formatProviderDisplayName } from "../provider-icons";
 import { useProviderAccountPools } from "../hooks/useProviderAccountPools";
 import { useCodexAccountPool } from "../hooks/useCodexAccountPool";
 import { useJsonConfigEditor } from "../hooks/useJsonConfigEditor";
-import { useKeyedClientResource } from "../client-resource";
 import { readSessionListCache } from "../session-list-cache";
 import type {
   AvailabilityProviderView,
@@ -40,26 +28,26 @@ import {
   buildAccountLoginStatus,
   buildAddModalAccountRows,
 } from "./providers-page-utils";
+import { AddProviderButton } from "./providers-page-header";
+import { ProvidersPageHeader } from "./providers-page-header";
+import { useProviderAddModalState } from "./use-provider-add-modal-state";
+import { useWarmAddProviderCatalog } from "./use-warm-add-provider-catalog";
+import { roleSatisfies, useManagementRole } from "../management-role";
 
-function ProvidersPageHeader({ actions }: { actions?: ReactNode }) {
-  const t = useT();
-  return (
-    <PageHeader
-      title={t("nav.providers")}
-      description={t("prov.subtitle")}
-      actions={actions}
-      actionsClassName="row"
-    />
-  );
-}
-
-export default function Providers({ apiBase }: { apiBase: string }) {
+function ProvidersWorkspace({
+  apiBase,
+  canManageProviders,
+}: {
+  apiBase: string;
+  canManageProviders: boolean;
+}) {
   const t = useT();
   const configCacheKey = `ocx.providers.config.v1:${apiBase}`;
   const [config, setConfig] = useState<ProvidersConfig | null>(() =>
     readSessionListCache<ProvidersConfig>(configCacheKey),
   );
-  const [adding, setAdding] = useState(false);
+  const { adding, addIntent, openAddModal, closeAddModal } =
+    useProviderAddModalState(canManageProviders);
   const [status, setStatus] = useState("");
   const [statusOk, setStatusOk] = useState(false);
   const [oauthProviders, setOauthProviders] = useState<string[]>([]);
@@ -74,7 +62,6 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   const [workspaceSelected, setWorkspaceSelected] = useState<string | null>(
     null,
   );
-  const [addIntent, setAddIntent] = useState<AddProviderIntent | null>(null);
   const [removeConfirmName, setRemoveConfirmName] = useState<string | null>(
     null,
   );
@@ -101,36 +88,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   }, []);
   // Providers hash sync is owned by App (passive replaceHash / deliberate navigateHash).
 
-  // Warm the Add Provider catalog cache while the page is open so opening the
-  // modal does not wait on a cold /api/provider-presets round-trip (~same key as
-  // AddProviderModal). Prefetch usage too so the catalog does not paint alpha then
-  // re-rank when the slow usage probe (~5s cold) finally returns.
-  useKeyedClientResource(
-    `add-provider-presets:${apiBase}`,
-    [apiBase],
-    async (signal) => {
-      const res = await fetch(`${apiBase}/api/provider-presets`, { signal });
-      if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as { providers?: unknown[] };
-      return Array.isArray(data.providers) && data.providers.length > 0
-        ? data.providers
-        : null;
-    },
-  );
-  useKeyedClientResource(
-    `add-provider-usage:${apiBase}`,
-    [apiBase],
-    async (signal) => {
-      const res = await fetch(`${apiBase}/api/usage?range=30d`, { signal });
-      if (!res.ok) return {} as Record<string, number>;
-      const data = (await res.json()) as {
-        providers?: Array<{ provider: string; requests: number }>;
-      };
-      const rank: Record<string, number> = {};
-      for (const row of data.providers ?? []) rank[row.provider] = row.requests;
-      return rank;
-    },
-  );
+  useWarmAddProviderCatalog(apiBase);
   const { fetchConfig, fetchOauth } = useProvidersFetch({
     apiBase,
     t,
@@ -398,40 +356,40 @@ export default function Providers({ apiBase }: { apiBase: string }) {
     <div className="providers-page ocx-page-root">
       <ProvidersPageHeader
         actions={
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setAdding(true)}
-          >
-            <IconPlus />
-            {t("prov.add")}
-          </button>
+          canManageProviders ? (
+            <AddProviderButton onClick={() => openAddModal()} />
+          ) : undefined
         }
       />
       {status && <Notice tone={statusOk ? "ok" : "err"}>{status}</Notice>}
       <ProviderWorkspaceShell
-        onRemoveProvider={removeProvider}
+        onRemoveProvider={canManageProviders ? removeProvider : undefined}
         providers={config.providers as Record<string, WorkspaceProvider>}
         apiBase={apiBase}
         defaultProvider={config.defaultProvider}
         selectedName={workspaceSelected}
         onSelect={setWorkspaceSelected}
-        onAddProvider={(intent) => {
-          setAddIntent(intent ?? null);
-          setAdding(true);
-        }}
-        onEditConfig={openJsonEditor}
+        onAddProvider={
+          canManageProviders
+            ? (intent) => openAddModal(intent ?? null)
+            : undefined
+        }
+        onEditConfig={canManageProviders ? openJsonEditor : undefined}
         providerCooldowns={config.providerCooldowns}
         availability={availability}
-        jsonEditor={{
-          open: jsonEditorOpen,
-          draft,
-          isDirty: jsonIsDirty,
-          onDraftChange: setDraft,
-          onSave: () => saveConfig(),
-          onClose: requestCloseJsonEditor,
-          onRestore: restoreJsonEditor,
-        }}
+        jsonEditor={
+          canManageProviders
+            ? {
+                open: jsonEditorOpen,
+                draft,
+                isDirty: jsonIsDirty,
+                onDraftChange: setDraft,
+                onSave: () => saveConfig(),
+                onClose: requestCloseJsonEditor,
+                onRestore: restoreJsonEditor,
+              }
+            : undefined
+        }
         jsonSaving={jsonSaving}
         modelsRefreshToken={modelsRefreshToken}
         activeAccountNeedsReauth={activeAccountNeedsReauth}
@@ -482,31 +440,38 @@ export default function Providers({ apiBase }: { apiBase: string }) {
               }
               busyProvider={busy}
               loginHint={loginInfo}
-              authHandlers={{
-                onLogin: requestLoginOAuth,
-                onCancelLogin: cancelLoginOAuth,
-                manualCode,
-                manualCodeBusy,
-                manualCodeFeedback,
-                onManualCodeChange: setManualCode,
-                onSubmitManualCode: submitManualCode,
-                onLogout: logoutOAuth,
-                onReauth: (provider, accountId) =>
-                  loginOAuth(provider, true, accountId),
-                onSwitchAccount: switchAccount,
-                onRemoveAccount: removeAccount,
-                onRetryAccounts: async (provider) => {
-                  await fetchAccountSets([provider]);
-                },
-                onAddApiKey: addApiKeyValue,
-                onSwitchApiKey: switchApiKey,
-                onRemoveApiKey: removeApiKey,
-                onEditAlias: editCredentialAlias,
-              }}
+              authHandlers={
+                canManageProviders
+                  ? {
+                      onLogin: requestLoginOAuth,
+                      onCancelLogin: cancelLoginOAuth,
+                      manualCode,
+                      manualCodeBusy,
+                      manualCodeFeedback,
+                      onManualCodeChange: setManualCode,
+                      onSubmitManualCode: submitManualCode,
+                      onLogout: logoutOAuth,
+                      onReauth: (provider, accountId) =>
+                        loginOAuth(provider, true, accountId),
+                      onSwitchAccount: switchAccount,
+                      onRemoveAccount: removeAccount,
+                      onRetryAccounts: async (provider) => {
+                        await fetchAccountSets([provider]);
+                      },
+                      onAddApiKey: addApiKeyValue,
+                      onSwitchApiKey: switchApiKey,
+                      onRemoveApiKey: removeApiKey,
+                      onEditAlias: editCredentialAlias,
+                    }
+                  : undefined
+              }
               isDefault={item.name === config.defaultProvider}
-              onRemoveProvider={removeProvider}
-              onSetDisabled={setProviderDisabled}
-              onUpdateProvider={updateProvider}
+              readOnly={!canManageProviders}
+              onRemoveProvider={canManageProviders ? removeProvider : undefined}
+              onSetDisabled={
+                canManageProviders ? setProviderDisabled : undefined
+              }
+              onUpdateProvider={canManageProviders ? updateProvider : undefined}
               codexController={codexPool}
             />
           );
@@ -515,24 +480,22 @@ export default function Providers({ apiBase }: { apiBase: string }) {
       <ProvidersPageModals
         apiBase={apiBase}
         config={config}
-        adding={adding}
+        adding={canManageProviders && adding}
         addIntent={addIntent}
         busy={busy}
         addModalAccountRows={addModalAccountRows}
         accountLoginStatus={accountLoginStatus}
-        removeConfirmName={removeConfirmName}
-        codexLoginOpen={codexLoginOpen}
-        jsonLeaveOpen={jsonLeaveOpen}
+        removeConfirmName={canManageProviders ? removeConfirmName : null}
+        codexLoginOpen={canManageProviders && codexLoginOpen}
+        jsonLeaveOpen={canManageProviders && jsonLeaveOpen}
         jsonSaving={jsonSaving}
-        oauthTosPending={oauthTosPending}
+        oauthTosPending={canManageProviders ? oauthTosPending : null}
         onCloseAdd={() => {
           if (oauthBusyProvider) void cancelLoginOAuth(oauthBusyProvider);
-          setAdding(false);
-          setAddIntent(null);
+          closeAddModal();
         }}
         onAdded={(name) => {
-          setAdding(false);
-          setAddIntent(null);
+          closeAddModal();
           notify(t("prov.added", { name, cmd: "ocx sync" }), true);
           fetchConfig();
           fetchOauth();
@@ -540,12 +503,8 @@ export default function Providers({ apiBase }: { apiBase: string }) {
           bumpModelsRefresh();
         }}
         onAccountLogin={onAccountLogin}
-        onAccountCancelLogin={(provider) => {
-          void cancelLoginOAuth(provider);
-        }}
-        onAccountLogout={(provider) => {
-          void logoutOAuth(provider);
-        }}
+        onAccountCancelLogin={(provider) => void cancelLoginOAuth(provider)}
+        onAccountLogout={(provider) => void logoutOAuth(provider)}
         onOpenAdd={fetchOauth}
         onCloseCodexLogin={() => setCodexLoginOpen(false)}
         onCodexAdded={() => {
@@ -563,16 +522,12 @@ export default function Providers({ apiBase }: { apiBase: string }) {
           bumpModelsRefresh();
         }}
         onCancelRemove={() => setRemoveConfirmName(null)}
-        onConfirmRemove={() => {
-          void confirmRemoveProvider(removeConfirmName);
-        }}
+        onConfirmRemove={() => void confirmRemoveProvider(removeConfirmName)}
         onCancelJsonLeave={() => {
           if (!jsonSaving) setJsonLeaveOpen(false);
         }}
         onDiscardJson={discardJsonEditor}
-        onSaveJson={() => {
-          void saveConfig();
-        }}
+        onSaveJson={() => void saveConfig()}
         onCancelOauthTos={() => setOauthTosPending(null)}
         onContinueOauthTos={() => {
           const pending = oauthTosPending;
@@ -582,5 +537,16 @@ export default function Providers({ apiBase }: { apiBase: string }) {
         }}
       />
     </div>
+  );
+}
+
+export default function Providers({ apiBase }: { apiBase: string }) {
+  const { role, source } = useManagementRole();
+  const canManageProviders = roleSatisfies(role, "owner", source);
+  return (
+    <ProvidersWorkspace
+      apiBase={apiBase}
+      canManageProviders={canManageProviders}
+    />
   );
 }

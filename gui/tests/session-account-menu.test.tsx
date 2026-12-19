@@ -246,6 +246,73 @@ describe("SessionIdentity account menu", () => {
     });
     expect(host.innerHTML).toBe("");
   });
+
+  test("renders active role badge in trigger and popover for viewer, operator, and owner", async () => {
+    for (const [role, expectedLabel] of [
+      ["viewer", "Viewer"],
+      ["operator", "Operator"],
+      ["owner", "Owner"],
+    ] as const) {
+      await act(async () => {
+        root.render(
+          <LanguageProvider>
+            <SessionIdentity
+              email={`${role}@example.test`}
+              source="oidc"
+              role={role}
+            />
+          </LanguageProvider>,
+        );
+      });
+
+      const trigger = host.querySelector<HTMLButtonElement>(
+        "button.session-identity-trigger",
+      );
+      expect(trigger?.getAttribute("aria-label")).toBe(
+        `Account menu for ${role}@example.test (${expectedLabel})`,
+      );
+      const triggerBadge = host.querySelector(
+        `button.session-identity-trigger .session-role-badge--${role}`,
+      );
+      expect(triggerBadge).not.toBeNull();
+      expect(triggerBadge?.textContent).toBe(expectedLabel);
+      expect(triggerBadge?.getAttribute("aria-hidden")).toBe("true");
+      expect(triggerBadge?.getAttribute("aria-label")).toBeNull();
+
+      await act(async () => {
+        trigger?.click();
+      });
+      const popoverBadge = host.querySelector(
+        `[role="menu"] .session-popover-role.session-role-badge--${role}`,
+      );
+      expect(popoverBadge).not.toBeNull();
+      expect(popoverBadge?.textContent).toBe(expectedLabel);
+    }
+  });
+
+  test("hides role badge in both trigger and popover when session is expired", async () => {
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <SessionIdentity
+            email="owner@example.test"
+            source="oidc"
+            role="owner"
+            expired
+            signInHref="/oauth/login"
+          />
+        </LanguageProvider>,
+      );
+    });
+
+    expect(host.querySelector(".session-role-badge")).toBeNull();
+    await act(async () => {
+      host
+        .querySelector<HTMLButtonElement>("button.session-identity-trigger")
+        ?.click();
+    });
+    expect(host.querySelector('[role="menu"] .session-role-badge')).toBeNull();
+  });
 });
 
 describe("SessionExpiredBanner", () => {

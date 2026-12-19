@@ -40,6 +40,7 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "session.signedInViaChefGroep": "Ingelogd via ChefGroep Auth",
   "session.signedInViaCloudflare": "Ingelogd via Cloudflare Access",
   "session.accountMenu": "Accountmenu voor {email}",
+  "session.accountMenuWithRole": "Accountmenu voor {email} ({role})",
   "session.signOut": "Uitloggen",
   "session.expiredBanner":
     "Je ChefGroep Auth-sessie is verlopen. Log opnieuw in om door te gaan.",
@@ -47,6 +48,24 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "session.expiredChip": "Sessie verlopen",
   "session.expiredStatus": "Sessie verlopen",
   "session.expiredAccountMenu": "Sessie verlopen — open accountmenu",
+  "session.insufficientRoleBanner":
+    "Deze actie vereist de rol {requiredRole} (je huidige rol is {role}).",
+  "session.insufficientRoleBannerFallback":
+    "Deze actie vereist de rol {requiredRole}.",
+  "session.insufficientRoleGeneric":
+    "Je account heeft niet de vereiste rol voor deze actie.",
+  "session.oidcForbiddenBanner":
+    "Je groepstoegang voor OpenCodex is ingetrokken of geweigerd. Vraag een eigenaar om toegang of wissel van account.",
+  "session.signOutSwitch": "Uitloggen en wisselen van account",
+  "role.viewer": "Viewer",
+  "role.operator": "Operator",
+  "role.owner": "Eigenaar",
+  "role.requiresRole": "Vereist de rol {role}",
+  "role.badgeAria": "Rol: {role}",
+  "codexAuth.ownerRoleRequired":
+    "Het inschakelen van de OpenAI-provider vereist de rol eigenaar.",
+  "codexAuth.oidcForbidden":
+    "Je groepstoegang voor OpenCodex is ingetrokken of geweigerd. Log uit en wissel van account of vraag een eigenaar om toegang.",
   "auth.adminDialogTitle": "Beheerderstoegang vereist",
   "auth.adminDialogBody":
     "Voer je OpenCodex-beheerderstoken in om door te gaan.",
@@ -1038,6 +1057,7 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "ops.persistOn": "aan",
   "ops.persistOff": "uit",
   "ops.cacheClear": "Cache legen",
+  "ops.cacheClearFailed": "Kon responscache niet legen.",
   "ops.clearing": "Legen…",
   "ops.cacheOff":
     "De response-cache staat uit. Zet aan met responseCache.enabled in de config.",

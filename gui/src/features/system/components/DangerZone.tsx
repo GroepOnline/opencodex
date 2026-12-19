@@ -1,7 +1,9 @@
 import { useRef, useState, type RefObject } from "react";
 import { useT } from "../../../i18n/shared";
 import { IconPower } from "../../../icons";
+import { roleSatisfies, useManagementRole } from "../../../management-role";
 import { requestProxyStop } from "../../../stop-proxy";
+import { Notice } from "../../../ui";
 import {
   Modal,
   ModalActions,
@@ -78,23 +80,30 @@ function StopProxyDialog({
 
 export default function DangerZone() {
   const t = useT();
+  const { role, source } = useManagementRole();
+  const canStop = roleSatisfies(role, "owner", source);
+  const stopTooltip = !canStop
+    ? t("role.requiresRole", { role: t("role.owner") })
+    : undefined;
   const [confirming, setConfirming] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState<string | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   const handleStop = async () => {
     setStopping(true);
+    setStopError(null);
     const outcome = await requestProxyStop(API_BASE, {
       formatFailure: (status) =>
         t("dash.stopFailed", { status: String(status) }),
     });
     // Refusals and restore failures return normally instead of dropping the connection.
     // In both cases the proxy did not reach a clean-stop result, so surface the server's
-    // remediation instead of leaving "stopping…" stuck forever.
+    // remediation inline instead of leaving "stopping…" stuck forever.
     if (!outcome.accepted) {
       setStopping(false);
       setConfirming(false);
-      alert(outcome.message);
+      setStopError(outcome.message);
     }
   };
 
@@ -111,11 +120,17 @@ export default function DangerZone() {
         <button
           type="button"
           className="btn btn-danger"
-          onClick={() => setConfirming(true)}
+          disabled={!canStop}
+          title={stopTooltip}
+          onClick={() => {
+            setStopError(null);
+            setConfirming(true);
+          }}
         >
           <IconPower size={13} aria-hidden /> {t("dash.stop")}
         </button>
       </div>
+      {stopError && <Notice tone="err">{stopError}</Notice>}
 
       {confirming && (
         <StopProxyDialog
