@@ -31,6 +31,7 @@ import {
   type CliStdout,
 } from "../src/cli/runtime-api";
 import { getConfigPath, loadConfig, saveConfig } from "../src/config";
+import { buildInitConfigForSave } from "../src/cli/init-sync";
 import type { OcxConfig, OcxProviderConfig } from "../src/types";
 
 const repoRoot = dirname(
@@ -306,6 +307,36 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
     expect(saved.providers["existing-prov"]?.apiKey).toBe("sk-updated-secret");
     expect(saved.combos?.["fast-combo"]).toBeDefined();
     expect(saved.budgets?.costDailyEur).toBe(25);
+  });
+
+  test("buildInitConfigForSave treats --reset as clean even with a stale existing config object", () => {
+    const existing = writeExistingConfig();
+    const result = buildInitConfigForSave({
+      existingConfig: existing,
+      providerName: "fresh-prov",
+      providerConfig: {
+        adapter: "openai-chat",
+        baseUrl: "https://fresh.example.test/v1",
+        apiKey: "sk-fresh",
+      },
+      defaultProvider: "fresh-prov",
+      keptExistingDefault: true,
+      port: 10123,
+      portStr: "",
+      reset: true,
+      configPath: getConfigPath(),
+    });
+
+    expect(result.latestConfig).toBeNull();
+    expect(result.config.providers["existing-prov"]).toBeUndefined();
+    expect(result.config.providers["fresh-prov"]).toMatchObject({
+      adapter: "openai-chat",
+      baseUrl: "https://fresh.example.test/v1",
+    });
+    expect(result.config.combos).toBeUndefined();
+    expect(result.config.budgets).toBeUndefined();
+    expect(result.config.port).toBe(10123);
+    expect(result.config.defaultProvider).toBe("fresh-prov");
   });
 
   test("--reset requires confirmation and creates a collision-safe .bak backup before overwriting", async () => {
@@ -913,5 +944,492 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
     expect(saved.providers["existing-prov"]).toBeDefined();
     expect(saved.providers["first-concurrent"]?.apiKey).toBe("sk-first");
     expect(saved.providers["second-concurrent"]?.apiKey).toBe("sk-second");
+  });
+
+  test("runInit preserves a newer on-disk default provider when the user only keeps the current default", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const answers = [
+      customChoice,
+      "first-default-race",
+      "https://first-default.example.test/v1",
+      "openai-chat",
+      "sk-first-default",
+      "first-default-model",
+      "",
+      "n", // keep whatever default is current instead of choosing the new provider
+      "n",
+      "n",
+      "n",
+    ];
+    let injectedConcurrentWrite = false;
+    const prompt: InitPrompt = {
+      async ask(question: string) {
+        if (!injectedConcurrentWrite && question.includes("Proxy port")) {
+          injectedConcurrentWrite = true;
+          const onDisk = loadConfig();
+          onDisk.providers["second-default-race"] = {
+            adapter: "openai-chat",
+            baseUrl: "https://second-default.example.test/v1",
+            apiKey: "sk-second-default",
+          };
+          onDisk.defaultProvider = "second-default-race";
+          saveConfig(onDisk);
+        }
+        return answers.shift() ?? "";
+      },
+      async askSecret() {
+        return answers.shift() ?? "";
+      },
+      close() {
+        return;
+      },
+    };
+
+    await runInit(["--skip-test"], { prompt });
+
+    const saved = loadConfig();
+    expect(saved.providers["first-default-race"]).toBeDefined();
+    expect(saved.providers["second-default-race"]).toBeDefined();
+    expect(saved.defaultProvider).toBe("second-default-race");
+  });
+
+  function captureStdio(): {
+    stdout: string[];
+    stderr: string[];
+    restore: () => void;
+  } {
+    const stdout: string[] = [];
+    const stderr: string[] = [];
+    const origOut = process.stdout.write.bind(process.stdout);
+    const origErr = process.stderr.write.bind(process.stderr);
+    process.stdout.write = ((chunk: unknown) => {
+      stdout.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write;
+    process.stderr.write = ((chunk: unknown) => {
+      stderr.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    return {
+      stdout,
+      stderr,
+      restore: () => {
+        process.stdout.write = origOut;
+        process.stderr.write = origErr;
+      },
+    };
+  }
+
+  test("runInit injects Codex with the merged on-disk port instead of the stale prompt default", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const answers = [
+      customChoice,
+      "port-merged-prov",
+      "https://port-merged.example.test/v1",
+      "openai-chat",
+      "sk-port-merged",
+      "port-model",
+      "", // keep the latest on-disk port, which changes during setup
+      "n",
+      "n", // Claude Code
+      "y", // Codex inject
+      "n", // Codex shim
+    ];
+    let injectedConcurrentWrite = false;
+    const prompt: InitPrompt = {
+      async ask(question: string) {
+        if (!injectedConcurrentWrite && question.includes("Proxy port")) {
+          injectedConcurrentWrite = true;
+          const onDisk = loadConfig();
+          onDisk.port = 11000;
+          saveConfig(onDisk);
+        }
+        return answers.shift() ?? "";
+      },
+      async askSecret() {
+        return answers.shift() ?? "";
+      },
+      close() {
+        return;
+      },
+    };
+
+    let injectedPort: number | undefined;
+    await runInit(["--skip-test"], {
+      prompt,
+      injectCodex: async (port) => {
+        injectedPort = port;
+        return { success: true, message: "injected" };
+      },
+    });
+
+    expect(loadConfig().port).toBe(11000);
+    expect(injectedPort).toBe(11000);
+  });
+
+  test("a thrown Codex injection failure warns and still reaches the default-yes shim prompt", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const { prompt } = makeScriptedPrompt([
+      customChoice,
+      "injection-throw-prov",
+      "https://inject-throw.example.test/v1",
+      "openai-chat",
+      "sk-inject-throw",
+      "inject-throw-model",
+      "",
+      "n",
+      "n", // Claude Code
+      "y", // Codex inject
+      "", // shim default: yes
+    ]);
+
+    let shimInstalls = 0;
+    const io = captureStdio();
+    try {
+      await runInit(["--skip-test"], {
+        prompt,
+        injectCodex: async () => {
+          throw new Error("config.toml is locked");
+        },
+        installShim: () => {
+          shimInstalls += 1;
+          return { installed: true, message: "shim installed" };
+        },
+      });
+    } finally {
+      io.restore();
+    }
+
+    expect(shimInstalls).toBe(1);
+    expect(io.stdout.join("")).toContain(
+      "Codex config injection skipped: config.toml is locked",
+    );
+    expect(io.stdout.join("")).toContain("shim installed");
+  });
+
+  test("Ctrl-C after the config save still reports setup completion for the persisted config", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const answers = [
+      customChoice,
+      "cancel-after-save",
+      "https://cancel.example.test/v1",
+      "openai-chat",
+      "sk-cancel",
+      "cancel-model",
+      "",
+      "n",
+    ];
+    const prompt: InitPrompt = {
+      async ask(question: string) {
+        if (question.includes("Launch Claude Code")) {
+          throw new PromptCancelledError();
+        }
+        return answers.shift() ?? "";
+      },
+      async askSecret() {
+        return answers.shift() ?? "";
+      },
+      close() {
+        return;
+      },
+    };
+
+    const io = captureStdio();
+    try {
+      await expect(
+        runInit(["--skip-test"], {
+          prompt,
+          exit: (code) => {
+            throw new ExitSignal(code);
+          },
+        }),
+      ).rejects.toThrow("exit(130)");
+    } finally {
+      io.restore();
+    }
+
+    expect(loadConfig().providers["cancel-after-save"]).toBeDefined();
+    const out = io.stdout.join("");
+    expect(out).toContain("Setup complete!");
+    expect(out).toContain("Optional post-setup wiring cancelled.");
+    expect(out).not.toContain("\nSetup cancelled.");
+  });
+
+  test("runInit syncs provider updates live via POST /api/providers when a proxy is running", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const { prompt } = makeScriptedPrompt([
+      customChoice,
+      "live-prov",
+      "https://live.example.test/v1",
+      "openai-chat",
+      "sk-live-secret",
+      "live-model",
+      "", // keep existing port (10999)
+      "y", // set as defaultProvider
+      "n", // Claude Code
+      "n", // Codex inject
+      "n", // Codex shim
+    ]);
+
+    const requests: {
+      path: string;
+      method?: string;
+      body?: Record<string, unknown>;
+      baseUrl?: string;
+    }[] = [];
+    const io = captureStdio();
+    try {
+      await runInit(["--skip-test"], {
+        prompt,
+        findLiveProxy: async () => ({
+          pid: 4242,
+          port: 10999,
+          hostname: "127.0.0.1",
+          source: "runtime",
+        }),
+        runtimeRequest: async (path, init, deps) => {
+          requests.push({
+            path,
+            method: init?.method,
+            body:
+              typeof init?.body === "string"
+                ? (JSON.parse(init.body) as Record<string, unknown>)
+                : undefined,
+            baseUrl: deps?.baseUrl,
+          });
+          return { success: true, name: "live-prov" };
+        },
+      });
+    } finally {
+      io.restore();
+    }
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toEqual({
+      path: "/api/providers",
+      method: "POST",
+      baseUrl: "http://127.0.0.1:10999",
+      body: {
+        name: "live-prov",
+        provider: {
+          adapter: "openai-chat",
+          baseUrl: "https://live.example.test/v1",
+          apiKey: "sk-live-secret",
+          defaultModel: "live-model",
+        },
+        setDefault: true,
+      },
+    });
+    // Disk was NOT overwritten by runInit when the live proxy accepted the mutation
+    expect(loadConfig().providers["live-prov"]).toBeUndefined();
+
+    const out = io.stdout.join("");
+    expect(out).toContain("synced live to running proxy on port 10999");
+    expect(out).toContain(
+      'Running proxy on port 10999 loaded "live-prov" live.',
+    );
+    expect(io.stderr.join("")).not.toContain("Restart it");
+  });
+
+  test("runInit never posts provider credentials to a configured-port listener without a verified pid", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const { prompt } = makeScriptedPrompt([
+      customChoice,
+      "fake-proxy-prov",
+      "https://fake-proxy.example.test/v1",
+      "openai-chat",
+      "sk-fake-proxy-secret",
+      "fake-proxy-model",
+      "", // keep existing port (10999)
+      "n",
+      "n",
+      "n",
+      "n",
+    ]);
+
+    let apiCalls = 0;
+    const io = captureStdio();
+    try {
+      await runInit(["--skip-test"], {
+        prompt,
+        findLiveProxy: async () => ({
+          pid: null,
+          port: 10999,
+          hostname: "127.0.0.1",
+          source: "config",
+        }),
+        runtimeRequest: async () => {
+          apiCalls += 1;
+          return { success: true };
+        },
+      });
+    } finally {
+      io.restore();
+    }
+
+    expect(apiCalls).toBe(0);
+    expect(loadConfig().providers["fake-proxy-prov"]?.apiKey).toBe(
+      "sk-fake-proxy-secret",
+    );
+    expect(io.stderr.join("")).toContain("ocx restart");
+  });
+
+  test("runInit falls back to disk save with restart warning on --reset, port change, or API failure when a proxy is running", async () => {
+    const customChoice = String(buildInitProviders().length + 1);
+    const liveProxy = {
+      pid: 4242,
+      port: 10999,
+      hostname: "127.0.0.1",
+      source: "runtime" as const,
+    };
+
+    // 1) --reset skips live API, backs up, writes disk, and warns to restart
+    writeExistingConfig();
+    let apiCalls = 0;
+    const resetPrompt = makeScriptedPrompt([
+      "y", // confirm reset
+      customChoice,
+      "reset-prov",
+      "https://reset.example.test/v1",
+      "openai-chat",
+      "sk-reset",
+      "reset-model",
+      "10999",
+      "n",
+      "n",
+      "n",
+    ]);
+    const ioReset = captureStdio();
+    try {
+      await runInit(["--reset", "--skip-test"], {
+        prompt: resetPrompt.prompt,
+        findLiveProxy: async () => liveProxy,
+        runtimeRequest: async () => {
+          apiCalls += 1;
+          return { success: true };
+        },
+      });
+    } finally {
+      ioReset.restore();
+    }
+    expect(apiCalls).toBe(0);
+    expect(Object.keys(loadConfig().providers)).toEqual(["reset-prov"]);
+    expect(ioReset.stderr.join("")).toContain("10999");
+    expect(ioReset.stderr.join("")).toContain("ocx restart");
+    expect(ioReset.stdout.join("")).toContain(
+      "Restart the running proxy on port 10999",
+    );
+
+    // 2) Port change skips live API, writes disk, and warns to restart
+    writeExistingConfig();
+    const portChangePrompt = makeScriptedPrompt([
+      customChoice,
+      "port-change-prov",
+      "https://port.example.test/v1",
+      "openai-chat",
+      "sk-port",
+      "port-model",
+      "10555", // changed from 10999
+      "n",
+      "n",
+      "n",
+      "n",
+    ]);
+    const ioPort = captureStdio();
+    try {
+      await runInit(["--skip-test"], {
+        prompt: portChangePrompt.prompt,
+        findLiveProxy: async () => liveProxy,
+        runtimeRequest: async () => {
+          apiCalls += 1;
+          return { success: true };
+        },
+      });
+    } finally {
+      ioPort.restore();
+    }
+    expect(apiCalls).toBe(0);
+    expect(loadConfig().port).toBe(10555);
+    expect(loadConfig().providers["port-change-prov"]).toBeDefined();
+    expect(ioPort.stderr.join("")).toContain("10999");
+    expect(ioPort.stderr.join("")).toContain("ocx restart");
+
+    // 3) Management API failure falls back to disk save with error + restart warning
+    writeExistingConfig();
+    const failPrompt = makeScriptedPrompt([
+      customChoice,
+      "fallback-prov",
+      "https://fallback.example.test/v1",
+      "openai-chat",
+      "sk-fallback",
+      "fallback-model",
+      "", // keep port 10999
+      "n", // keep defaultProvider
+      "n",
+      "n",
+      "n",
+    ]);
+    const ioFail = captureStdio();
+    try {
+      await runInit(["--skip-test"], {
+        prompt: failPrompt.prompt,
+        findLiveProxy: async () => liveProxy,
+        runtimeRequest: async () => {
+          apiCalls += 1;
+          throw new Error("destination rejected by SSRF policy");
+        },
+      });
+    } finally {
+      ioFail.restore();
+    }
+    expect(apiCalls).toBe(1);
+    expect(loadConfig().providers["fallback-prov"]?.apiKey).toBe("sk-fallback");
+    expect(ioFail.stderr.join("")).toContain(
+      "destination rejected by SSRF policy",
+    );
+    expect(ioFail.stderr.join("")).toContain("10999");
+    expect(ioFail.stderr.join("")).toContain("ocx restart");
+  });
+
+  test("runInit saves offline and prints ocx start when no live proxy responds", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const { prompt } = makeScriptedPrompt([
+      customChoice,
+      "offline-prov",
+      "https://offline.example.test/v1",
+      "openai-chat",
+      "sk-offline",
+      "offline-model",
+      "",
+      "n",
+      "n",
+      "n",
+      "n",
+    ]);
+    let apiCalls = 0;
+    const io = captureStdio();
+    try {
+      await runInit(["--skip-test"], {
+        prompt,
+        findLiveProxy: async () => null,
+        runtimeRequest: async () => {
+          apiCalls += 1;
+          return { success: true };
+        },
+      });
+    } finally {
+      io.restore();
+    }
+    expect(apiCalls).toBe(0);
+    expect(loadConfig().providers["offline-prov"]?.apiKey).toBe("sk-offline");
+    expect(io.stdout.join("")).toContain("Run 'ocx start'");
+    expect(io.stderr.join("")).not.toContain("ocx restart");
   });
 });

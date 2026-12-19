@@ -2,148 +2,83 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "868685ac09e62917e58612b8cdc14f54e0fb8217",
-  "headSha": "ed5548e2613549d18daa5cd03397649862f10cff",
-  "treeSha": "a6e0fa54d01e85e6121fd289c04f0cd0f6efc541",
+  "baseSha": "858ec6c7bae612ac7c32ddf391c64171f152508e",
+  "headSha": "8377d4303000a7165bb5336741ecfffd03784bc9",
+  "treeSha": "f391e92f0432ae5207e5b4c78f3834540afcb9cf",
   "changedFiles": [
     {
-      "path": "gui/scripts/check-page-reachability.mjs",
+      "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "730b115bcde43b7534fc2e56baa6c88341c860e9d697f2b798c00ecff4976968",
-      "sizeBytes": 15617
+      "sha256": "cb3e5a7f930b681842a99dc48e84583b80007729fd98b657d7f4ef6f7ec1413f",
+      "sizeBytes": 7848
     },
     {
-      "path": "gui/src/app-routing.ts",
+      "path": "src/cli/init-sync.ts",
+      "status": "added",
+      "sha256": "0c9781822ee008f59c132b3220a197553e436c897f9ef2bf275f291d7df6795d",
+      "sizeBytes": 11236
+    },
+    {
+      "path": "src/cli/init.ts",
       "status": "modified",
-      "sha256": "12c9fcd101205804ca4cfe28354ed4329b37a2b4b6034b1af9ce4fc812c611d9",
-      "sizeBytes": 4717
+      "sha256": "a8fd28af3f6683488a44437f27037349661d3d8a977dcee42a4660a97f74bef1",
+      "sizeBytes": 18509
     },
     {
-      "path": "gui/src/codex-multi-state.ts",
+      "path": "src/config/reconcile-server-binding.ts",
+      "status": "added",
+      "sha256": "69ed62b23b7c82b19aa83948a2e9e405c8494fd2d91983f8f2d38af56c8b441e",
+      "sizeBytes": 898
+    },
+    {
+      "path": "src/config/reconcile.ts",
       "status": "modified",
-      "sha256": "885910c5f2aca6393c696085595e09d88f73b50ab0c82ae3ff39cc049de450bd",
-      "sizeBytes": 79
+      "sha256": "4cbc0628291f42423f06b98ead7db2e395001ddb629faa5c5ff03e4a6998934c",
+      "sizeBytes": 16820
     },
     {
-      "path": "gui/src/components/MatrixMark.tsx",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/components/primitives/toggle.tsx",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/components/provider-workspace/AnthropicAccountPoolSettings.tsx",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/components/use-add-provider-oauth.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/DotMatrix.tsx",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/i18n/index.ts",
+      "path": "tests/config-user-edits.test.ts",
       "status": "modified",
-      "sha256": "a4ced1267d47a1e2dc47b1f2b1439c6101a8d275c118db406b809a0aa55c9b74",
-      "sizeBytes": 51
+      "sha256": "a857a8c2f0a426661cae5293ddbbd407c5e9aa5a1cb7b7464568043f474a243f",
+      "sizeBytes": 17689
     },
     {
-      "path": "gui/src/icons.tsx",
+      "path": "tests/init-backup-cleanup-unlink.test.ts",
+      "status": "added",
+      "sha256": "404771b00b258cba97ca2f1e2cad63998bb3dabcc838bd38e5ea597ae7161a6b",
+      "sizeBytes": 3063
+    },
+    {
+      "path": "tests/init-safe-merge.test.ts",
       "status": "modified",
-      "sha256": "de688dd085f874bf15784788bb670edbdf6eca25b2a162622918666871e06f1c",
-      "sizeBytes": 8840
+      "sha256": "9372395363fb6b6d132dc908c6c5353978a72789702435c933d422e26163c394",
+      "sizeBytes": 44899
     },
     {
-      "path": "gui/src/oauth-health-display.ts",
+      "path": "tests/startup-prompt.test.ts",
       "status": "modified",
-      "sha256": "839eef85f044bd7852b1baf7e7ec9e96268e1ff258dfd2f5dfa765a1eaf28a62",
-      "sizeBytes": 7986
-    },
-    {
-      "path": "gui/src/posthog.ts",
-      "status": "modified",
-      "sha256": "be57e2efa54124334bafd37276e829ad8a2e136e3c756c058f7fd340f849e96a",
-      "sizeBytes": 3928
-    },
-    {
-      "path": "gui/src/provider-workspace/catalog.ts",
-      "status": "modified",
-      "sha256": "5c2b9d51dddad8d10fd8cda75ef334b8b1fb446f4bfb5fd9e98a018171964e5b",
-      "sizeBytes": 12131
-    },
-    {
-      "path": "gui/src/route.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/styles/model-catalog.css",
-      "status": "modified",
-      "sha256": "50dfa1c80b88be9fec2a38e2b4c2fbff93fa65e5bc0e5a5b0d8a15e825ccf9aa",
-      "sizeBytes": 11485
-    },
-    {
-      "path": "gui/src/theme.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/tests/add-provider-oauth-url-leak.test.tsx",
-      "status": "modified",
-      "sha256": "06272fbeced58dad9a2da80fb52b539e4f90357189fa534b516957cfb0a0ac76",
-      "sizeBytes": 8881
-    },
-    {
-      "path": "gui/tests/admin-token-dialog.test.tsx",
-      "status": "modified",
-      "sha256": "8aa181a85f7beb4e22791be8550697ce8d6214f048742f438b471610fa388cdf",
-      "sizeBytes": 8988
-    },
-    {
-      "path": "gui/tests/matrix-mark.test.tsx",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/tests/page-reachability.test.ts",
-      "status": "modified",
-      "sha256": "2d339070e47100caf30fb88648f5e61d654cf885bdcf3cc17d843d0858e2daa4",
-      "sizeBytes": 20859
-    },
-    {
-      "path": "gui/tests/session-account-menu.test.tsx",
-      "status": "modified",
-      "sha256": "1ab0a9a9462b2e5970d1f0cb7c357820cfc05652726d2af6b0c7377cfe548554",
-      "sizeBytes": 9167
-    },
-    {
-      "path": "tests/codex-account-mode-state.test.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
+      "sha256": "93d118c4cc05c55cfde0caadee4cdeaf447104a6a55accbc5ec33ac185baed57",
+      "sizeBytes": 4777
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
