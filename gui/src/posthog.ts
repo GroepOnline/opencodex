@@ -117,20 +117,3 @@ export function captureHashPageview(): void {
     $current_url: sanitizedCurrentUrl(window.location),
   });
 }
-
-/**
- * Disable an already-initialized client after the user turns telemetry off.
- * PostHog keeps queueing otherwise; opt_out() flushes nothing and drops
- * future captures, and shutdown() stops the retry loop. Called with the raw
- * posthog-js module to stay out of the import cycle.
- */
-export function disablePostHogClient(posthogModule: {
-  default: { opt_out: () => void };
-}): void {
-  try {
-    posthogModule.default.opt_out();
-  } catch {
-    /* best-effort only */
-  }
-  client = null;
-}
