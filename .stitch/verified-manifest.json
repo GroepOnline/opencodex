@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "868685ac09e62917e58612b8cdc14f54e0fb8217",
-  "headSha": "2ddb4201134845b47afa90974734505e68e3e77b",
-  "treeSha": "d2f6dcd30e7a79d609553e305348cb257a19380a",
+  "baseSha": "858ec6c7bae612ac7c32ddf391c64171f152508e",
+  "headSha": "21a8e1ceb046db669e8e944685907a40f2a6a6c8",
+  "treeSha": "1f6ebc80f605d215b062b671ed9571c9d49dd73c",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -501,14 +501,14 @@
     {
       "path": "gui/tests/role-gating.test.tsx",
       "status": "added",
-      "sha256": "89120bed4711f493ee88154a538d35413c55a78193d76aafda26619bed28b823",
-      "sizeBytes": 10003
+      "sha256": "1f852ba99dd31d445178e8b5b1b44c6c769d3137a02b9ece18a3f9680a712a97",
+      "sizeBytes": 10012
     },
     {
       "path": "gui/tests/session-account-menu.test.tsx",
       "status": "modified",
-      "sha256": "918023c5929d45801f902d30434eae78ddd8a230ac69f4b14716cbae0b80f397",
-      "sizeBytes": 10747
+      "sha256": "88876e255b8a84a43d8027727790110cdd802d4996c107a85c38bf1e3c814ac4",
+      "sizeBytes": 10756
     },
     {
       "path": "gui/tests/session-identity.test.ts",
