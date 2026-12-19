@@ -2,7 +2,7 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "868685ac09e62917e58612b8cdc14f54e0fb8217",
+  "baseSha": "858ec6c7bae612ac7c32ddf391c64171f152508e",
   "headSha": "619b90c89632dbae4416ef3f0b8427e75252523e",
   "treeSha": "babdb8dcdd475fecc7a72a6231e865b92196609c",
   "changedFiles": [
