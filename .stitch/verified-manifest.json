@@ -2,63 +2,75 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "858ec6c7bae612ac7c32ddf391c64171f152508e",
-  "headSha": "8377d4303000a7165bb5336741ecfffd03784bc9",
-  "treeSha": "f391e92f0432ae5207e5b4c78f3834540afcb9cf",
+  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
+  "headSha": "dfc181822770496d409151b36f3ed1f2ed318600",
+  "treeSha": "c87f0918029c76f23185fa2f186245e5e2c53908",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "cb3e5a7f930b681842a99dc48e84583b80007729fd98b657d7f4ef6f7ec1413f",
+      "sha256": "43674e9fb15c08de8190bc07e2d35f830e8b6e6c6a2943700ff8f274bb4c975d",
       "sizeBytes": 7848
     },
     {
-      "path": "src/cli/init-sync.ts",
+      "path": "src/server/oidc-session-crypto.ts",
       "status": "added",
-      "sha256": "0c9781822ee008f59c132b3220a197553e436c897f9ef2bf275f291d7df6795d",
-      "sizeBytes": 11236
+      "sha256": "02cacd496ecb561e1b0b8fe9ea07c612349e6845fc855e6caa69e8f42ec52df2",
+      "sizeBytes": 9768
     },
     {
-      "path": "src/cli/init.ts",
+      "path": "src/server/oidc-session-store.ts",
       "status": "modified",
-      "sha256": "a8fd28af3f6683488a44437f27037349661d3d8a977dcee42a4660a97f74bef1",
-      "sizeBytes": 18509
+      "sha256": "23df9ad306ab985e87af4633b1f14b43cf933d31ab287172ac93326c77b4ea45",
+      "sizeBytes": 18887
     },
     {
-      "path": "src/config/reconcile-server-binding.ts",
+      "path": "src/server/oidc/callback-helpers.ts",
+      "status": "modified",
+      "sha256": "2b881480490185d388df25580705194cfef0fc4b3b9108a789c41ed19b8f23d9",
+      "sizeBytes": 9587
+    },
+    {
+      "path": "src/server/oidc/config.ts",
+      "status": "modified",
+      "sha256": "caad1f96197406929d13a2ab661b0b3ddcbd84ae8959d6758a5f38531f8bcdef",
+      "sizeBytes": 11416
+    },
+    {
+      "path": "src/server/oidc/handlers.ts",
+      "status": "modified",
+      "sha256": "cce31cfbec5474b740b70a003fb9231ec3610f3ad0072ea58edbb8a6a3d6ae2d",
+      "sizeBytes": 11631
+    },
+    {
+      "path": "src/server/oidc/resource.ts",
+      "status": "modified",
+      "sha256": "854a2d6cc0b74695ddda8f5a544ebecea4085db46d06e7de91556d664b01df07",
+      "sizeBytes": 4614
+    },
+    {
+      "path": "src/server/oidc/session-active.ts",
+      "status": "modified",
+      "sha256": "0e6cbed1a8c1dbecbdfc72d1cef6742061dcd5aa993244b640669c97f1513f7c",
+      "sizeBytes": 7241
+    },
+    {
+      "path": "src/server/oidc/session-refresh.ts",
+      "status": "modified",
+      "sha256": "5cdf972483236dab26bf9d649c3af33ebc6d19c32d86743a6dae97c221a07ade",
+      "sizeBytes": 13091
+    },
+    {
+      "path": "tests/oidc-auth.test.ts",
+      "status": "modified",
+      "sha256": "55188d150481e06276f021f8ae98535cd0fcd336b226c1534ed4ada2d3ac6b55",
+      "sizeBytes": 177497
+    },
+    {
+      "path": "tests/oidc-resource-and-crypto.test.ts",
       "status": "added",
-      "sha256": "69ed62b23b7c82b19aa83948a2e9e405c8494fd2d91983f8f2d38af56c8b441e",
-      "sizeBytes": 898
-    },
-    {
-      "path": "src/config/reconcile.ts",
-      "status": "modified",
-      "sha256": "4cbc0628291f42423f06b98ead7db2e395001ddb629faa5c5ff03e4a6998934c",
-      "sizeBytes": 16820
-    },
-    {
-      "path": "tests/config-user-edits.test.ts",
-      "status": "modified",
-      "sha256": "a857a8c2f0a426661cae5293ddbbd407c5e9aa5a1cb7b7464568043f474a243f",
-      "sizeBytes": 17689
-    },
-    {
-      "path": "tests/init-backup-cleanup-unlink.test.ts",
-      "status": "added",
-      "sha256": "404771b00b258cba97ca2f1e2cad63998bb3dabcc838bd38e5ea597ae7161a6b",
-      "sizeBytes": 3063
-    },
-    {
-      "path": "tests/init-safe-merge.test.ts",
-      "status": "modified",
-      "sha256": "9372395363fb6b6d132dc908c6c5353978a72789702435c933d422e26163c394",
-      "sizeBytes": 44899
-    },
-    {
-      "path": "tests/startup-prompt.test.ts",
-      "status": "modified",
-      "sha256": "93d118c4cc05c55cfde0caadee4cdeaf447104a6a55accbc5ec33ac185baed57",
-      "sizeBytes": 4777
+      "sha256": "3505575ae998ac12d9a114a9e72aaf44de3e18dd36d1eb68e5ee11eb30c1a572",
+      "sizeBytes": 13272
     }
   ],
   "proofArtifacts": [
