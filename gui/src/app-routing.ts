@@ -7,9 +7,24 @@
 
 import { normalizeHashPath } from "./hash-routing";
 
-export type View = "landing" | "dashboard" | "leveranciers" | "modellen" | "verkeer" | "verbruik" | "systeem";
+export type View =
+  | "landing"
+  | "dashboard"
+  | "leveranciers"
+  | "modellen"
+  | "verkeer"
+  | "verbruik"
+  | "systeem";
 
-export const VALID_VIEWS = new Set<View>(["landing", "dashboard", "leveranciers", "modellen", "verkeer", "verbruik", "systeem"]);
+export const VALID_VIEWS = new Set<View>([
+  "landing",
+  "dashboard",
+  "leveranciers",
+  "modellen",
+  "verkeer",
+  "verbruik",
+  "systeem",
+]);
 
 /** Sub-views per view (the "/"-suffix, e.g. #leveranciers/claude). */
 export const VIEW_SUBS: Record<View, ReadonlySet<string>> = {
@@ -25,8 +40,8 @@ export const VIEW_SUBS: Record<View, ReadonlySet<string>> = {
 /** Canonical hashes: bare views plus every valid view/sub combination. */
 export const KNOWN_VIEW_HASHES: readonly string[] = [
   ...VALID_VIEWS,
-  ...(Object.entries(VIEW_SUBS) as [View, ReadonlySet<string>][]).flatMap(([v, subs]) =>
-    [...subs].map(s => `${v}/${s}`),
+  ...(Object.entries(VIEW_SUBS) as [View, ReadonlySet<string>][]).flatMap(
+    ([v, subs]) => [...subs].map((s) => `${v}/${s}`),
   ),
 ];
 
@@ -98,12 +113,6 @@ export function readRouteFromHash(hash?: string): Route {
   return { view: "dashboard", sub: null };
 }
 
-export function hashBelongsToRoute(rawHash: string, route: Route): boolean {
-  const canonical = LEGACY_HASH_MAP[rawHash] ?? rawHash;
-  if (canonical === route.view) return route.sub === null;
-  return canonical === canonicalHashFor(route);
-}
-
 /** Result of resolving an incoming hash. */
 export type AppHashChangeAction = {
   route: Route;
@@ -123,7 +132,11 @@ export function resolveAppHashChange(rawHash: string): AppHashChangeAction {
   // Legacy prefixes with unknown tails (e.g. #codex-auth/accounts) collapse to
   // the legacy head's new home rather than leaking into the fallback.
   const legacyHead = normalized.split("/")[0];
-  if (!(normalized in LEGACY_HASH_MAP) && legacyHead && legacyHead in LEGACY_HASH_MAP) {
+  if (
+    !(normalized in LEGACY_HASH_MAP) &&
+    legacyHead &&
+    legacyHead in LEGACY_HASH_MAP
+  ) {
     const route = readRouteFromHash(legacyHead);
     return { route, replaceTo: canonicalHashFor(route) };
   }

@@ -48,17 +48,6 @@ export const IconList = (p: P) => (
     <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
   </svg>
 );
-export const IconMenu = (p: P) => (
-  <svg {...S(p)}>
-    <path d="M4 6h16M4 12h16M4 18h16" />
-  </svg>
-);
-export const IconTerminal = (p: P) => (
-  <svg {...S(p)}>
-    <path d="M4 17l6-6-6-6" />
-    <path d="M12 19h8" />
-  </svg>
-);
 export const IconActivity = (p: P) => (
   <svg {...S(p)}>
     <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
@@ -227,12 +216,6 @@ export const IconGlobe = (p: P) => (
   <svg {...S(p)}>
     <circle cx="12" cy="12" r="9" />
     <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-  </svg>
-);
-/* design-system sparkle (four-point star) — used for agent/AI affordances */
-export const IconSparkle = (p: P) => (
-  <svg {...S(p)}>
-    <path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z" />
   </svg>
 );
 export const IconSettings = (p: P) => (

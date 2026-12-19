@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "868685ac09e62917e58612b8cdc14f54e0fb8217",
-  "headSha": "3c6eb8b1f2ca7c7161858226d64b03bf6776538c",
-  "treeSha": "94623896c43cb3f0b4e0ec24c98c57b355b000b6",
+  "baseSha": "858ec6c7bae612ac7c32ddf391c64171f152508e",
+  "headSha": "339a01b53b17e024dd885d0c4cecead1d4c1463a",
+  "treeSha": "2cf1ece70233a079ca88d11c45662933a93734b1",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/access-vs-authentik.md",
@@ -123,8 +123,8 @@
     {
       "path": "gui/tests/session-account-menu.test.tsx",
       "status": "modified",
-      "sha256": "f6dd1af157fc7a0494ea3e99de58d7d3e99166f7c5c63c3a87bd9062739b4756",
-      "sizeBytes": 11834
+      "sha256": "082430b34586b9deff6a5bc40d426a133f598cb8302c815e8c45f3cf59e75a6a",
+      "sizeBytes": 11843
     },
     {
       "path": "gui/tests/session-identity.test.ts",
