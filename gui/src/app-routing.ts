@@ -113,12 +113,6 @@ export function readRouteFromHash(hash?: string): Route {
   return { view: "dashboard", sub: null };
 }
 
-export function hashBelongsToRoute(rawHash: string, route: Route): boolean {
-  const canonical = LEGACY_HASH_MAP[rawHash] ?? rawHash;
-  if (canonical === route.view) return route.sub === null;
-  return canonical === canonicalHashFor(route);
-}
-
 /** Result of resolving an incoming hash. */
 export type AppHashChangeAction = {
   route: Route;
