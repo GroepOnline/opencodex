@@ -71,9 +71,18 @@ describe("startup star prompt", () => {
 
   test("ocx init offers the Codex autostart shim by default", async () => {
     const init = await readText("src/cli/init.ts");
+    const initSync = await readText("src/cli/init-sync.ts");
 
-    expect(init).toContain("Install Codex autostart shim? [Y/n]");
-    expect(init).toContain("installCodexShim");
+    expect(init).toContain('} from "./init-sync"');
+    expect(init).toContain(
+      "await runPostInitWiring({ prompt, config, deps, writeLine })",
+    );
+    expect(initSync).toContain(
+      'const shimAnswer = await prompt.ask("Install Codex autostart shim? [Y/n]: ")',
+    );
+    expect(initSync).toContain("confirmsDefaultYes(shimAnswer)");
+    expect(initSync).toContain('normalized === ""');
+    expect(initSync).toContain("installCodexShim");
   });
 
   test("ocx service install gets the prompt too, after the service is up", async () => {
