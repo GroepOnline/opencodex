@@ -2,63 +2,117 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "858ec6c7bae612ac7c32ddf391c64171f152508e",
-  "headSha": "8377d4303000a7165bb5336741ecfffd03784bc9",
-  "treeSha": "f391e92f0432ae5207e5b4c78f3834540afcb9cf",
+  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
+  "headSha": "619b90c89632dbae4416ef3f0b8427e75252523e",
+  "treeSha": "babdb8dcdd475fecc7a72a6231e865b92196609c",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "cb3e5a7f930b681842a99dc48e84583b80007729fd98b657d7f4ef6f7ec1413f",
+      "sha256": "4b5053cae7c0a6fc61b384646d48fb5402e40f4ce22a0c759f96a3bde43be5bd",
       "sizeBytes": 7848
     },
     {
-      "path": "src/cli/init-sync.ts",
+      "path": "src/adapters/google-antigravity-replay.ts",
+      "status": "modified",
+      "sha256": "a89bd264781d668203e9f707f662eaf213cf8026538c7a6e2bbc32806cf302d5",
+      "sizeBytes": 10806
+    },
+    {
+      "path": "src/cache/kv-cache.ts",
+      "status": "modified",
+      "sha256": "cec9ca031070c70f8434ca5d40ecb4a5f981bbb664b38230379c60b0e2431c46",
+      "sizeBytes": 13729
+    },
+    {
+      "path": "src/claude/desktop-sync-fs.ts",
       "status": "added",
-      "sha256": "0c9781822ee008f59c132b3220a197553e436c897f9ef2bf275f291d7df6795d",
-      "sizeBytes": 11236
+      "sha256": "240417cef4facc2af1d6f8975d3a9edc77e95ad202027f70a0c65dcc4d222233",
+      "sizeBytes": 7567
     },
     {
-      "path": "src/cli/init.ts",
+      "path": "src/claude/desktop-sync.ts",
       "status": "modified",
-      "sha256": "a8fd28af3f6683488a44437f27037349661d3d8a977dcee42a4660a97f74bef1",
-      "sizeBytes": 18509
+      "sha256": "95bab478815b410b3a9ea46e5cb694b20fec0e636f3755206cf25e8905a650ce",
+      "sizeBytes": 15227
     },
     {
-      "path": "src/config/reconcile-server-binding.ts",
+      "path": "src/claude/inbound.ts",
+      "status": "modified",
+      "sha256": "2f61e5bb5ce5b0df5a202fe3d0328d47519051ed61f1fc4a06eb74c889b93e6e",
+      "sizeBytes": 23759
+    },
+    {
+      "path": "src/codex/catalog/provider-fetch.ts",
+      "status": "modified",
+      "sha256": "96354c018ea7dc78826bc85a4572555c498ac7178ae6b7066028c5c665a2dbf5",
+      "sizeBytes": 50472
+    },
+    {
+      "path": "src/lib/canonical-json.ts",
       "status": "added",
-      "sha256": "69ed62b23b7c82b19aa83948a2e9e405c8494fd2d91983f8f2d38af56c8b441e",
-      "sizeBytes": 898
+      "sha256": "1e0c62c576e53501f696495557bff86a5dd66d954f6176446ec0ed5a9f779973",
+      "sizeBytes": 3146
     },
     {
-      "path": "src/config/reconcile.ts",
+      "path": "src/prompt-cache/observability.ts",
       "status": "modified",
-      "sha256": "4cbc0628291f42423f06b98ead7db2e395001ddb629faa5c5ff03e4a6998934c",
-      "sizeBytes": 16820
+      "sha256": "dc1473425bea7883ecabafdc258853f2e0439daddca451e6cccce74fa761597b",
+      "sizeBytes": 10389
     },
     {
-      "path": "tests/config-user-edits.test.ts",
+      "path": "src/server/auth-cors.ts",
       "status": "modified",
-      "sha256": "a857a8c2f0a426661cae5293ddbbd407c5e9aa5a1cb7b7464568043f474a243f",
-      "sizeBytes": 17689
+      "sha256": "d3e072129272764e440f3cf0af0ad96cf5ab9adc2795b00756f9860ba5edca27",
+      "sizeBytes": 24888
     },
     {
-      "path": "tests/init-backup-cleanup-unlink.test.ts",
+      "path": "src/server/config-revision.ts",
       "status": "added",
-      "sha256": "404771b00b258cba97ca2f1e2cad63998bb3dabcc838bd38e5ea597ae7161a6b",
-      "sizeBytes": 3063
+      "sha256": "46da6112db1571492e133719f3631c99cf049ef823abdf6baa16f8b582a4ebdd",
+      "sizeBytes": 2140
     },
     {
-      "path": "tests/init-safe-merge.test.ts",
+      "path": "src/server/management/config-patch.ts",
       "status": "modified",
-      "sha256": "9372395363fb6b6d132dc908c6c5353978a72789702435c933d422e26163c394",
-      "sizeBytes": 44899
+      "sha256": "dd4df794500aedda2cb245380cbea627a71d8b59fbd6e535f89a08d66881d2c5",
+      "sizeBytes": 34717
     },
     {
-      "path": "tests/startup-prompt.test.ts",
+      "path": "tests/canonical-json.test.ts",
+      "status": "added",
+      "sha256": "0165498ee937478ec66c92349ec4b05d95cd57d51c156ca33294f19b6f483ea6",
+      "sizeBytes": 5903
+    },
+    {
+      "path": "tests/claude-desktop-sync-fs.test.ts",
+      "status": "added",
+      "sha256": "81a54051e50ceace36d8b10a803f726d4d805a423e906f61cd5410a8af35d1f9",
+      "sizeBytes": 5641
+    },
+    {
+      "path": "tests/claude-desktop-sync.test.ts",
       "status": "modified",
-      "sha256": "93d118c4cc05c55cfde0caadee4cdeaf447104a6a55accbc5ec33ac185baed57",
-      "sizeBytes": 4777
+      "sha256": "9e7fa6230fd257419edfa4d979ad9cfe7f6f8b2eec4cac55369f2ea126ef3029",
+      "sizeBytes": 23317
+    },
+    {
+      "path": "tests/google-antigravity-replay.test.ts",
+      "status": "modified",
+      "sha256": "95e2ef288168695b25acb8c2e986a75c0b8b60dc679b978e230bff1062515b90",
+      "sizeBytes": 18722
+    },
+    {
+      "path": "tests/kv-cache.test.ts",
+      "status": "modified",
+      "sha256": "98dbfc35a9ebd8579e73c590ac63b130b11e5299ceb6295ced1aad0cf4b598ae",
+      "sizeBytes": 11512
+    },
+    {
+      "path": "tests/management-config-patch.test.ts",
+      "status": "modified",
+      "sha256": "f7fe2be1ca9cff1ea961220eade41b55dedcfc7397cb8ea1165b99f264f3c150",
+      "sizeBytes": 37249
     }
   ],
   "proofArtifacts": [
