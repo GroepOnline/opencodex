@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import type { Root } from "react-dom/client";
-import { LanguageProvider } from "../src/i18n";
+import { LanguageProvider } from "../src/i18n/provider";
 import AdminTokenDialog from "../src/app/AdminTokenDialog";
 import AdminTokenBanner from "../src/app/AdminTokenBanner";
 import { useShellStatus } from "../src/app/use-shell-status";
