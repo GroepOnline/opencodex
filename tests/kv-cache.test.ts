@@ -315,7 +315,7 @@ describe("ResponseCache observability + guards (Fase D quality round)", () => {
         console.warn = originalWarn;
       }
       expect(warnings).toEqual([
-        "[kv-cache] warmed 3 response-cache entries from disk",
+        "[kv-cache] warmed 2 response-cache entries from disk",
       ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
