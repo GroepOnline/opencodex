@@ -61,8 +61,8 @@
   --surface: light-dark(#ffffff, #1b1a19);
   --raised: light-dark(#efefef, #242322);
   --raised-hover: light-dark(#e7e6e5, #2c2b2a);
-  --border: light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.16));
-  --border-soft: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.09));
+  --border: light-dark(rgba(0, 0, 0, 0.46), rgba(255, 255, 255, 0.42));
+  --border-soft: light-dark(rgba(0, 0, 0, 0.44), rgba(255, 255, 255, 0.38));
   --hover: light-dark(rgba(0, 0, 0, 0.045), rgba(255, 255, 255, 0.05));
 
   --text: light-dark(#191919, #f0eeeb);
@@ -187,7 +187,7 @@
   --toggle-w: 36px;
   --toggle-h: 20px;
   --toggle-dot: 14px;
-  --toggle-off-bg: light-dark(#e0dedc, #3a3937);
+  --toggle-off-bg: light-dark(#868482, #767471);
   --toggle-on-bg: var(--accent-blue);
   --toggle-dot-color: #ffffff;
   /* operational status semantics — accounts, providers, health rows, traffic cells */
@@ -237,8 +237,9 @@
   --surface: light-dark(#ffffff, #16181c);
   --raised: light-dark(#ebeef3, #1e2126);
   --raised-hover: light-dark(#e2e6ec, #262a30);
-  --border: light-dark(#c6cdd8, #363a43);
-  --border-soft: light-dark(#e2e6ec, #25282e);
+  --border: light-dark(#767f8c, #727a88);
+  --border-soft: light-dark(#7e8794, #6c7482);
+  --toggle-off-bg: light-dark(#767f8c, #727a88);
   --hover: light-dark(rgba(19, 20, 23, 0.05), rgba(236, 237, 240, 0.06));
   --text: light-dark(#131417, #ecedf0);
   --muted: light-dark(#4b5159, #a2a8b3);
@@ -286,6 +287,7 @@
     --raised: light-dark(#efefef, #242322);
     --border: light-dark(rgba(0, 0, 0, 0.52), rgba(255, 255, 255, 0.52));
     --border-soft: light-dark(rgba(0, 0, 0, 0.44), rgba(255, 255, 255, 0.38));
+    --toggle-off-bg: light-dark(#6e6c6a, #7d7b78);
     --text: light-dark(#191919, #f0eeeb);
     --muted: light-dark(rgba(0, 0, 0, 0.66), rgba(240, 238, 235, 0.68));
     --faint: light-dark(rgba(0, 0, 0, 0.56), rgba(240, 238, 235, 0.56));
@@ -301,6 +303,7 @@
     --raised: light-dark(#ebeef3, #1e2126);
     --border: light-dark(#646c78, #8c94a3);
     --border-soft: light-dark(#767f8c, #727a88);
+    --toggle-off-bg: light-dark(#646c78, #798190);
     --text: light-dark(#131417, #ecedf0);
     --muted: light-dark(#4b5159, #a2a8b3);
     --faint: light-dark(#5c636e, #8c939f);
@@ -316,6 +319,7 @@
     --raised: light-dark(#efefef, #242322);
     --border: light-dark(rgba(0, 0, 0, 0.52), rgba(255, 255, 255, 0.52));
     --border-soft: light-dark(rgba(0, 0, 0, 0.44), rgba(255, 255, 255, 0.38));
+    --toggle-off-bg: light-dark(#6e6c6a, #7d7b78);
     --text: light-dark(#191919, #f0eeeb);
     --muted: light-dark(rgba(0, 0, 0, 0.66), rgba(240, 238, 235, 0.68));
     --faint: light-dark(rgba(0, 0, 0, 0.56), rgba(240, 238, 235, 0.56));
@@ -331,6 +335,7 @@
     --raised: light-dark(#ebeef3, #1e2126);
     --border: light-dark(#646c78, #8c94a3);
     --border-soft: light-dark(#767f8c, #727a88);
+    --toggle-off-bg: light-dark(#646c78, #798190);
     --text: light-dark(#131417, #ecedf0);
     --muted: light-dark(#4b5159, #a2a8b3);
     --faint: light-dark(#5c636e, #8c939f);

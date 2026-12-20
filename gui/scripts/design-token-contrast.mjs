@@ -3,6 +3,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const MIN_NORMAL_TEXT_CONTRAST = 4.5;
+export const MIN_NON_TEXT_CONTRAST = 3;
 
 export const NEUTRAL_SURFACES = [
   "--surface",
@@ -18,6 +19,12 @@ export const SOFT_TINT_BASE_SURFACES = [
   "--rail",
   "--raised",
 ];
+
+export const NON_TEXT_SURFACES = ["--surface", "--bg", "--rail", "--raised"];
+
+export const NON_TEXT_TOKENS = ["--border", "--border-soft", "--toggle-off-bg"];
+
+export const DEFAULT_TOGGLE_KNOB_COLOR = "light-dark(#ffffff, #ececec)";
 
 export const NORMAL_TEXT_TOKENS = [
   "--text",
@@ -52,6 +59,34 @@ export const THEME_MATRICES = [
   { id: "devin-dark", skin: "devin", scheme: "dark" },
   { id: "strak-light", skin: "strak", scheme: "light" },
   { id: "strak-dark", skin: "strak", scheme: "dark" },
+];
+
+export const HIGH_CONTRAST_THEME_MATRICES = [
+  {
+    id: "devin-high-contrast-light",
+    skin: "devinHighContrast",
+    scheme: "light",
+  },
+  {
+    id: "devin-high-contrast-dark",
+    skin: "devinHighContrast",
+    scheme: "dark",
+  },
+  {
+    id: "strak-high-contrast-light",
+    skin: "strakHighContrast",
+    scheme: "light",
+  },
+  {
+    id: "strak-high-contrast-dark",
+    skin: "strakHighContrast",
+    scheme: "dark",
+  },
+];
+
+export const ALL_THEME_MATRICES = [
+  ...THEME_MATRICES,
+  ...HIGH_CONTRAST_THEME_MATRICES,
 ];
 
 const DEFAULT_STYLES_PATH = fileURLToPath(
@@ -243,13 +278,9 @@ export function formatContrastRatio(ratio) {
   return String(floored).replace(/\.0+$/, "");
 }
 
-export function resolveTokenColor(tokenName, tokenMap, scheme, depth = 0) {
+export function resolveColorValue(raw, tokenMap, scheme, depth = 0) {
   if (depth > 10) {
-    throw new Error(`Circular CSS variable reference for ${tokenName}`);
-  }
-  const raw = tokenMap[tokenName];
-  if (!raw) {
-    throw new Error(`Missing CSS custom property: ${tokenName}`);
+    throw new Error(`Circular CSS variable reference for ${raw}`);
   }
   const trimmed = raw.trim();
   const varMatch = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(trimmed);
@@ -259,13 +290,40 @@ export function resolveTokenColor(tokenName, tokenMap, scheme, depth = 0) {
   if (trimmed.startsWith("light-dark(") && trimmed.endsWith(")")) {
     const [lightExpr, darkExpr] = splitLightDark(trimmed);
     const chosen = scheme === "light" ? lightExpr : darkExpr;
-    const nestedVar = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(chosen);
-    if (nestedVar) {
-      return resolveTokenColor(nestedVar[1], tokenMap, scheme, depth + 1);
-    }
-    return parseCssColor(chosen);
+    return resolveColorValue(chosen, tokenMap, scheme, depth + 1);
   }
   return parseCssColor(trimmed);
+}
+
+export function resolveTokenColor(tokenName, tokenMap, scheme, depth = 0) {
+  if (depth > 10) {
+    throw new Error(`Circular CSS variable reference for ${tokenName}`);
+  }
+  const raw = tokenMap[tokenName];
+  if (!raw) {
+    throw new Error(`Missing CSS custom property: ${tokenName}`);
+  }
+  return resolveColorValue(raw, tokenMap, scheme, depth);
+}
+
+export function extractSelectorProperty(css, targetSelector, propertyName) {
+  const cleaned = stripCssComments(css);
+  const propRe = new RegExp(
+    `(?:^|[;\\s])${propertyName}\\s*:\\s*([^;]+?)\\s*(?:;|$)`,
+    "i",
+  );
+  let found;
+
+  scanCssRules(cleaned, (selector, body) => {
+    if (selector === targetSelector) {
+      const match = propRe.exec(body);
+      if (match) {
+        found = match[1].replace(/\s+/g, " ").trim();
+      }
+    }
+  });
+
+  return found;
 }
 
 export function loadThemeTokens(stylesCssPath = DEFAULT_STYLES_PATH) {
@@ -275,9 +333,20 @@ export function loadThemeTokens(stylesCssPath = DEFAULT_STYLES_PATH) {
     css,
     ':root[data-style="strak"]',
   );
+  const strak = { ...devin, ...strakOverrides };
+  const devinHighContrastOverrides = extractSelectorTokens(
+    css,
+    ':root[data-contrast="high"]',
+  );
+  const strakHighContrastOverrides = extractSelectorTokens(
+    css,
+    ':root[data-style="strak"][data-contrast="high"]',
+  );
   return {
     devin,
-    strak: { ...devin, ...strakOverrides },
+    strak,
+    devinHighContrast: { ...devin, ...devinHighContrastOverrides },
+    strakHighContrast: { ...strak, ...strakHighContrastOverrides },
   };
 }
 
@@ -393,21 +462,79 @@ function evaluateThemeMatrix(theme, tokenMap) {
   return pairs;
 }
 
+function evaluateNonTextThemeMatrix(theme, tokenMap, toggleKnobColor) {
+  const pairs = [];
+  const { id, scheme } = theme;
+
+  for (const surfaceName of NON_TEXT_SURFACES) {
+    const surface = resolveTokenColor(surfaceName, tokenMap, scheme);
+    for (const tokenName of NON_TEXT_TOKENS) {
+      const fg = resolveTokenColor(tokenName, tokenMap, scheme);
+      pairs.push({
+        theme: id,
+        fg: tokenName,
+        bg: surfaceName,
+        ratio: contrastRatio(fg, surface),
+      });
+    }
+  }
+
+  const toggleTrack = resolveTokenColor("--toggle-off-bg", tokenMap, scheme);
+  const knobColor = resolveColorValue(toggleKnobColor, tokenMap, scheme);
+  pairs.push({
+    theme: id,
+    fg: ".toggle-knob",
+    bg: "--toggle-off-bg",
+    ratio: contrastRatio(knobColor, toggleTrack),
+  });
+
+  if (tokenMap["--toggle-dot-color"]) {
+    const dotColor = resolveTokenColor("--toggle-dot-color", tokenMap, scheme);
+    pairs.push({
+      theme: id,
+      fg: "--toggle-dot-color",
+      bg: "--toggle-off-bg",
+      ratio: contrastRatio(dotColor, toggleTrack),
+    });
+  }
+
+  return pairs;
+}
+
 export function evaluateDesignTokenContrast({
   stylesCssPath = DEFAULT_STYLES_PATH,
   srcRoot = DEFAULT_SRC_ROOT,
   minRatio = MIN_NORMAL_TEXT_CONTRAST,
+  minNonTextRatio = MIN_NON_TEXT_CONTRAST,
 } = {}) {
+  const css = readFileSync(stylesCssPath, "utf8");
   const skins = loadThemeTokens(stylesCssPath);
+  const toggleKnobColor =
+    extractSelectorProperty(css, ".toggle-knob", "background") ??
+    DEFAULT_TOGGLE_KNOB_COLOR;
   const pairs = [];
+  const nonTextPairs = [];
 
   for (const theme of THEME_MATRICES) {
     pairs.push(...evaluateThemeMatrix(theme, skins[theme.skin]));
   }
 
+  for (const theme of ALL_THEME_MATRICES) {
+    nonTextPairs.push(
+      ...evaluateNonTextThemeMatrix(theme, skins[theme.skin], toggleKnobColor),
+    );
+  }
+
   const contrastFailures = pairs.filter((entry) => entry.ratio < minRatio);
+  const nonTextContrastFailures = nonTextPairs.filter(
+    (entry) => entry.ratio < minNonTextRatio,
+  );
   const accentBlueTextViolations = findAccentBlueTextViolations(srcRoot);
   const minObservedRatio = pairs.reduce(
+    (min, entry) => Math.min(min, entry.ratio),
+    Number.POSITIVE_INFINITY,
+  );
+  const minNonTextObservedRatio = nonTextPairs.reduce(
     (min, entry) => Math.min(min, entry.ratio),
     Number.POSITIVE_INFINITY,
   );
@@ -415,7 +542,10 @@ export function evaluateDesignTokenContrast({
   return {
     pairs,
     contrastFailures,
+    nonTextPairs,
+    nonTextContrastFailures,
     accentBlueTextViolations,
     minObservedRatio,
+    minNonTextObservedRatio,
   };
 }
