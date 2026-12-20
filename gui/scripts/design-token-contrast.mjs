@@ -1,8 +1,22 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const MIN_NORMAL_TEXT_CONTRAST = 4.5;
+export const MIN_NON_TEXT_CONTRAST = 3;
+
+export const NON_TEXT_BASE_SURFACES = [
+  "--surface",
+  "--bg",
+  "--rail",
+  "--raised",
+];
+
+export const NON_TEXT_CONTROL_TOKENS = [
+  "--border-control",
+  "--track-border",
+  "--toggle-off-bg",
+];
 
 export const NEUTRAL_SURFACES = [
   "--surface",
@@ -52,6 +66,13 @@ export const THEME_MATRICES = [
   { id: "devin-dark", skin: "devin", scheme: "dark" },
   { id: "strak-light", skin: "strak", scheme: "light" },
   { id: "strak-dark", skin: "strak", scheme: "dark" },
+];
+
+export const HIGH_CONTRAST_THEME_MATRICES = [
+  { id: "devin-light-high-contrast", skin: "devin", scheme: "light" },
+  { id: "devin-dark-high-contrast", skin: "devin", scheme: "dark" },
+  { id: "strak-light-high-contrast", skin: "strak", scheme: "light" },
+  { id: "strak-dark-high-contrast", skin: "strak", scheme: "dark" },
 ];
 
 const DEFAULT_STYLES_PATH = fileURLToPath(
@@ -281,6 +302,25 @@ export function loadThemeTokens(stylesCssPath = DEFAULT_STYLES_PATH) {
   };
 }
 
+export function loadHighContrastThemeTokens(
+  stylesCssPath = DEFAULT_STYLES_PATH,
+) {
+  const css = readFileSync(stylesCssPath, "utf8");
+  const base = loadThemeTokens(stylesCssPath);
+  const devinHighContrast = extractSelectorTokens(
+    css,
+    ':root[data-contrast="high"]',
+  );
+  const strakHighContrast = extractSelectorTokens(
+    css,
+    ':root[data-style="strak"][data-contrast="high"]',
+  );
+  return {
+    devin: { ...base.devin, ...devinHighContrast },
+    strak: { ...base.strak, ...devinHighContrast, ...strakHighContrast },
+  };
+}
+
 function walkSourceFiles(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const fullPath = join(dir, name);
@@ -393,10 +433,84 @@ function evaluateThemeMatrix(theme, tokenMap) {
   return pairs;
 }
 
+function evaluateNonTextMatrix(theme, tokenMap) {
+  const pairs = [];
+  const { id, scheme } = theme;
+
+  for (const surfaceName of NON_TEXT_BASE_SURFACES) {
+    const surface = resolveTokenColor(surfaceName, tokenMap, scheme);
+    for (const tokenName of NON_TEXT_CONTROL_TOKENS) {
+      const fg = resolveTokenColor(tokenName, tokenMap, scheme);
+      pairs.push({
+        theme: id,
+        fg: tokenName,
+        bg: surfaceName,
+        ratio: contrastRatio(fg, surface),
+      });
+    }
+  }
+
+  const toggleOffBg = resolveTokenColor("--toggle-off-bg", tokenMap, scheme);
+  const knobColor = parseCssColor(scheme === "light" ? "#ffffff" : "#ececec");
+  pairs.push({
+    theme: id,
+    fg: ".toggle-knob (off)",
+    bg: "--toggle-off-bg",
+    ratio: contrastRatio(knobColor, toggleOffBg),
+  });
+
+  const dotColor = resolveTokenColor("--toggle-dot-color", tokenMap, scheme);
+  pairs.push({
+    theme: id,
+    fg: "--toggle-dot-color",
+    bg: "--toggle-off-bg",
+    ratio: contrastRatio(dotColor, toggleOffBg),
+  });
+
+  const touchThumbColor = resolveTokenColor("--surface", tokenMap, scheme);
+  pairs.push({
+    theme: id,
+    fg: "touch-switch-thumb (--surface)",
+    bg: "--toggle-off-bg",
+    ratio: contrastRatio(touchThumbColor, toggleOffBg),
+  });
+
+  return pairs;
+}
+
+export function evaluateNonTextContrast({
+  stylesCssPath = DEFAULT_STYLES_PATH,
+  minRatio = MIN_NON_TEXT_CONTRAST,
+} = {}) {
+  const defaultSkins = loadThemeTokens(stylesCssPath);
+  const highContrastSkins = loadHighContrastThemeTokens(stylesCssPath);
+  const pairs = [];
+
+  for (const theme of THEME_MATRICES) {
+    pairs.push(...evaluateNonTextMatrix(theme, defaultSkins[theme.skin]));
+  }
+  for (const theme of HIGH_CONTRAST_THEME_MATRICES) {
+    pairs.push(...evaluateNonTextMatrix(theme, highContrastSkins[theme.skin]));
+  }
+
+  const contrastFailures = pairs.filter((entry) => entry.ratio < minRatio);
+  const minObservedRatio = pairs.reduce(
+    (min, entry) => Math.min(min, entry.ratio),
+    Number.POSITIVE_INFINITY,
+  );
+
+  return {
+    pairs,
+    contrastFailures,
+    minObservedRatio,
+  };
+}
+
 export function evaluateDesignTokenContrast({
   stylesCssPath = DEFAULT_STYLES_PATH,
   srcRoot = DEFAULT_SRC_ROOT,
   minRatio = MIN_NORMAL_TEXT_CONTRAST,
+  minNonTextRatio = MIN_NON_TEXT_CONTRAST,
 } = {}) {
   const skins = loadThemeTokens(stylesCssPath);
   const pairs = [];
@@ -404,6 +518,11 @@ export function evaluateDesignTokenContrast({
   for (const theme of THEME_MATRICES) {
     pairs.push(...evaluateThemeMatrix(theme, skins[theme.skin]));
   }
+
+  const nonText = evaluateNonTextContrast({
+    stylesCssPath,
+    minRatio: minNonTextRatio,
+  });
 
   const contrastFailures = pairs.filter((entry) => entry.ratio < minRatio);
   const accentBlueTextViolations = findAccentBlueTextViolations(srcRoot);
@@ -415,7 +534,44 @@ export function evaluateDesignTokenContrast({
   return {
     pairs,
     contrastFailures,
+    nonTextPairs: nonText.pairs,
+    nonTextContrastFailures: nonText.contrastFailures,
+    minNonTextObservedRatio: nonText.minObservedRatio,
     accentBlueTextViolations,
     minObservedRatio,
   };
+}
+
+if (
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === resolve(process.argv[1])
+) {
+  const report = evaluateDesignTokenContrast();
+  console.log(
+    `Text contrast pairs checked: ${report.pairs.length} (min ${formatContrastRatio(report.minObservedRatio)}:1, threshold ${MIN_NORMAL_TEXT_CONTRAST}:1)`,
+  );
+  console.log(
+    `Non-text contrast pairs checked: ${report.nonTextPairs.length} (min ${formatContrastRatio(report.minNonTextObservedRatio)}:1, threshold ${MIN_NON_TEXT_CONTRAST}:1)`,
+  );
+
+  const allFailures = [
+    ...report.contrastFailures.map(
+      (f) =>
+        `text (${f.theme}): ${f.fg} on ${f.bg} = ${formatContrastRatio(f.ratio)}:1 (< ${MIN_NORMAL_TEXT_CONTRAST}:1)`,
+    ),
+    ...report.nonTextContrastFailures.map(
+      (f) =>
+        `non-text (${f.theme}): ${f.fg} on ${f.bg} = ${formatContrastRatio(f.ratio)}:1 (< ${MIN_NON_TEXT_CONTRAST}:1)`,
+    ),
+    ...report.accentBlueTextViolations,
+  ];
+
+  if (allFailures.length > 0) {
+    console.error("FAIL — WCAG 2.2 design token contrast violations:");
+    for (const failure of allFailures) {
+      console.error(`  ${failure}`);
+    }
+    process.exit(1);
+  }
+  console.log("PASS — all text and non-text design token contrast checks met");
 }

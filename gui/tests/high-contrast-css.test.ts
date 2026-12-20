@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import {
   compositeOver,
   contrastRatio,
+  parseCssColor,
   parseCustomProperties,
   resolveTokenColor,
   stripCssComments,
@@ -147,7 +148,7 @@ test("explicit and OS high-contrast rules are strictly scoped inside forced-colo
   }
 });
 
-test("high-contrast palettes define WCAG 1.4.11 >= 3:1 border tokens and keep --red fill separate", () => {
+test("high-contrast palettes define WCAG 1.4.11 >= 3:1 border, track, and toggle-off tokens and keep --red fill separate", () => {
   const stylesCss = stripCssComments(
     readFileSync(new URL("../src/styles.css", import.meta.url), "utf8"),
   );
@@ -160,25 +161,39 @@ test("high-contrast palettes define WCAG 1.4.11 >= 3:1 border tokens and keep --
     ':root[data-style="strak"]:not([data-contrast="standard"])',
   ];
   const surfaces = ["--surface", "--bg", "--rail", "--raised"];
+  const nonTextTokens = [
+    "--border",
+    "--border-soft",
+    "--border-control",
+    "--track-border",
+    "--toggle-off-bg",
+  ];
 
   for (const selector of selectors) {
     const rule = stylesRules.find((item) => item.selector === selector);
     expect(rule).toBeDefined();
     const tokens = parseCustomProperties(rule!.body);
     expect(tokens["--red"]).toBeUndefined();
-    expect(tokens["--border"]).toBeDefined();
-    expect(tokens["--border-soft"]).toBeDefined();
+    for (const token of nonTextTokens) {
+      expect(tokens[token]).toBeDefined();
+    }
 
     for (const scheme of ["light", "dark"] as const) {
       for (const surfaceToken of surfaces) {
         const bg = resolveTokenColor(surfaceToken, tokens, scheme);
-        for (const borderToken of ["--border", "--border-soft"]) {
+        for (const borderToken of nonTextTokens) {
           const borderColor = resolveTokenColor(borderToken, tokens, scheme);
           const effective = compositeOver(borderColor, bg);
           const ratio = contrastRatio(effective, bg);
           expect(ratio).toBeGreaterThanOrEqual(3);
         }
       }
+
+      const toggleOffBg = resolveTokenColor("--toggle-off-bg", tokens, scheme);
+      const knob = parseCssColor(scheme === "light" ? "#ffffff" : "#ececec");
+      const dot = parseCssColor("#ffffff");
+      expect(contrastRatio(knob, toggleOffBg)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(dot, toggleOffBg)).toBeGreaterThanOrEqual(3);
     }
   }
 });

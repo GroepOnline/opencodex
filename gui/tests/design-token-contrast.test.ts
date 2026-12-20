@@ -14,10 +14,13 @@ import { fileURLToPath } from "node:url";
 import {
   contrastRatio,
   evaluateDesignTokenContrast,
+  evaluateNonTextContrast,
   extractSelectorTokens,
   findAccentBlueTextViolations,
   formatContrastRatio,
+  HIGH_CONTRAST_THEME_MATRICES,
   loadThemeTokens,
+  MIN_NON_TEXT_CONTRAST,
   MIN_NORMAL_TEXT_CONTRAST,
   NEUTRAL_SURFACES,
   parseCssColor,
@@ -28,6 +31,15 @@ import {
 
 const STYLES_CSS_PATH = fileURLToPath(
   new URL("../src/styles.css", import.meta.url),
+);
+const PRIMITIVES_CSS_PATH = fileURLToPath(
+  new URL("../src/styles/primitives.css", import.meta.url),
+);
+const OCX_SYSTEM_CSS_PATH = fileURLToPath(
+  new URL("../src/styles/ocx-system.css", import.meta.url),
+);
+const WORKSPACE_ORBIT_CSS_PATH = fileURLToPath(
+  new URL("../src/styles/workspace-orbit.css", import.meta.url),
 );
 const ADD_PROVIDER_FORM_PATH = fileURLToPath(
   new URL("../src/components/add-provider-form-pane.tsx", import.meta.url),
@@ -104,6 +116,60 @@ describe("design token WCAG 2.2 contrast gate", () => {
       contrastRatio(white, darkRedInk),
     );
     expect(lightRedInk).not.toEqual(lightRedFill);
+  });
+
+  test("all non-text control, track, and toggle-off tokens meet >= 3:1 across all 8 default and high-contrast palettes", () => {
+    const report = evaluateNonTextContrast();
+    const expectedPaletteCount =
+      THEME_MATRICES.length + HIGH_CONTRAST_THEME_MATRICES.length;
+
+    expect(expectedPaletteCount).toBe(8);
+    expect(report.pairs.length).toBeGreaterThanOrEqual(expectedPaletteCount * 15);
+    expect(report.contrastFailures).toEqual([]);
+    expect(report.minObservedRatio).toBeGreaterThanOrEqual(
+      MIN_NON_TEXT_CONTRAST,
+    );
+  });
+
+  test("maps shared primitives and interactive workspace controls to --border-control, --track-border, and --toggle-off-bg while keeping decorative borders soft", () => {
+    const primitivesCss = readFileSync(PRIMITIVES_CSS_PATH, "utf8");
+    const stylesCss = readFileSync(STYLES_CSS_PATH, "utf8");
+    const ocxSystemCss = readFileSync(OCX_SYSTEM_CSS_PATH, "utf8");
+    const workspaceOrbitCss = readFileSync(WORKSPACE_ORBIT_CSS_PATH, "utf8");
+
+    expect(primitivesCss).toContain("--color-border: var(--border-soft);");
+    expect(primitivesCss).toContain("--color-input: var(--border-control);");
+    expect(primitivesCss).toMatch(
+      /\[data-slot="switch"\]\[data-size="touch"\]::before\s*\{[^}]*background:\s*var\(--toggle-off-bg\)\s*;/,
+    );
+
+    expect(workspaceOrbitCss).toMatch(
+      /\.session-identity\s*\{[^}]*border:\s*1px solid var\(--border-control\)\s*;/,
+    );
+    expect(workspaceOrbitCss).toMatch(
+      /\.admin-token-input\s*\{[^}]*border:\s*1px solid var\(--border-control\)\s*;/,
+    );
+
+    expect(stylesCss).toMatch(
+      /\.budget-bar-track\s*\{[^}]*background:\s*var\(--track-border\)\s*;/,
+    );
+    expect(stylesCss).toMatch(
+      /\.budget-field input\[type="password"\]\s*\{[^}]*border:\s*1px solid var\(--border-control\)\s*;/,
+    );
+    expect(stylesCss).toMatch(
+      /\.toggle\s*\{[^}]*border:\s*1px solid var\(--border-control\)\s*;/,
+    );
+
+    // Interactive workspace overrides must not regress to low-contrast --border-soft.
+    expect(ocxSystemCss).toMatch(
+      /\.ocx-workspace \.input,\s*\.ocx-workspace textarea\.input\s*\{[^}]*border-color:\s*var\(--border-control\)\s*;/,
+    );
+    expect(ocxSystemCss).toMatch(
+      /\.ocx-workspace \.select-trigger\s*\{[^}]*border-color:\s*var\(--border-control\)\s*;/,
+    );
+    expect(ocxSystemCss).toMatch(
+      /\.ocx-workspace \.btn-ghost\s*\{[^}]*border-color:\s*var\(--border-control\)\s*;/,
+    );
   });
 
   test("no active text selector in gui/src/ uses color: var(--accent-blue)", () => {
