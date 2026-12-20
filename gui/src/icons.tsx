@@ -11,12 +11,12 @@ const S = ({ size, ...props }: P) => ({
   strokeLinecap: "round" as const,
   strokeLinejoin: "round" as const,
   ...(size !== undefined ? { width: size, height: size } : {}),
+  ...props,
   ...(!props["aria-label"] &&
   !props["aria-labelledby"] &&
   props["aria-hidden"] === undefined
     ? { "aria-hidden": true }
     : {}),
-  ...props,
 });
 
 export const IconGrid = (p: P) => (
