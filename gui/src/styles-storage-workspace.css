@@ -436,6 +436,13 @@
   min-height: 32px;
 }
 
+.storage-policy-target-row > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
 .storage-policy-target-label {
   flex: 0 1 auto;
   font-size: var(--text-control);

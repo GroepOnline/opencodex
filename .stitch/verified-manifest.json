@@ -2,63 +2,57 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "858ec6c7bae612ac7c32ddf391c64171f152508e",
-  "headSha": "8377d4303000a7165bb5336741ecfffd03784bc9",
-  "treeSha": "f391e92f0432ae5207e5b4c78f3834540afcb9cf",
+  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
+  "headSha": "ddb4bc68040f866a4156c0f8385598911ee29780",
+  "treeSha": "7fb4815f9cd75506b0b75a9e1f20255e31f6ffc2",
   "changedFiles": [
     {
-      "path": "ci/source-quality.json",
+      "path": "gui/src/components/provider-workspace/ProviderWorkspaceShell.tsx",
       "status": "modified",
-      "sha256": "cb3e5a7f930b681842a99dc48e84583b80007729fd98b657d7f4ef6f7ec1413f",
-      "sizeBytes": 7848
+      "sha256": "4ae10b2080852c9b314576e477062dacb776e250e792a8513541f052d6e3045b",
+      "sizeBytes": 30106
     },
     {
-      "path": "src/cli/init-sync.ts",
+      "path": "gui/src/components/storage-workspace/auto-cleanup-policy-panel.tsx",
+      "status": "modified",
+      "sha256": "1e7c0d5a391d6ee233ff58e5b62d35bde013f60eceaca7bc36e506783026ab8c",
+      "sizeBytes": 25171
+    },
+    {
+      "path": "gui/src/features/usage/components/UsageBudgetsPanel.tsx",
+      "status": "modified",
+      "sha256": "b5b7bd6a3bc2c3b24af0ff482c39e60d02cb61d3706a69143dfea22f36b26e10",
+      "sizeBytes": 23424
+    },
+    {
+      "path": "gui/src/icons.tsx",
+      "status": "modified",
+      "sha256": "d41e2ae1d13139385ba0c34ee10819d0bad3b9a1f165bea317ba2b384e684b18",
+      "sizeBytes": 8979
+    },
+    {
+      "path": "gui/src/styles-storage-workspace.css",
+      "status": "modified",
+      "sha256": "ff29e0702f89fff2b6590fffe470bfd77eb44916a063aa5af860e70a2894880e",
+      "sizeBytes": 14701
+    },
+    {
+      "path": "gui/src/styles.css",
+      "status": "modified",
+      "sha256": "cc456c47837fe041b4b34715287c7275f812b6b623d44542d19d8faa2b00dfd9",
+      "sizeBytes": 113158
+    },
+    {
+      "path": "gui/src/ui.tsx",
+      "status": "modified",
+      "sha256": "b9b69bbc6bc55aca4be5ad267c46b23cc40bd4a6ae209f1700c4493edc09a166",
+      "sizeBytes": 11653
+    },
+    {
+      "path": "gui/tests/form-labels-icons-a11y.test.tsx",
       "status": "added",
-      "sha256": "0c9781822ee008f59c132b3220a197553e436c897f9ef2bf275f291d7df6795d",
-      "sizeBytes": 11236
-    },
-    {
-      "path": "src/cli/init.ts",
-      "status": "modified",
-      "sha256": "a8fd28af3f6683488a44437f27037349661d3d8a977dcee42a4660a97f74bef1",
-      "sizeBytes": 18509
-    },
-    {
-      "path": "src/config/reconcile-server-binding.ts",
-      "status": "added",
-      "sha256": "69ed62b23b7c82b19aa83948a2e9e405c8494fd2d91983f8f2d38af56c8b441e",
-      "sizeBytes": 898
-    },
-    {
-      "path": "src/config/reconcile.ts",
-      "status": "modified",
-      "sha256": "4cbc0628291f42423f06b98ead7db2e395001ddb629faa5c5ff03e4a6998934c",
-      "sizeBytes": 16820
-    },
-    {
-      "path": "tests/config-user-edits.test.ts",
-      "status": "modified",
-      "sha256": "a857a8c2f0a426661cae5293ddbbd407c5e9aa5a1cb7b7464568043f474a243f",
-      "sizeBytes": 17689
-    },
-    {
-      "path": "tests/init-backup-cleanup-unlink.test.ts",
-      "status": "added",
-      "sha256": "404771b00b258cba97ca2f1e2cad63998bb3dabcc838bd38e5ea597ae7161a6b",
-      "sizeBytes": 3063
-    },
-    {
-      "path": "tests/init-safe-merge.test.ts",
-      "status": "modified",
-      "sha256": "9372395363fb6b6d132dc908c6c5353978a72789702435c933d422e26163c394",
-      "sizeBytes": 44899
-    },
-    {
-      "path": "tests/startup-prompt.test.ts",
-      "status": "modified",
-      "sha256": "93d118c4cc05c55cfde0caadee4cdeaf447104a6a55accbc5ec33ac185baed57",
-      "sizeBytes": 4777
+      "sha256": "0b8d009d61b711b050032405d19b36df3933191329e7b222d9ca832bccf030ba",
+      "sizeBytes": 11758
     }
   ],
   "proofArtifacts": [
