@@ -819,7 +819,10 @@ test("dismissing the permission banner suppresses a 403 inspection already in fl
     clone: () => ({ json: () => jsonPromise }),
   } as unknown as Response;
 
-  const inspection = inspectForbiddenResponse(response);
+  const inspection = inspectForbiddenResponse(
+    response,
+    capturePermissionDeniedInspection(),
+  );
   await Promise.resolve();
   dismissPermissionDenied();
   resolveJson?.({
@@ -938,4 +941,48 @@ test("resetApiAuthFetchForTests keeps mounted permission-denied subscribers noti
     seen.some((entry) => entry.denied && entry.code === "oidc_forbidden"),
   ).toBe(true);
   unsubscribe();
+});
+
+test("newer unrecognized or non-JSON 403s do not advance the watermark or hide an older valid denial", async () => {
+  let resolveOlder: ((payload: object) => void) | null = null;
+  const olderJson = new Promise<object>((resolve) => {
+    resolveOlder = resolve;
+  });
+  const olderToken = capturePermissionDeniedInspection();
+  const unrecognizedToken = capturePermissionDeniedInspection();
+  const nonJsonToken = capturePermissionDeniedInspection();
+
+  const olderInspection = inspectForbiddenResponse(
+    {
+      status: 403,
+      clone: () => ({ json: () => olderJson }),
+    } as unknown as Response,
+    olderToken,
+  );
+
+  // Newer 403 with an unrecognized code resolves first.
+  await inspectForbiddenResponse(
+    Response.json({ code: "some_other_forbidden" }, { status: 403 }),
+    unrecognizedToken,
+  );
+  // Newer 403 with a non-JSON body resolves next.
+  await inspectForbiddenResponse(
+    new Response("plain text forbidden", { status: 403 }),
+    nonJsonToken,
+  );
+  expect(getPermissionDeniedState().denied).toBe(false);
+
+  // Older valid permission denial must still apply.
+  resolveOlder?.({
+    code: "insufficient_role",
+    requiredRole: "owner",
+    role: "operator",
+  });
+  await olderInspection;
+  expect(getPermissionDeniedState()).toEqual({
+    denied: true,
+    code: "insufficient_role",
+    requiredRole: "owner",
+    role: "operator",
+  });
 });

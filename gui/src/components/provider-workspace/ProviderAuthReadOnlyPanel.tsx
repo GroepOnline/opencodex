@@ -55,6 +55,7 @@ export default function ProviderAuthReadOnlyPanel({
     : accountLoadState;
   const visibleAccountCount = isCodex ? codexAccounts.length : accounts.length;
   const loggedIn = visibleAccountCount > 0 || oauth?.loggedIn === true;
+  const isLoadingOauth = effectiveLoadState === "loading" && !loggedIn;
 
   if (!surface) return null;
 
@@ -82,19 +83,21 @@ export default function ProviderAuthReadOnlyPanel({
         )}
         {isOauth && (
           <>
-            <div className="pwi-auth-status-row">
-              <span
-                className={`pwi-auth-dot ${loggedIn ? "pwi-auth-dot--ok" : "pwi-auth-dot--off"}`}
-                aria-hidden="true"
-              />
-              <span className="pwi-auth-status-text">
-                {loggedIn
-                  ? visibleAccountCount > 0
-                    ? t("pws.loggedInTitle")
-                    : (oauth?.email ?? t("pws.loggedInTitle"))
-                  : oauth?.error || t("pws.notLoggedInTitle")}
-              </span>
-            </div>
+            {!isLoadingOauth && (
+              <div className="pwi-auth-status-row">
+                <span
+                  className={`pwi-auth-dot ${loggedIn ? "pwi-auth-dot--ok" : "pwi-auth-dot--off"}`}
+                  aria-hidden="true"
+                />
+                <span className="pwi-auth-status-text">
+                  {loggedIn
+                    ? visibleAccountCount > 0
+                      ? t("pws.loggedInTitle")
+                      : (oauth?.email ?? t("pws.loggedInTitle"))
+                    : oauth?.error || t("pws.notLoggedInTitle")}
+                </span>
+              </div>
+            )}
             {isCodex ? (
               codexAccounts.length > 0 ? (
                 <ul className="pwi-auth-list">
@@ -160,8 +163,13 @@ export default function ProviderAuthReadOnlyPanel({
               ) : null
             ) : accounts.length > 0 ? (
               <ul className="pwi-auth-list">
-                {accounts.map((account) => {
-                  const label = oauthAccountDisplayLabel(accounts, account, t);
+                {accounts.map((account, index) => {
+                  const label = oauthAccountDisplayLabel(
+                    accounts,
+                    account,
+                    t,
+                    index,
+                  );
                   return (
                     <li
                       key={account.id}

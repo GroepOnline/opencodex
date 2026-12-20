@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "0aa80ab53498035c27c80040831201cf26536cd7",
-  "treeSha": "97d3ff7b5c73978f85701fc81c5c28722c20073e",
+  "headSha": "453afc879d8f30702169e7915157a68c9553cc9d",
+  "treeSha": "69f35522d46107aab5425c54af3f93c67a373fd7",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -39,8 +39,8 @@
     {
       "path": "gui/src/api-permission-denied.ts",
       "status": "added",
-      "sha256": "45b0e60609702f56cee9a94365fe5bacccaff80b91855ff18afc8b9fdc674f9e",
-      "sizeBytes": 3871
+      "sha256": "33c98006d88164419fc36a94d0ce63ee13d846e54bd39b120a73374b63d52bbc",
+      "sizeBytes": 3712
     },
     {
       "path": "gui/src/api.ts",
@@ -129,8 +129,8 @@
     {
       "path": "gui/src/components/provider-workspace/ProviderAuthReadOnlyPanel.tsx",
       "status": "added",
-      "sha256": "bf71460356ad064434c94c1dfcb23ba30aeec101ce7d8109e8b91d6c48ac4393",
-      "sizeBytes": 9485
+      "sha256": "390e475ea9cbc27ccec1b3a7b22da9ad1ea920028949afddab39cd10b9678091",
+      "sizeBytes": 9747
     },
     {
       "path": "gui/src/components/provider-workspace/ProviderDetails.tsx",
@@ -289,6 +289,12 @@
       "sizeBytes": 6554
     },
     {
+      "path": "gui/src/provider-workspace/auth.ts",
+      "status": "modified",
+      "sha256": "232fe4738b28f20bc983775e80e44d47245029cf31f59288eba17420be8a5685",
+      "sizeBytes": 1846
+    },
+    {
       "path": "gui/src/session-identity.ts",
       "status": "modified",
       "sha256": "2f50c3deea2847164a497051f0b9ce2be1a6642fcbc13a0e7bac67cc7d580ce9",
@@ -315,8 +321,8 @@
     {
       "path": "gui/tests/api-auth-memory.test.ts",
       "status": "modified",
-      "sha256": "da3d19f4fc6b881ce685a29cfcbd42392865ff882c4d8831302a8f3de1290cd4",
-      "sizeBytes": 30349
+      "sha256": "c1ba2d1d38472a31fe1c294973770feba8309689f6cf745c990331bcd16c7223",
+      "sizeBytes": 31782
     },
     {
       "path": "gui/tests/app-stop.test.ts",
@@ -345,8 +351,8 @@
     {
       "path": "gui/tests/provider-read-only.test.tsx",
       "status": "added",
-      "sha256": "d70092f63cbdeb84ef9335804a106b8fe8ad47248c09046c058defa7ea1ec4a8",
-      "sizeBytes": 8720
+      "sha256": "b727f9efe080107fe4de9997ce0829596c571013a5939490f493bfc179b90aa6",
+      "sizeBytes": 9844
     },
     {
       "path": "gui/tests/providers-workspace-layout.test.ts",

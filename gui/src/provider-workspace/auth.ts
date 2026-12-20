@@ -2,7 +2,8 @@ import type { TFn } from "../i18n/shared";
 import { isAccountProvider, type WorkspaceItem } from "./catalog";
 import { isLocalProvider } from "./kind";
 
-export type ProviderAuthSurface = "codex-accounts" | "oauth-accounts" | "api-keys" | null;
+export type ProviderAuthSurface =
+  "codex-accounts" | "oauth-accounts" | "api-keys" | null;
 
 export interface OAuthAccountIdentity {
   id: string;
@@ -19,7 +20,8 @@ export function providerAuthSurface(item: WorkspaceItem): ProviderAuthSurface {
   if (isAccountProvider(item.name, item)) return "codex-accounts";
 
   const mode = (item.authMode ?? "").toLowerCase();
-  if (mode === "forward" || mode === "local" || isLocalProvider(item)) return null;
+  if (mode === "forward" || mode === "local" || isLocalProvider(item))
+    return null;
   if (mode === "oauth") return "oauth-accounts";
 
   const hasKeyMaterial = item.hasApiKey === true;
@@ -33,11 +35,18 @@ export function oauthAccountDisplayLabel<T extends OAuthAccountIdentity>(
   accounts: readonly T[],
   account: OAuthAccountIdentity,
   t: TFn,
+  knownIndex?: number,
 ): string {
   const alias = account.alias?.trim();
   if (alias) return alias;
   const email = account.email?.trim();
   if (email) return email;
-  const index = accounts.findIndex(candidate => candidate.id === account.id);
+  const index =
+    knownIndex !== undefined &&
+    knownIndex >= 0 &&
+    knownIndex < accounts.length &&
+    accounts[knownIndex]?.id === account.id
+      ? knownIndex
+      : accounts.findIndex((candidate) => candidate.id === account.id);
   return t("pws.accountOrdinal", { count: String(index >= 0 ? index + 1 : 1) });
 }

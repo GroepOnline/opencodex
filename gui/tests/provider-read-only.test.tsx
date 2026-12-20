@@ -269,6 +269,49 @@ test("read-only Codex provider details render the connected Codex account pool w
   expect(html).not.toContain("Remove provider");
 });
 
+test("read-only OAuth panel omits not-logged-in status while accounts are still loading", () => {
+  const html = renderMarkup(
+    <ProviderDetails
+      item={oauthItem}
+      availableModels={[]}
+      hasLiveModels={false}
+      selectedModels={[]}
+      onDeselect={noop}
+      apiBase="http://localhost"
+      accounts={[]}
+      accountLoadState="loading"
+      authHandlers={mutationHandlers}
+      readOnly
+    />,
+  );
+
+  expect(html).toContain("Loading accounts");
+  expect(html).not.toContain("Not logged in");
+});
+
+test("read-only OAuth panel renders ordinal labels for accounts without alias or email", () => {
+  const html = renderMarkup(
+    <ProviderDetails
+      item={oauthItem}
+      availableModels={[]}
+      hasLiveModels={false}
+      selectedModels={[]}
+      onDeselect={noop}
+      apiBase="http://localhost"
+      accounts={[
+        { id: "acct-1", active: true },
+        { id: "acct-2", active: false },
+      ]}
+      accountLoadState="ready"
+      authHandlers={mutationHandlers}
+      readOnly
+    />,
+  );
+
+  expect(html).toContain("Account 1");
+  expect(html).toContain("Account 2");
+});
+
 test("provider empty state hides add-provider tiles when no add handler exists", () => {
   const html = renderMarkup(
     <ProviderWorkspaceShell
