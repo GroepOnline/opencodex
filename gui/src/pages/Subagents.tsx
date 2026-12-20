@@ -39,8 +39,12 @@ export default function Subagents({ apiBase }: { apiBase: string }) {
   const saveInFlight = useRef(false);
   const hasCacheRef = useRef(Boolean(seedSubagents(cacheKey)));
   const hasFailedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+  const inFlightRef = useRef(0);
 
   const load = useCallback(async () => {
+    const generation = ++loadGenerationRef.current;
+    inFlightRef.current += 1;
     setFetching(true);
     if (!hasCacheRef.current && !hasFailedRef.current) setLoading(true);
     try {
@@ -49,6 +53,7 @@ export default function Subagents({ apiBase }: { apiBase: string }) {
         available?: string[];
         chosen?: string[];
       }>(res);
+      if (generation !== loadGenerationRef.current) return;
       if (!r) throw new Error(t("sub.loadFail"));
       const avail: string[] = r.available ?? [];
       const availSet = new Set(avail);
@@ -63,11 +68,15 @@ export default function Subagents({ apiBase }: { apiBase: string }) {
       hasCacheRef.current = true;
       writeSessionListCache(cacheKey, { available: avail, chosen: nextChosen });
     } catch (error) {
+      if (generation !== loadGenerationRef.current) return;
       hasFailedRef.current = true;
       setLoadError(extractErrorMessage(error, t("sub.loadFail")));
     } finally {
-      setLoading(false);
-      setFetching(false);
+      inFlightRef.current = Math.max(0, inFlightRef.current - 1);
+      if (inFlightRef.current === 0) {
+        setLoading(false);
+        setFetching(false);
+      }
     }
   }, [apiBase, cacheKey, t]);
   useEffect(() => {

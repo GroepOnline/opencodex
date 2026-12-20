@@ -44,15 +44,17 @@ function CopyOnClickTip({
     null,
   );
   const copiedTimer = useRef<number | null>(null);
+  const mountedRef = useRef(true);
   const showTip = hover || copied;
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       if (copiedTimer.current !== null)
         window.clearTimeout(copiedTimer.current);
-    },
-    [],
-  );
+    };
+  }, []);
 
   useLayoutEffect(() => {
     // No reset on close: the portal and aria-describedby are already gated on showTip,
@@ -83,12 +85,15 @@ function CopyOnClickTip({
   const copyText = async () => {
     try {
       await navigator.clipboard.writeText(text);
+      if (!mountedRef.current) return;
       setCopied(true);
       if (copiedTimer.current !== null)
         window.clearTimeout(copiedTimer.current);
-      copiedTimer.current = window.setTimeout(() => setCopied(false), 1500);
+      copiedTimer.current = window.setTimeout(() => {
+        if (mountedRef.current) setCopied(false);
+      }, 1500);
     } catch {
-      setCopied(false);
+      if (mountedRef.current) setCopied(false);
     }
   };
 
@@ -139,9 +144,15 @@ function CopyOnClickTip({
       void copyText();
     },
     onKeyDown: (event: { key: string; preventDefault: () => void }) => {
-      if (event.key === "Escape") closeTip();
+      if (event.key === "Escape") {
+        closeTip();
+        setCopied(false);
+        if (copiedTimer.current !== null) {
+          window.clearTimeout(copiedTimer.current);
+          copiedTimer.current = null;
+        }
+      }
     },
-    "aria-label": t(hintKey),
     "aria-describedby": showTip ? tipId : undefined,
   };
 

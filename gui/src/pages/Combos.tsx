@@ -168,6 +168,7 @@ export default function Combos({ apiBase }: { apiBase: string }) {
   const [statusOk, setStatusOk] = useState(false);
   const [adding, setAdding] = useState(false);
   const hasCacheRef = useRef(Boolean(seedCombos(cacheKey)));
+  const loadGenerationRef = useRef(0);
   const inFlightRef = useRef(0);
 
   const notify = (msg: string, ok: boolean) => {
@@ -188,6 +189,7 @@ export default function Combos({ apiBase }: { apiBase: string }) {
   const fetchAll = useCallback(
     async (opts?: { isNotifyOnFail?: boolean }) => {
       // Soft refresh: keep last-good workspace painted while revalidating.
+      const generation = ++loadGenerationRef.current;
       inFlightRef.current += 1;
       setFetching(true);
       if (!hasCacheRef.current) setLoading(true);
@@ -201,6 +203,7 @@ export default function Combos({ apiBase }: { apiBase: string }) {
             ),
             fetchComboEndpoint<unknown>(`${apiBase}/api/models`, "/api/models"),
           ]);
+        if (generation !== loadGenerationRef.current) return;
         const failures = [combosResult, configResult, modelsResult]
           .filter((r): r is PromiseRejectedResult => r.status === "rejected")
           .map((r) => extractErrorMessage(r.reason))
@@ -300,6 +303,7 @@ export default function Combos({ apiBase }: { apiBase: string }) {
           cataloguedComboIds: [...catalogued],
         } satisfies CachedCombosPage);
       } catch (error) {
+        if (generation !== loadGenerationRef.current) return;
         if (!hasCacheRef.current || opts?.isNotifyOnFail) {
           setLoadError(extractErrorMessage(error, t("cws.loadFailed")));
         }
@@ -386,7 +390,7 @@ export default function Combos({ apiBase }: { apiBase: string }) {
   // Cold start only — cached empty lists paint the workspace immediately. `loading`
   // already encodes that: it initializes to !seedCombos(cacheKey) and a refresh only
   // sets it when the cache is empty, so reading the ref during render was redundant.
-  if (loading && !loadError) {
+  if (loading && (!loadError || fetching)) {
     return (
       <CombosWorkspaceShell>
         <CombosWorkspaceBanner
