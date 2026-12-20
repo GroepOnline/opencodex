@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "ad5acb2dbfbf33df4903128442414cc4bbf82855",
-  "treeSha": "0f4ee30a1a77f60de01deae418179da6faba52d2",
+  "headSha": "2d3d32a3e906ffe376e99e571b35752f228209b8",
+  "treeSha": "7f12e4c26464413fea5369bb86ee12d7777e75ae",
   "changedFiles": [
     {
       "path": ".cursor/environment.json",
@@ -15,8 +15,8 @@
     {
       "path": ".devcontainer/post-create.sh",
       "status": "modified",
-      "sha256": "90c1fed679016218eea08eb6e8ecc617d19c8a8790b6fb5b7981f8e03db1b94d",
-      "sizeBytes": 343
+      "sha256": "8e70489067173e7af09bb6547c0e15a2dfa45ad5fc56376fd86b7a1be6a81548",
+      "sizeBytes": 344
     },
     {
       "path": ".github/workflows/ci.yml",
@@ -45,8 +45,8 @@
     {
       "path": "scripts/check-changed-format.ts",
       "status": "added",
-      "sha256": "1cf8abc27c512fa382801adc32b229cac642f499bfb6b53de971cab63f6b0f42",
-      "sizeBytes": 4548
+      "sha256": "d02859941c286236665a72e7ec921112e9de2517afaaaf6222e6ae74f20f10cd",
+      "sizeBytes": 6298
     },
     {
       "path": "scripts/verify-gate.sh",
@@ -57,26 +57,26 @@
     {
       "path": "tests/ci-workflows.test.ts",
       "status": "modified",
-      "sha256": "68dcdb992578d571ce9a4441288aa91edcb03f4fad3b05bd53c3046e62658a63",
-      "sizeBytes": 195487
+      "sha256": "05af36f452390acb4a0c6f21ca95696100e2976b1b1b1559aa092ba25146c807",
+      "sizeBytes": 195602
     },
     {
       "path": "tests/hooks-setup-docs.test.ts",
       "status": "modified",
-      "sha256": "fec1515163109b9c2e6732b803236cfd381dfe3ea8e58cc66231b4914c11cfe8",
-      "sizeBytes": 5952
+      "sha256": "55b2cde99644db23d827f8d2b59cce013907d68da8daf083fbe2f248099580fd",
+      "sizeBytes": 8151
     },
     {
       "path": "tests/local-dev-contract.test.ts",
       "status": "modified",
-      "sha256": "b11ee8842cd533adf79f74d7c3812ef04e3fe2f77f4d7d15e56825f6e8a266bc",
-      "sizeBytes": 14146
+      "sha256": "2dba8b9b6eb4d156ee8d472782f5fbd9bbd6406a486dd98bb3f8365f3619c3b0",
+      "sizeBytes": 14731
     },
     {
       "path": "tests/root-quality-gates.test.ts",
       "status": "modified",
-      "sha256": "06862c9b6355be48416035d8272248117c0bfd70d26c14fc8739593c497247ca",
-      "sizeBytes": 12278
+      "sha256": "e0b233ed499f90fb887a2e355078a4b7f48148f2049e4518e70762208708edf7",
+      "sizeBytes": 16429
     }
   ],
   "proofArtifacts": [
