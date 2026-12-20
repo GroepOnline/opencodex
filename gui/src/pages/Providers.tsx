@@ -18,6 +18,7 @@ import { useJsonConfigEditor } from "../hooks/useJsonConfigEditor";
 import { readSessionListCache } from "../session-list-cache";
 import type {
   AvailabilityProviderView,
+  OAuthStatus,
   ProvidersConfig,
 } from "./providers-shared";
 import { useProvidersOAuth } from "./use-providers-oauth";
@@ -28,19 +29,17 @@ import {
   buildAccountLoginStatus,
   buildAddModalAccountRows,
 } from "./providers-page-utils";
-import { AddProviderButton } from "./providers-page-header";
-import { ProvidersPageHeader } from "./providers-page-header";
+import {
+  AddProviderButton,
+  ProvidersPageHeader,
+} from "./providers-page-header";
 import { useProviderAddModalState } from "./use-provider-add-modal-state";
 import { useWarmAddProviderCatalog } from "./use-warm-add-provider-catalog";
 import { roleSatisfies, useManagementRole } from "../management-role";
 
-function ProvidersWorkspace({
-  apiBase,
-  canManageProviders,
-}: {
-  apiBase: string;
-  canManageProviders: boolean;
-}) {
+type WorkspaceProps = { apiBase: string; canManageProviders: boolean };
+
+function ProvidersWorkspace({ apiBase, canManageProviders }: WorkspaceProps) {
   const t = useT();
   const configCacheKey = `ocx.providers.config.v1:${apiBase}`;
   const [config, setConfig] = useState<ProvidersConfig | null>(() =>
@@ -51,9 +50,9 @@ function ProvidersWorkspace({
   const [status, setStatus] = useState("");
   const [statusOk, setStatusOk] = useState(false);
   const [oauthProviders, setOauthProviders] = useState<string[]>([]);
-  const [oauthStatus, setOauthStatus] = useState<
-    Record<string, import("./providers-shared").OAuthStatus>
-  >({});
+  const [oauthStatus, setOauthStatus] = useState<Record<string, OAuthStatus>>(
+    {},
+  );
   const [availability, setAvailability] = useState<AvailabilityProviderView[]>(
     [],
   );
@@ -542,11 +541,10 @@ function ProvidersWorkspace({
 
 export default function Providers({ apiBase }: { apiBase: string }) {
   const { role, source } = useManagementRole();
-  const canManageProviders = roleSatisfies(role, "owner", source);
   return (
     <ProvidersWorkspace
       apiBase={apiBase}
-      canManageProviders={canManageProviders}
+      canManageProviders={roleSatisfies(role, "owner", source)}
     />
   );
 }

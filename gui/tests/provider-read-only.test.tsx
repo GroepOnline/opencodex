@@ -58,16 +58,18 @@ const oauthItem = {
   authMode: "oauth",
 };
 
+const noop = () => undefined;
+
 const mutationHandlers: ProviderAuthHandlers = {
-  onLogin: () => {},
-  onLogout: () => {},
-  onReauth: () => {},
-  onSwitchAccount: () => {},
-  onRemoveAccount: () => {},
+  onLogin: noop,
+  onLogout: noop,
+  onReauth: noop,
+  onSwitchAccount: noop,
+  onRemoveAccount: noop,
   onAddApiKey: async () => true,
-  onSwitchApiKey: () => {},
-  onRemoveApiKey: () => {},
-  onEditAlias: () => {},
+  onSwitchApiKey: noop,
+  onRemoveApiKey: noop,
+  onEditAlias: noop,
 };
 
 function providerDetail(readOnly: boolean) {
@@ -77,7 +79,7 @@ function providerDetail(readOnly: boolean) {
       availableModels={[]}
       hasLiveModels={false}
       selectedModels={[]}
-      onDeselect={() => {}}
+      onDeselect={noop}
       apiBase="http://localhost"
       oauth={{ loggedIn: true, email: "fixture@example.com" }}
       accounts={[
@@ -86,8 +88,8 @@ function providerDetail(readOnly: boolean) {
       accountLoadState="ready"
       authHandlers={mutationHandlers}
       readOnly={readOnly}
-      onRemoveProvider={() => {}}
-      onSetDisabled={() => {}}
+      onRemoveProvider={noop}
+      onSetDisabled={noop}
       onUpdateProvider={async () => ({ ok: true })}
     />
   );
@@ -127,7 +129,7 @@ test("read-only API-key surface hides key mutation controls", () => {
       availableModels={[]}
       hasLiveModels={false}
       selectedModels={[]}
-      onDeselect={() => {}}
+      onDeselect={noop}
       apiBase="http://localhost"
       keys={[{ id: "key-fixture", masked: "sk-…ture", active: true }]}
       accountLoadState="ready"
@@ -194,7 +196,6 @@ test("read-only provider models keep search/copy visible but hide catalog mutati
 });
 
 test("read-only Codex provider details render the connected Codex account pool without mutation controls", () => {
-  const noop = () => undefined;
   const codexController: CodexAccountPoolController = {
     accounts: [
       {
@@ -275,7 +276,7 @@ test("provider empty state hides add-provider tiles when no add handler exists",
       apiBase="http://localhost"
       defaultProvider=""
       selectedName={null}
-      onSelect={() => {}}
+      onSelect={noop}
     />,
   );
 
