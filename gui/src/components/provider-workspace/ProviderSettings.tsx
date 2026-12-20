@@ -49,17 +49,9 @@ export type ProviderPeerOption = {
 };
 
 type ChoicesStatus = "idle" | "loading" | "ready" | "error";
+type SaveMessage = { ok: boolean; text: string } | null;
 
-export default function ProviderSettings({
-  item,
-  availableModels = EMPTY_MODELS,
-  peerProviders = EMPTY_PEERS,
-  apiBase,
-  onUpdateProvider,
-  onDirtyChange,
-  onRegisterSave,
-  readOnly = false,
-}: {
+type ProviderSettingsProps = {
   item: WorkspaceItem;
   availableModels?: string[];
   /** Other configured providers (and their known models) for the fallback picker. */
@@ -75,6 +67,87 @@ export default function ProviderSettings({
   onRegisterSave?: (save: (() => Promise<boolean>) | null) => void;
   /** Disable the whole mutation form for non-owner roles. */
   readOnly?: boolean;
+};
+
+export default function ProviderSettings(props: ProviderSettingsProps) {
+  const { item, apiBase } = props;
+  const [baseUrlChoices, setBaseUrlChoices] =
+    useState<CatalogPreset["baseUrlChoices"]>();
+  const [choicesStatus, setChoicesStatus] = useState<ChoicesStatus>(
+    apiBase ? "loading" : "idle",
+  );
+  const [msg, setMsg] = useState<SaveMessage>(null);
+
+  useEffect(() => {
+    if (!apiBase) return;
+    let cancelled = false;
+    const providerId = item.name;
+    fetch(`${apiBase}/api/provider-presets`)
+      .then((r) => readJsonIfOk<{ providers?: CatalogPreset[] }>(r))
+      .then((d) => {
+        if (cancelled) return;
+        if (!d) {
+          setBaseUrlChoices(undefined);
+          setChoicesStatus("error");
+          return;
+        }
+        const preset = (d.providers ?? []).find((p) => p.id === providerId);
+        setBaseUrlChoices(preset?.baseUrlChoices);
+        setChoicesStatus("ready");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setBaseUrlChoices(undefined);
+        setChoicesStatus("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBase, item.name]);
+
+  const itemVersionKey = JSON.stringify([
+    item.name,
+    item.adapter,
+    item.baseUrl,
+    item.defaultModel ?? "",
+    item.authMode ?? null,
+    item.apiKeyTransport ?? "",
+    item.keyOptional ?? false,
+    item.note ?? "",
+    item.allowPrivateNetwork ?? false,
+    item.liveModels !== false,
+    fallbackFingerprint(item.fallback),
+  ]);
+
+  return (
+    <ProviderSettingsForm
+      key={itemVersionKey}
+      {...props}
+      baseUrlChoices={baseUrlChoices}
+      choicesStatus={choicesStatus}
+      msg={msg}
+      onMsgChange={setMsg}
+    />
+  );
+}
+
+function ProviderSettingsForm({
+  item,
+  availableModels = EMPTY_MODELS,
+  peerProviders = EMPTY_PEERS,
+  onUpdateProvider,
+  onDirtyChange,
+  onRegisterSave,
+  readOnly = false,
+  baseUrlChoices,
+  choicesStatus,
+  msg,
+  onMsgChange,
+}: ProviderSettingsProps & {
+  baseUrlChoices: CatalogPreset["baseUrlChoices"];
+  choicesStatus: ChoicesStatus;
+  msg: SaveMessage;
+  onMsgChange: (next: SaveMessage) => void;
 }) {
   const t = useT();
   const initialAuth = String(
@@ -96,77 +169,11 @@ export default function ProviderSettings({
     withRowIds(normalizeFallback(item.fallback)),
   );
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [baseUrlChoices, setBaseUrlChoices] =
-    useState<CatalogPreset["baseUrlChoices"]>();
-  const [choicesStatus, setChoicesStatus] = useState<ChoicesStatus>(
-    apiBase ? "loading" : "idle",
+  const [userEndpointChoice, setUserEndpointChoice] = useState<string | null>(
+    null,
   );
-  const [endpointChoice, setEndpointChoice] = useState(() => "custom");
-
-  /* eslint-disable react-hooks/set-state-in-effect -- intentional form reset when saved provider fields change */
-  useEffect(() => {
-    setAdapter(item.adapter);
-    setBaseUrl(item.baseUrl);
-    setDefaultModel(item.defaultModel ?? "");
-    setAuthMode(String(item.authMode ?? (item.keyOptional ? "local" : "key")));
-    setApiKeyTransport(item.apiKeyTransport ?? "x-api-key");
-    setNote(item.note ?? "");
-    setAllowPrivateNetwork(item.allowPrivateNetwork ?? false);
-    setLiveModels(item.liveModels !== false);
-    setFallback(withRowIds(normalizeFallback(item.fallback)));
-    setMsg(null);
-  }, [
-    item.adapter,
-    item.baseUrl,
-    item.defaultModel,
-    item.authMode,
-    item.apiKeyTransport,
-    item.keyOptional,
-    item.note,
-    item.allowPrivateNetwork,
-    item.liveModels,
-    item.fallback,
-  ]);
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  useEffect(() => {
-    queueMicrotask(() =>
-      setEndpointChoice(matchChoiceId(baseUrlChoices, item.baseUrl)),
-    );
-  }, [baseUrlChoices, item.baseUrl]);
-
-  useEffect(() => {
-    if (!apiBase) return;
-    let cancelled = false;
-    const providerId = item.name;
-    const savedBaseUrl = item.baseUrl;
-    fetch(`${apiBase}/api/provider-presets`)
-      .then((r) => readJsonIfOk<{ providers?: CatalogPreset[] }>(r))
-      .then((d) => {
-        if (cancelled) return;
-        if (!d) {
-          setBaseUrlChoices(undefined);
-          setChoicesStatus("error");
-          return;
-        }
-        const preset = (d.providers ?? []).find((p) => p.id === providerId);
-        const choices = preset?.baseUrlChoices;
-        setBaseUrlChoices(choices);
-        setChoicesStatus("ready");
-        setEndpointChoice(matchChoiceId(choices, savedBaseUrl));
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setBaseUrlChoices(undefined);
-        setChoicesStatus("error");
-      });
-    return () => {
-      cancelled = true;
-    };
-    // Remount via key={item.name}; capture savedBaseUrl once per mount/fetch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- item.baseUrl sync is handled by the form-reset effect
-  }, [apiBase, item.name]);
+  const endpointChoice =
+    userEndpointChoice ?? matchChoiceId(baseUrlChoices, baseUrl);
 
   const dirty =
     !readOnly &&
@@ -219,14 +226,14 @@ export default function ProviderSettings({
   const save = async (): Promise<boolean> => {
     if (readOnly) return false;
     if (!onUpdateProvider) {
-      setMsg({ ok: false, text: t("pws.updatesUnavailable") });
+      onMsgChange({ ok: false, text: t("pws.updatesUnavailable") });
       return false;
     }
     const nextBaseUrl = hasEndpointPicker
       ? resolvedBaseUrlForChoice(baseUrlChoices, endpointChoice, baseUrl)
       : baseUrl.trim();
     if (!adapter.trim() || !nextBaseUrl) {
-      setMsg({ ok: false, text: t("pws.adapterBaseRequired") });
+      onMsgChange({ ok: false, text: t("pws.adapterBaseRequired") });
       return false;
     }
     const nextFallback = normalizeFallback(fallback);
@@ -237,11 +244,11 @@ export default function ProviderSettings({
           (!row.provider.trim() && row.model.trim()),
       )
     ) {
-      setMsg({ ok: false, text: t("pws.fallbackIncomplete") });
+      onMsgChange({ ok: false, text: t("pws.fallbackIncomplete") });
       return false;
     }
     setSaving(true);
-    setMsg(null);
+    onMsgChange(null);
     try {
       const patch: ProviderUpdatePatch = {
         adapter: adapter.trim(),
@@ -256,7 +263,7 @@ export default function ProviderSettings({
       if (supportsApiKeyTransport) patch.apiKeyTransport = apiKeyTransport;
       else if (item.apiKeyTransport !== undefined) patch.apiKeyTransport = "";
       const res = await onUpdateProvider(item.name, patch);
-      setMsg(
+      onMsgChange(
         res.ok
           ? { ok: true, text: t("pws.settingsSaved") }
           : { ok: false, text: res.error || t("prov.saveFailed") },
@@ -287,8 +294,8 @@ export default function ProviderSettings({
     setAllowPrivateNetwork(item.allowPrivateNetwork ?? false);
     setLiveModels(item.liveModels !== false);
     setFallback(withRowIds(normalizeFallback(item.fallback)));
-    setMsg(null);
-    setEndpointChoice(matchChoiceId(baseUrlChoices, item.baseUrl));
+    onMsgChange(null);
+    setUserEndpointChoice(null);
   };
 
   return (
@@ -326,7 +333,7 @@ export default function ProviderSettings({
               value={endpointChoice}
               onChange={(e) => {
                 const id = e.target.value;
-                setEndpointChoice(id);
+                setUserEndpointChoice(id);
                 setBaseUrl(baseUrlForChoice(baseUrlChoices, id, baseUrl));
               }}
             >
