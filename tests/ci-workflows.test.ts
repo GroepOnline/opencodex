@@ -674,12 +674,15 @@ describe("GitHub Actions hardening", () => {
       };
     };
     const testSteps = parsedCi.jobs?.test?.steps ?? [];
-    const checkoutStep = testSteps.find((s) =>
+    const checkoutSteps = testSteps.filter((s) =>
       s.uses?.startsWith("actions/checkout@"),
     );
-    expect(checkoutStep?.with?.["fetch-depth"]).toBe(
-      "${{ matrix.run_quality && '0' || '1' }}",
-    );
+    expect(checkoutSteps.length).toBeGreaterThan(0);
+    for (const checkoutStep of checkoutSteps) {
+      expect(checkoutStep.with?.["fetch-depth"]).toBe(
+        "${{ matrix.run_quality && '0' || '1' }}",
+      );
+    }
 
     const typecheckStep = testSteps.find(
       (s) => s.run?.trim() === "bun run typecheck",

@@ -37,15 +37,24 @@ export function buildBaseCandidates(
 export function filterExistingFiles(
   repoRoot: string,
   files: string[],
+  statFn: typeof statSync = statSync,
 ): string[] {
   const existing: string[] = [];
   for (const relPath of files) {
     try {
-      if (statSync(resolve(repoRoot, relPath)).isFile()) {
+      if (statFn(resolve(repoRoot, relPath)).isFile()) {
         existing.push(relPath);
       }
-    } catch {
-      // Skip deleted or inaccessible paths.
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | null)?.code;
+      if (code === "ENOENT" || code === "ENOTDIR") {
+        continue;
+      }
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new Error(
+        `format-check: failed to stat changed file ${relPath}: ${detail}`,
+        { cause: err },
+      );
     }
   }
   return existing;
@@ -65,9 +74,10 @@ export function chunkFiles(
 export function resolveBaseRef(
   repoRoot: string,
   explicitBase: string | undefined,
+  spawnFn: typeof spawnSync = spawnSync,
 ): string | null {
   for (const candidate of buildBaseCandidates(explicitBase)) {
-    const probe = spawnSync(
+    const probe = spawnFn(
       "git",
       ["rev-parse", "--verify", `${candidate}^{commit}`],
       {
@@ -75,6 +85,11 @@ export function resolveBaseRef(
         stdio: "ignore",
       },
     );
+    if (probe.error) {
+      throw new Error(
+        `format-check: failed to run git rev-parse: ${probe.error.message}`,
+      );
+    }
     if (probe.status === 0) {
       return candidate;
     }
@@ -82,27 +97,48 @@ export function resolveBaseRef(
   return null;
 }
 
-function getChangedFiles(repoRoot: string, baseRef: string): string[] {
+export function getChangedFiles(repoRoot: string, baseRef: string): string[] {
+  const mergeBase = spawnSync("git", ["merge-base", baseRef, "HEAD"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  if (mergeBase.error) {
+    throw new Error(
+      `format-check: failed to run git merge-base: ${mergeBase.error.message}`,
+    );
+  }
+  if (mergeBase.status !== 0) {
+    const detail = (mergeBase.stderr ?? "").trim();
+    throw new Error(
+      `format-check: git merge-base failed for ${baseRef} HEAD${detail ? `: ${detail}` : ""}`,
+    );
+  }
+  const baseCommit = (mergeBase.stdout ?? "").trim();
+  if (!baseCommit) {
+    throw new Error(
+      `format-check: git merge-base returned empty commit for ${baseRef} HEAD`,
+    );
+  }
+
+  // Diff merge-base against the working tree (including staged and unstaged edits).
   const diff = spawnSync(
     "git",
-    ["diff", "-z", "--name-only", "--diff-filter=ACMR", `${baseRef}...HEAD`],
+    ["diff", "-z", "--name-only", "--diff-filter=ACMR", baseCommit],
     {
       cwd: repoRoot,
       encoding: "utf8",
     },
   );
   if (diff.error) {
-    console.error(
+    throw new Error(
       `format-check: failed to run git diff: ${diff.error.message}`,
     );
-    process.exit(1);
   }
   if (diff.status !== 0) {
     const detail = (diff.stderr ?? "").trim();
-    console.error(
-      `format-check: git diff failed for ${baseRef}...HEAD${detail ? `: ${detail}` : ""}`,
+    throw new Error(
+      `format-check: git diff failed for ${baseCommit}${detail ? `: ${detail}` : ""}`,
     );
-    process.exit(diff.status ?? 1);
   }
   return parseNullSeparatedFileList(diff.stdout ?? "");
 }
@@ -110,54 +146,70 @@ function getChangedFiles(repoRoot: string, baseRef: string): string[] {
 if (import.meta.main) {
   const repoRoot = resolve(import.meta.dirname, "..");
 
-  let changedFiles: string[];
-  if (process.env.OCX_FORMAT_FILES !== undefined) {
-    changedFiles = parseFileList(process.env.OCX_FORMAT_FILES);
-  } else {
-    const explicitBase = process.env.OCX_FORMAT_BASE;
-    const baseRef = resolveBaseRef(repoRoot, explicitBase);
-    if (!baseRef) {
-      const candidates = buildBaseCandidates(explicitBase).join(", ");
-      console.error(
-        `format-check: could not resolve base ref (${candidates}); failing closed. Ensure base commit history is fetched or set OCX_FORMAT_BASE to a valid commit.`,
-      );
-      process.exit(1);
+  try {
+    let changedFiles: string[];
+    if (process.env.OCX_FORMAT_FILES !== undefined) {
+      changedFiles = parseFileList(process.env.OCX_FORMAT_FILES);
+      if (changedFiles.length === 0) {
+        console.error(
+          "format-check: OCX_FORMAT_FILES was set but contained no file paths; failing closed.",
+        );
+        process.exit(1);
+      }
+    } else {
+      const explicitBase = process.env.OCX_FORMAT_BASE;
+      const baseRef = resolveBaseRef(repoRoot, explicitBase);
+      if (!baseRef) {
+        const candidates = buildBaseCandidates(explicitBase).join(", ");
+        console.error(
+          `format-check: could not resolve base ref (${candidates}); failing closed. Ensure base commit history is fetched or set OCX_FORMAT_BASE to a valid commit.`,
+        );
+        process.exit(1);
+      }
+      changedFiles = getChangedFiles(repoRoot, baseRef);
+      if (changedFiles.length === 0) {
+        console.log(
+          `format-check: no changed files vs ${baseRef} for Prettier check`,
+        );
+        process.exit(0);
+      }
     }
-    changedFiles = getChangedFiles(repoRoot, baseRef);
-    if (changedFiles.length === 0) {
-      console.log(
-        `format-check: no changed files vs ${baseRef} for Prettier check`,
-      );
+
+    const existingFiles = filterExistingFiles(repoRoot, changedFiles);
+    if (existingFiles.length === 0) {
+      console.log("format-check: no existing changed files for Prettier check");
       process.exit(0);
     }
-  }
 
-  const existingFiles = filterExistingFiles(repoRoot, changedFiles);
-  if (existingFiles.length === 0) {
-    console.log("format-check: no existing changed files for Prettier check");
-    process.exit(0);
-  }
-
-  for (const batch of chunkFiles(existingFiles)) {
-    const result = spawnSync(
-      process.execPath,
-      ["x", "prettier", "--ignore-unknown", "--check", ...batch],
-      {
-        cwd: repoRoot,
-        stdio: "inherit",
-      },
+    for (const batch of chunkFiles(existingFiles)) {
+      const result = spawnSync(
+        process.execPath,
+        ["x", "prettier", "--ignore-unknown", "--check", "--", ...batch],
+        {
+          cwd: repoRoot,
+          stdio: "inherit",
+        },
+      );
+      if (result.error) {
+        console.error(
+          `format-check: failed to run prettier: ${result.error.message}`,
+        );
+        process.exit(1);
+      }
+      if (result.status !== 0) {
+        console.error(
+          "format-check: formatting check failed. Run 'bun x prettier --write' on changed files.",
+        );
+        process.exit(result.status ?? 1);
+      }
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(
+      message.startsWith("format-check:")
+        ? message
+        : `format-check: ${message}`,
     );
-    if (result.error) {
-      console.error(
-        `format-check: failed to run prettier: ${result.error.message}`,
-      );
-      process.exit(1);
-    }
-    if (result.status !== 0) {
-      console.error(
-        "format-check: formatting check failed. Run 'bun x prettier --write' on changed files.",
-      );
-      process.exit(result.status ?? 1);
-    }
+    process.exit(1);
   }
 }

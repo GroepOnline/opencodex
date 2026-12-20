@@ -1,11 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   buildBaseCandidates,
   chunkFiles,
   filterExistingFiles,
+  getChangedFiles,
   parseFileList,
   parseNullSeparatedFileList,
   resolveBaseRef,
@@ -209,8 +216,22 @@ describe("root quality gates contract", () => {
     ]);
 
     const verifyGate = readText("scripts/verify-gate.sh");
-    expect(verifyGate).toContain('run_step "root-lint" bun run lint:root');
-    expect(verifyGate).toContain("bun run format:check");
+    const verifyGateLines = verifyGate
+      .split(/\r?\n/)
+      .map((line) => line.trim());
+    expect(verifyGateLines).toContain('run_step "root-lint" bun run lint:root');
+    expect(verifyGateLines).toContain(
+      'run_step "format-check" check_changed_format',
+    );
+    expect(verifyGate).toMatch(
+      /^check_changed_format\(\)\s*\{\r?\n\s*bun run format:check\r?\n\}/m,
+    );
+    const rootPkg = readJson<{ scripts: Record<string, string> }>(
+      "package.json",
+    );
+    expect(rootPkg.scripts["format:check"]).toBe(
+      "bun scripts/check-changed-format.ts",
+    );
   });
 
   test("changed-file Prettier helper resolves base candidates strictly, preserves edge spaces, and fails closed", () => {
@@ -235,9 +256,11 @@ describe("root quality gates contract", () => {
       const formatted = join(tempDir, "formatted.ts");
       const unformatted = join(tempDir, "unformatted.ts");
       const spacedUnformatted = join(tempDir, " spaced.ts");
+      const dashFile = join(tempDir, "--help");
       writeFileSync(formatted, "export const value = 1;\n", "utf8");
       writeFileSync(unformatted, "export const value=1\n", "utf8");
       writeFileSync(spacedUnformatted, "export const spaced=1\n", "utf8");
+      writeFileSync(dashFile, "export const dash=1\n", "utf8");
 
       expect(
         filterExistingFiles(tempDir, [
@@ -247,8 +270,83 @@ describe("root quality gates contract", () => {
         ]),
       ).toEqual(["formatted.ts", " spaced.ts"]);
 
-      // A directory without a resolvable base ref returns null.
-      expect(resolveBaseRef(tempDir, undefined)).toBeNull();
+      // Non-ENOENT stat errors must fail closed instead of silently dropping files.
+      expect(() =>
+        filterExistingFiles(tempDir, ["formatted.ts"], () => {
+          const err = new Error("permission denied") as NodeJS.ErrnoException;
+          err.code = "EACCES";
+          throw err;
+        }),
+      ).toThrow("failed to stat changed file formatted.ts");
+
+      // Isolated empty git repo has no origin/main or main regardless of enclosing directories.
+      const emptyRepoDir = join(tempDir, "empty-repo");
+      mkdirSync(emptyRepoDir);
+      const initEmpty = Bun.spawnSync(["git", "init", "-q"], {
+        cwd: emptyRepoDir,
+      });
+      expect(initEmpty.exitCode).toBe(0);
+      expect(resolveBaseRef(emptyRepoDir, undefined)).toBeNull();
+
+      // A git spawn failure must surface the spawn error rather than returning null.
+      expect(() =>
+        resolveBaseRef(emptyRepoDir, undefined, (() => ({
+          error: new Error("spawn git ENOENT"),
+          status: null,
+        })) as unknown as typeof import("node:child_process").spawnSync),
+      ).toThrow("failed to run git rev-parse: spawn git ENOENT");
+
+      // getChangedFiles must include committed, staged, and unstaged edits relative to base.
+      const gitRepoDir = join(tempDir, "git-repo");
+      mkdirSync(gitRepoDir);
+      const gitEnv = {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "Test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
+      };
+      const runGit = (args: string[]) => {
+        const res = Bun.spawnSync(["git", ...args], {
+          cwd: gitRepoDir,
+          env: gitEnv,
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        expect(res.exitCode).toBe(0);
+      };
+      runGit(["init", "-q", "-b", "main"]);
+      writeFileSync(
+        join(gitRepoDir, "base.ts"),
+        "export const a = 1;\n",
+        "utf8",
+      );
+      runGit(["add", "base.ts"]);
+      runGit(["commit", "-q", "-m", "base"]);
+      runGit(["checkout", "-q", "-b", "feature"]);
+      writeFileSync(
+        join(gitRepoDir, "committed.ts"),
+        "export const b = 2;\n",
+        "utf8",
+      );
+      runGit(["add", "committed.ts"]);
+      runGit(["commit", "-q", "-m", "committed"]);
+      writeFileSync(
+        join(gitRepoDir, "staged.ts"),
+        "export const c = 3;\n",
+        "utf8",
+      );
+      runGit(["add", "staged.ts"]);
+      writeFileSync(
+        join(gitRepoDir, "base.ts"),
+        "export const a = 2;\n",
+        "utf8",
+      );
+      expect(getChangedFiles(gitRepoDir, "main").sort()).toEqual([
+        "base.ts",
+        "committed.ts",
+        "staged.ts",
+      ]);
 
       const scriptPath = join(repoRoot, "scripts/check-changed-format.ts");
       const passRun = Bun.spawnSync([process.execPath, scriptPath], {
@@ -277,6 +375,31 @@ describe("root quality gates contract", () => {
       });
       expect(spacedFailRun.exitCode).not.toBe(0);
       expect(spacedFailRun.stderr.toString()).toContain("prettier --write");
+
+      // Option-like filenames (e.g. --help) must not cause Prettier to skip the batch.
+      const dashBatchRun = Bun.spawnSync([process.execPath, scriptPath], {
+        cwd: repoRoot,
+        env: {
+          ...process.env,
+          OCX_FORMAT_FILES: `${dashFile}\n${unformatted}`,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(dashBatchRun.exitCode).not.toBe(0);
+      expect(dashBatchRun.stderr.toString()).toContain("prettier --write");
+
+      // Setting OCX_FORMAT_FILES to empty or whitespace-only must fail closed.
+      const emptyFilesRun = Bun.spawnSync([process.execPath, scriptPath], {
+        cwd: repoRoot,
+        env: { ...process.env, OCX_FORMAT_FILES: "   \n  " },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(emptyFilesRun.exitCode).not.toBe(0);
+      expect(emptyFilesRun.stderr.toString()).toContain(
+        "OCX_FORMAT_FILES was set but contained no file paths",
+      );
 
       // An unresolvable explicit OCX_FORMAT_BASE must fail closed (not fall back or exit 0).
       const envWithoutFiles = { ...process.env };
