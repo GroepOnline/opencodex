@@ -99,7 +99,6 @@ export default function ProviderSettings({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [baseUrlChoices, setBaseUrlChoices] =
     useState<CatalogPreset["baseUrlChoices"]>();
-  const baseUrlChoicesRef = useRef<CatalogPreset["baseUrlChoices"]>(undefined);
   const [choicesStatus, setChoicesStatus] = useState<ChoicesStatus>(
     apiBase ? "loading" : "idle",
   );
@@ -117,9 +116,6 @@ export default function ProviderSettings({
     setLiveModels(item.liveModels !== false);
     setFallback(withRowIds(normalizeFallback(item.fallback)));
     setMsg(null);
-    queueMicrotask(() =>
-      setEndpointChoice(matchChoiceId(baseUrlChoicesRef.current, item.baseUrl)),
-    );
   }, [
     item.adapter,
     item.baseUrl,
@@ -135,6 +131,12 @@ export default function ProviderSettings({
   /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
+    queueMicrotask(() =>
+      setEndpointChoice(matchChoiceId(baseUrlChoices, item.baseUrl)),
+    );
+  }, [baseUrlChoices, item.baseUrl]);
+
+  useEffect(() => {
     if (!apiBase) return;
     let cancelled = false;
     const providerId = item.name;
@@ -144,21 +146,18 @@ export default function ProviderSettings({
       .then((d) => {
         if (cancelled) return;
         if (!d) {
-          baseUrlChoicesRef.current = undefined;
           setBaseUrlChoices(undefined);
           setChoicesStatus("error");
           return;
         }
         const preset = (d.providers ?? []).find((p) => p.id === providerId);
         const choices = preset?.baseUrlChoices;
-        baseUrlChoicesRef.current = choices;
         setBaseUrlChoices(choices);
         setChoicesStatus("ready");
         setEndpointChoice(matchChoiceId(choices, savedBaseUrl));
       })
       .catch(() => {
         if (cancelled) return;
-        baseUrlChoicesRef.current = undefined;
         setBaseUrlChoices(undefined);
         setChoicesStatus("error");
       });
