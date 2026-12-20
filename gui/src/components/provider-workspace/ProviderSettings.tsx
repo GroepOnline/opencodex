@@ -30,14 +30,7 @@ import {
 } from "./provider-settings-fallback-utils";
 import type { WorkspaceItem, ProviderUpdatePatch } from "./types";
 
-const ADAPTERS = [
-  "openai-responses",
-  "openai-chat",
-  "anthropic",
-  "google",
-  "azure-openai",
-  "cursor",
-] as const;
+const ADAPTERS = ["openai-responses", "openai-chat", "anthropic", "google", "azure-openai", "cursor"] as const;
 const EMPTY_MODELS: string[] = [];
 const EMPTY_PEERS: ProviderPeerOption[] = [];
 
@@ -106,17 +99,9 @@ export default function ProviderSettings(props: ProviderSettingsProps) {
   }, [apiBase, item.name]);
 
   const itemVersionKey = JSON.stringify([
-    item.name,
-    item.adapter,
-    item.baseUrl,
-    item.defaultModel ?? "",
-    item.authMode ?? null,
-    item.apiKeyTransport ?? "",
-    item.keyOptional ?? false,
-    item.note ?? "",
-    item.allowPrivateNetwork ?? false,
-    item.liveModels !== false,
-    fallbackFingerprint(item.fallback),
+    item.name, item.adapter, item.baseUrl, item.defaultModel ?? "", item.authMode ?? null,
+    item.apiKeyTransport ?? "", item.keyOptional ?? false, item.note ?? "",
+    item.allowPrivateNetwork ?? false, item.liveModels !== false, fallbackFingerprint(item.fallback),
   ]);
 
   return (
