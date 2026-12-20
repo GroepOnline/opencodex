@@ -264,6 +264,23 @@ export function formatContrastRatio(ratio) {
   return String(floored).replace(/\.0+$/, "");
 }
 
+function resolveColorValue(raw, tokenMap, scheme, depth = 0) {
+  if (depth > 10) {
+    throw new Error(`Circular CSS variable reference in ${raw}`);
+  }
+  const trimmed = raw.trim().replace(/\s*!important$/i, "");
+  const varMatch = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(trimmed);
+  if (varMatch) {
+    return resolveTokenColor(varMatch[1], tokenMap, scheme, depth + 1);
+  }
+  if (trimmed.startsWith("light-dark(") && trimmed.endsWith(")")) {
+    const [lightExpr, darkExpr] = splitLightDark(trimmed);
+    const chosen = scheme === "light" ? lightExpr : darkExpr;
+    return resolveColorValue(chosen, tokenMap, scheme, depth + 1);
+  }
+  return parseCssColor(trimmed);
+}
+
 export function resolveTokenColor(tokenName, tokenMap, scheme, depth = 0) {
   if (depth > 10) {
     throw new Error(`Circular CSS variable reference for ${tokenName}`);
@@ -272,21 +289,66 @@ export function resolveTokenColor(tokenName, tokenMap, scheme, depth = 0) {
   if (!raw) {
     throw new Error(`Missing CSS custom property: ${tokenName}`);
   }
-  const trimmed = raw.trim();
-  const varMatch = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(trimmed);
-  if (varMatch) {
-    return resolveTokenColor(varMatch[1], tokenMap, scheme, depth + 1);
+  return resolveColorValue(raw, tokenMap, scheme, depth);
+}
+
+function extractBackgroundColorFromBlock(block) {
+  let value = null;
+  const declRe =
+    /(?:^|;)\s*(background-color|background)\s*:\s*([^;]+?)\s*(?=;|$)/gi;
+  for (const match of block.matchAll(declRe)) {
+    value = match[2].replace(/\s+/g, " ").trim();
   }
-  if (trimmed.startsWith("light-dark(") && trimmed.endsWith(")")) {
-    const [lightExpr, darkExpr] = splitLightDark(trimmed);
-    const chosen = scheme === "light" ? lightExpr : darkExpr;
-    const nestedVar = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(chosen);
-    if (nestedVar) {
-      return resolveTokenColor(nestedVar[1], tokenMap, scheme, depth + 1);
+  return value;
+}
+
+export function extractToggleKnobColorExpression(css, theme) {
+  const cleaned = stripCssComments(css);
+  const isStrak = theme.skin === "strak";
+  const isHighContrast =
+    Boolean(theme.highContrast) || theme.id.endsWith("-high-contrast");
+
+  const tiers = [
+    new Set([".toggle-knob"]),
+    isStrak
+      ? new Set([
+          ':root[data-style="strak"] .toggle-knob',
+          '[data-style="strak"] .toggle-knob',
+        ])
+      : new Set(),
+    isHighContrast
+      ? new Set([
+          ':root[data-contrast="high"] .toggle-knob',
+          '[data-contrast="high"] .toggle-knob',
+        ])
+      : new Set(),
+    isStrak && isHighContrast
+      ? new Set([
+          ':root[data-style="strak"][data-contrast="high"] .toggle-knob',
+          '[data-style="strak"][data-contrast="high"] .toggle-knob',
+        ])
+      : new Set(),
+  ];
+  const matched = [null, null, null, null];
+
+  scanCssRules(cleaned, (selector, body) => {
+    const bg = extractBackgroundColorFromBlock(body);
+    if (!bg) return;
+    const parts = selector.split(",").map((part) => part.trim());
+    for (let tier = 0; tier < tiers.length; tier += 1) {
+      if (parts.some((part) => tiers[tier].has(part))) {
+        matched[tier] = bg;
+      }
     }
-    return parseCssColor(chosen);
+  });
+
+  const resolved = matched[3] ?? matched[2] ?? matched[1] ?? matched[0];
+  if (!resolved) {
+    throw new Error(
+      `Missing .toggle-knob background color for theme ${theme.id}`,
+    );
   }
-  return parseCssColor(trimmed);
+  return resolved;
 }
 
 export function loadThemeTokens(stylesCssPath = DEFAULT_STYLES_PATH) {
@@ -433,7 +495,7 @@ function evaluateThemeMatrix(theme, tokenMap) {
   return pairs;
 }
 
-function evaluateNonTextMatrix(theme, tokenMap) {
+function evaluateNonTextMatrix(theme, tokenMap, stylesCss) {
   const pairs = [];
   const { id, scheme } = theme;
 
@@ -451,29 +513,40 @@ function evaluateNonTextMatrix(theme, tokenMap) {
   }
 
   const toggleOffBg = resolveTokenColor("--toggle-off-bg", tokenMap, scheme);
-  const knobColor = parseCssColor(scheme === "light" ? "#ffffff" : "#ececec");
-  pairs.push({
-    theme: id,
-    fg: ".toggle-knob (off)",
-    bg: "--toggle-off-bg",
-    ratio: contrastRatio(knobColor, toggleOffBg),
-  });
-
+  const knobExpr = extractToggleKnobColorExpression(stylesCss, theme);
+  const knobColor = resolveColorValue(knobExpr, tokenMap, scheme);
   const dotColor = resolveTokenColor("--toggle-dot-color", tokenMap, scheme);
-  pairs.push({
-    theme: id,
-    fg: "--toggle-dot-color",
-    bg: "--toggle-off-bg",
-    ratio: contrastRatio(dotColor, toggleOffBg),
-  });
-
   const touchThumbColor = resolveTokenColor("--surface", tokenMap, scheme);
-  pairs.push({
-    theme: id,
-    fg: "touch-switch-thumb (--surface)",
-    bg: "--toggle-off-bg",
-    ratio: contrastRatio(touchThumbColor, toggleOffBg),
-  });
+
+  const toggleIndicators = [
+    { fg: ".toggle-knob (off)", color: knobColor },
+    { fg: "--toggle-dot-color", color: dotColor },
+    { fg: "touch-switch-thumb (--surface)", color: touchThumbColor },
+  ];
+
+  if (toggleOffBg.a === 1) {
+    for (const indicator of toggleIndicators) {
+      pairs.push({
+        theme: id,
+        fg: indicator.fg,
+        bg: "--toggle-off-bg",
+        ratio: contrastRatio(indicator.color, toggleOffBg),
+      });
+    }
+  } else {
+    for (const surfaceName of NON_TEXT_BASE_SURFACES) {
+      const surface = resolveTokenColor(surfaceName, tokenMap, scheme);
+      const effectiveToggleBg = compositeOver(toggleOffBg, surface);
+      for (const indicator of toggleIndicators) {
+        pairs.push({
+          theme: id,
+          fg: indicator.fg,
+          bg: `--toggle-off-bg over ${surfaceName}`,
+          ratio: contrastRatio(indicator.color, effectiveToggleBg),
+        });
+      }
+    }
+  }
 
   return pairs;
 }
@@ -482,15 +555,20 @@ export function evaluateNonTextContrast({
   stylesCssPath = DEFAULT_STYLES_PATH,
   minRatio = MIN_NON_TEXT_CONTRAST,
 } = {}) {
+  const stylesCss = readFileSync(stylesCssPath, "utf8");
   const defaultSkins = loadThemeTokens(stylesCssPath);
   const highContrastSkins = loadHighContrastThemeTokens(stylesCssPath);
   const pairs = [];
 
   for (const theme of THEME_MATRICES) {
-    pairs.push(...evaluateNonTextMatrix(theme, defaultSkins[theme.skin]));
+    pairs.push(
+      ...evaluateNonTextMatrix(theme, defaultSkins[theme.skin], stylesCss),
+    );
   }
   for (const theme of HIGH_CONTRAST_THEME_MATRICES) {
-    pairs.push(...evaluateNonTextMatrix(theme, highContrastSkins[theme.skin]));
+    pairs.push(
+      ...evaluateNonTextMatrix(theme, highContrastSkins[theme.skin], stylesCss),
+    );
   }
 
   const contrastFailures = pairs.filter((entry) => entry.ratio < minRatio);

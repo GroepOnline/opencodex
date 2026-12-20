@@ -335,4 +335,110 @@ describe("design token WCAG 2.2 contrast gate", () => {
       rmSync(parent, { recursive: true, force: true });
     }
   });
+
+  test("reads .toggle-knob background color from stylesheet including skin and high-contrast overrides", () => {
+    const parent = mkdtempSync(join(tmpdir(), "ocx-knob-fixture-"));
+    const baseCss = readFileSync(STYLES_CSS_PATH, "utf8");
+
+    try {
+      const lowContrastBasePath = join(parent, "low-contrast-knob.css");
+      const replacedBase = baseCss.replace(
+        /(\.toggle-knob\s*\{[^}]*background:\s*)light-dark\(#ffffff,\s*#ececec\)(;)/,
+        "$1light-dark(#868482, #767471)$2",
+      );
+      expect(replacedBase).not.toBe(baseCss);
+      writeFileSync(lowContrastBasePath, replacedBase);
+
+      const baseReport = evaluateNonTextContrast({
+        stylesCssPath: lowContrastBasePath,
+      });
+      const baseKnobFailures = baseReport.contrastFailures.filter(
+        (entry) => entry.fg === ".toggle-knob (off)",
+      );
+      expect(baseKnobFailures.length).toBeGreaterThan(0);
+      expect(
+        baseKnobFailures.some(
+          (entry) => entry.theme === "devin-light" && entry.ratio < 1.1,
+        ),
+      ).toBe(true);
+
+      const overridePath = join(parent, "override-knob.css");
+      writeFileSync(
+        overridePath,
+        `${baseCss}
+:root[data-style="strak"] .toggle-knob { background: #767f8c; }
+:root[data-contrast="high"] .toggle-knob { background: #6e6c6a; }
+`,
+      );
+
+      const overrideReport = evaluateNonTextContrast({
+        stylesCssPath: overridePath,
+      });
+      const failedThemes = new Set(
+        overrideReport.contrastFailures
+          .filter((entry) => entry.fg === ".toggle-knob (off)")
+          .map((entry) => entry.theme),
+      );
+      expect(failedThemes.has("strak-light")).toBe(true);
+      expect(failedThemes.has("devin-light-high-contrast")).toBe(true);
+      expect(failedThemes.has("devin-light")).toBe(false);
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  test("composites translucent --toggle-off-bg over surrounding surfaces before measuring knob, dot, and thumb contrast", () => {
+    const parent = mkdtempSync(join(tmpdir(), "ocx-translucent-toggle-"));
+    const baseCss = readFileSync(STYLES_CSS_PATH, "utf8");
+
+    try {
+      const translucentPath = join(parent, "translucent-toggle.css");
+      // rgba(0, 0, 0, 0.25) unblended is black (21:1 vs #ffffff),
+      // but composited over #ffffff --surface it is #bfbfbf (~1.82:1 < 3:1).
+      const mutatedCss = baseCss.replace(
+        "--toggle-off-bg: light-dark(#868482, #767471);",
+        "--toggle-off-bg: light-dark(rgba(0, 0, 0, 0.25), rgba(255, 255, 255, 0.25));",
+      );
+      expect(mutatedCss).not.toBe(baseCss);
+      writeFileSync(translucentPath, mutatedCss);
+
+      const report = evaluateNonTextContrast({
+        stylesCssPath: translucentPath,
+      });
+
+      const devinLightSurfacePairs = report.pairs.filter(
+        (entry) =>
+          entry.theme === "devin-light" &&
+          entry.bg === "--toggle-off-bg over --surface",
+      );
+      expect(devinLightSurfacePairs.map((entry) => entry.fg).sort()).toEqual([
+        "--toggle-dot-color",
+        ".toggle-knob (off)",
+        "touch-switch-thumb (--surface)",
+      ]);
+
+      for (const pair of devinLightSurfacePairs) {
+        expect(pair.ratio).toBeLessThan(MIN_NON_TEXT_CONTRAST);
+      }
+
+      const failingIndicators = new Set(
+        report.contrastFailures
+          .filter(
+            (entry) =>
+              entry.theme === "devin-light" &&
+              entry.bg === "--toggle-off-bg over --surface",
+          )
+          .map((entry) => entry.fg),
+      );
+      expect(failingIndicators).toEqual(
+        new Set([
+          ".toggle-knob (off)",
+          "--toggle-dot-color",
+          "touch-switch-thumb (--surface)",
+        ]),
+      );
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
 });
