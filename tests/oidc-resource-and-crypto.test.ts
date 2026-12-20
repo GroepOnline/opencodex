@@ -2,11 +2,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
   linkSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   renameSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -25,6 +27,7 @@ import {
   userinfoResourceValid,
 } from "../src/server/oidc/resource";
 import {
+  ensureHardenedDbFile,
   hardenSqliteSidecarsBestEffort,
   loadOrCreateSessionKey,
 } from "../src/server/oidc-session-crypto";
@@ -147,6 +150,11 @@ describe("OIDC resource URI boundary matching", () => {
     expect(
       userinfoResourceValid({ resource: "urn:ocx:api/" }, "urn:ocx:api", true),
     ).toBe(false);
+
+    // Userinfo falls back to aud when resource claim is omitted
+    expect(userinfoResourceValid({ aud: base }, base, true)).toBe(true);
+    expect(userinfoResourceValid({ aud: [ siblingPrefix, base ] }, base, true)).toBe(true);
+    expect(userinfoResourceValid({ aud: siblingPrefix }, base, true)).toBe(false);
   });
 });
 
@@ -403,5 +411,28 @@ describe("OIDC session crypto hardening", () => {
     const combined = writes.join("");
     expect(combined).toContain("-wal sidecar ACL hardening did not complete");
     expect(combined).not.toContain(dir);
+  });
+
+  test("ensureHardenedDbFile rejects a dangling symlink without creating its target", () => {
+    const dir = makeTempDir();
+    const outsideDir = makeTempDir();
+    const outsideTarget = join(outsideDir, "escaped-target.sqlite");
+    const dbPath = join(dir, "oidc-sessions.sqlite");
+    symlinkSync(outsideTarget, dbPath);
+
+    expect(() => ensureHardenedDbFile(dbPath)).toThrow(
+      /not a regular file/,
+    );
+    expect(existsSync(outsideTarget)).toBe(false);
+  });
+
+  test("loadOrCreateSessionKey reports stale .publish-lock remediation on lock timeout", () => {
+    const dir = makeTempDir();
+    const keyPath = join(dir, "oidc-session-key");
+    mkdirSync(`${keyPath}.publish-lock`, { mode: 0o700 });
+
+    expect(() =>
+      loadOrCreateSessionKey(keyPath, { lockTimeoutMs: 25 }),
+    ).toThrow(/\.publish-lock/);
   });
 });

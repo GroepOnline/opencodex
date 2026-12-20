@@ -44,6 +44,7 @@ export type LoadOrCreateKeyOptions = {
   linkFn?: (existingPath: string, newPath: string) => void;
   renameFn?: (existingPath: string, newPath: string) => void;
   nowMs?: number;
+  lockTimeoutMs?: number;
 };
 
 export function hashOidcSessionToken(token: string): string {
@@ -79,7 +80,10 @@ function sleepSync(ms: number): void {
  * never broken while held: after a crash startup fails closed instead of racing a
  * publisher that is still alive.
  */
-function acquireKeyPublishLock(path: string): () => void {
+function acquireKeyPublishLock(
+  path: string,
+  timeoutMs = KEY_PUBLISH_LOCK_TIMEOUT_MS,
+): () => void {
   const lockPath = `${path}.publish-lock`;
   const startedMs = Date.now();
   for (;;) {
@@ -88,8 +92,10 @@ function acquireKeyPublishLock(path: string): () => void {
       return () => removeDirBestEffort(lockPath);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      if (Date.now() - startedMs >= KEY_PUBLISH_LOCK_TIMEOUT_MS) {
-        throw new Error("OIDC session key publish lock timed out");
+      if (Date.now() - startedMs >= timeoutMs) {
+        throw new Error(
+          "OIDC session key publish lock timed out (.publish-lock still present; verify no other OpenCodex process is starting, then remove the stale .publish-lock directory next to the OIDC session key file)",
+        );
       }
       sleepSync(10);
     }
@@ -188,7 +194,7 @@ function createKeyFile(path: string, options?: LoadOrCreateKeyOptions): Buffer {
       );
     }
 
-    const releasePublishLock = acquireKeyPublishLock(path);
+    const releasePublishLock = acquireKeyPublishLock(path, options?.lockTimeoutMs);
     try {
       try {
         return readExistingKey(path);
@@ -252,9 +258,18 @@ export function loadOrCreateSessionKey(
 }
 
 export function ensureHardenedDbFile(dbPath: string): void {
-  if (!existsSync(dbPath)) {
-    const fd = openSync(dbPath, "a", 0o600);
-    closeSync(fd);
+  try {
+    lstatSync(dbPath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    try {
+      const fd = openSync(dbPath, "wx", 0o600);
+      closeSync(fd);
+    } catch (openError) {
+      if ((openError as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw openError;
+      }
+    }
   }
   hardenExistingRegularFile(dbPath, "OIDC session database");
 }

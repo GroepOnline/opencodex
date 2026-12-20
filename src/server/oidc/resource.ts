@@ -147,13 +147,16 @@ export function idTokenHasMatchingResource(
 }
 
 export function userinfoResourceValid(
-  info: { resource?: unknown },
+  info: { aud?: unknown; resource?: unknown },
   expectedResource: string | null,
   requireResource: boolean,
 ): boolean {
   if (!expectedResource) return true;
   if (info.resource !== undefined) {
     return resourceClaimMatches(info.resource, expectedResource);
+  }
+  if (info.aud !== undefined) {
+    return resourceClaimMatches(info.aud, expectedResource);
   }
   return !requireResource;
 }
