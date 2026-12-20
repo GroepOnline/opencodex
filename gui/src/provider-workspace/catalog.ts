@@ -83,12 +83,6 @@ export function oauthAccountListState(
   return accounts.length > 0 ? "present" : "empty";
 }
 
-export function oauthAccountsMakeReady(
-  accounts: readonly unknown[] | undefined,
-): boolean {
-  return oauthAccountListState(accounts) === "present";
-}
-
 /** The three sections rendered in the Providers workspace. */
 export interface WorkspaceSections {
   /** Providers that are enabled and have all credentials needed to route requests. */
