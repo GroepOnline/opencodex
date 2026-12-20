@@ -1,0 +1,16 @@
+src/providers/registry.ts
+  h_1ef368c051bbc1 1633-1646
+tests/provider-registry-parity.test.ts
+  h_1ef368c051bbc1 68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6872d517d23499986ed606d9be6aab56c9de6ddd",
+  "prompts": {},
+  "humans": {
+    "h_1ef368c051bbc1": {
+      "author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
