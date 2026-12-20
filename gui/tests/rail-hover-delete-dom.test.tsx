@@ -16,7 +16,13 @@ await seedDicts();
  * and clicking trash asks for confirmation instead of deleting.
  */
 
-const globals = ["document", "window", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 /** Survives afterEach restore so a late React 19 dispatchSetState can read window.event. */
 const WINDOW_EVENT_STUB: { event: undefined } = { event: undefined };
 let previous: Record<(typeof globals)[number], unknown>;
@@ -29,26 +35,47 @@ let removed: string[] = [];
 let selected: (string | null)[] = [];
 
 const providers = {
-  alpha: { adapter: "openai-chat", baseUrl: "https://a.invalid/v1", hasApiKey: true },
-  beta: { adapter: "openai-chat", baseUrl: "https://b.invalid/v1", hasApiKey: true },
+  alpha: {
+    adapter: "openai-chat",
+    baseUrl: "https://a.invalid/v1",
+    hasApiKey: true,
+  },
+  beta: {
+    adapter: "openai-chat",
+    baseUrl: "https://b.invalid/v1",
+    hasApiKey: true,
+  },
 } as unknown as Parameters<typeof ProviderWorkspaceShell>[0]["providers"];
 
 beforeEach(() => {
-  previous = Object.fromEntries(globals.map((k) => [k, Reflect.get(globalThis, k)])) as typeof previous;
+  previous = Object.fromEntries(
+    globals.map((k) => [k, Reflect.get(globalThis, k)]),
+  ) as typeof previous;
   originalFetch = globalThis.fetch;
   win = new Window({ url: "http://localhost/" });
-  Object.defineProperty(win.navigator, "language", { configurable: true, value: "en-US" });
+  Object.defineProperty(win.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   // React 19 resolveUpdatePriority reads window.event; happy-dom omits the IE legacy field.
-  Object.defineProperty(win, "event", { configurable: true, writable: true, value: undefined });
+  Object.defineProperty(win, "event", {
+    configurable: true,
+    writable: true,
+    value: undefined,
+  });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: win.document },
     window: { configurable: true, value: win },
     navigator: { configurable: true, value: win.navigator },
     localStorage: { configurable: true, value: win.localStorage },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
 
-  requests = []; removed = []; selected = [];
+  requests = [];
+  removed = [];
+  selected = [];
   Object.defineProperty(globalThis, "fetch", {
     configurable: true,
     value: async (url: string, init?: RequestInit) => {
@@ -64,7 +91,9 @@ beforeEach(() => {
 afterEach(async () => {
   if (root) {
     const current = root;
-    await act(async () => { current.unmount(); });
+    await act(async () => {
+      current.unmount();
+    });
     root = null;
   }
   // Drain React 19 scheduler work (setImmediate/MessageChannel) while happy-dom is
@@ -96,7 +125,10 @@ afterEach(async () => {
     }
     Object.defineProperty(globalThis, key, { configurable: true, value });
   }
-  Object.defineProperty(globalThis, "fetch", { configurable: true, value: originalFetch });
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: originalFetch,
+  });
 });
 
 async function mountShell() {
@@ -121,7 +153,9 @@ async function mountShell() {
       </LanguageProvider>,
     );
   });
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
 }
 
 test("the delete control is a sibling of the option, never a descendant", async () => {
@@ -160,7 +194,9 @@ test("clicking trash requests removal without selecting the row", async () => {
   await mountShell();
 
   const trash = host.querySelector(".pws-rail-row-remove") as HTMLButtonElement;
-  await act(async () => { trash.click(); });
+  await act(async () => {
+    trash.click();
+  });
 
   expect(removed.length).toBe(1);
   // Selection must not fire from the same click.
@@ -171,8 +207,12 @@ test("clicking trash issues no DELETE before confirmation", async () => {
   await mountShell();
 
   const trash = host.querySelector(".pws-rail-row-remove") as HTMLButtonElement;
-  await act(async () => { trash.click(); });
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => {
+    trash.click();
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
 
   // The rail only asks its caller to open the dialog. If it ever deleted directly, this
   // would catch it — which the source-substring test could not.
@@ -180,10 +220,19 @@ test("clicking trash issues no DELETE before confirmation", async () => {
   expect(removed).toEqual(["alpha"]);
 });
 
-test("the trash control stays out of the tab order", async () => {
+test("the trash control stays out of the tab order and rejects mouse focus", async () => {
   await mountShell();
 
   const trash = host.querySelector(".pws-rail-row-remove") as HTMLButtonElement;
   expect(trash.tabIndex).toBe(-1);
   expect(trash.getAttribute("aria-hidden")).toBe("true");
+
+  const mouseDown = new win.MouseEvent("mousedown", {
+    bubbles: true,
+    cancelable: true,
+  });
+  await act(async () => {
+    trash.dispatchEvent(mouseDown);
+  });
+  expect(mouseDown.defaultPrevented).toBe(true);
 });

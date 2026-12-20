@@ -187,6 +187,10 @@ export default function ProviderWorkspaceRailList({
                     // and adding this to the tab order would disturb option roving.
                     tabIndex={-1}
                     aria-hidden="true"
+                    onMouseDown={(event) => {
+                      // Prevent mouse clicks from moving focus onto an aria-hidden control.
+                      event.preventDefault();
+                    }}
                     onClick={(event) => {
                       // Defensive only: as a sibling this never reaches the row's
                       // handler, but it keeps the intent explicit if the wrapper ever

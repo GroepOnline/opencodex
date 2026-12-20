@@ -7,6 +7,7 @@ import ProviderModels from "../src/components/provider-workspace/ProviderModels"
 import ProviderSettings from "../src/components/provider-workspace/ProviderSettings";
 import ProviderWorkspaceShell from "../src/components/provider-workspace/ProviderWorkspaceShell";
 import type { ProviderAuthHandlers } from "../src/components/provider-workspace/types";
+import type { CodexAccountPoolController } from "../src/hooks/useCodexAccountPool";
 import { LanguageProvider } from "../src/i18n/provider";
 import { seedDicts } from "./helpers/locales";
 
@@ -190,6 +191,81 @@ test("read-only provider models keep search/copy visible but hide catalog mutati
     true,
   );
   expect(document.querySelector(".pws-model-chip-main")).not.toBeNull();
+});
+
+test("read-only Codex provider details render the connected Codex account pool without mutation controls", () => {
+  const noop = () => undefined;
+  const codexController: CodexAccountPoolController = {
+    accounts: [
+      {
+        id: "codex-main",
+        email: "main@example.com",
+        alias: "Primary Codex",
+        plan: "plus",
+        isMain: true,
+        paused: false,
+        hasCredential: true,
+        quota: null,
+      },
+      {
+        id: "codex-extra",
+        email: "pool@example.com",
+        plan: "pro",
+        isMain: false,
+        paused: true,
+        hasCredential: true,
+        quota: null,
+      },
+    ],
+    activeId: "__main__",
+    loadState: "ready",
+    switchingId: null,
+    pauseUpdatingId: null,
+    pausingExhausted: false,
+    activeNeedsReauth: false,
+    load: async () => true,
+    switchAccount: async () => ({ ok: true, activeId: "__main__" }),
+    setAccountPaused: async () => ({ ok: true }),
+    pauseExhaustedAccounts: async () => ({ ok: true, pausedCount: 0 }),
+    saveAlias: async () => ({ ok: true }),
+    removeAccount: async () => ({ ok: true }),
+    syncAfterAccountAdded: async () => ({ ok: true }),
+    pauseRefresh: () => ({ __brand: "codex-pool-pause" }),
+    resumeRefresh: noop,
+    subscribeLoadObserver: () => noop,
+    readLastThreshold: () => undefined,
+    readLastActive: () => undefined,
+  };
+
+  const html = renderMarkup(
+    <ProviderDetails
+      item={{
+        name: "openai",
+        adapter: "openai-responses",
+        baseUrl: "https://chatgpt.com/backend-api/codex",
+        authMode: "forward",
+      }}
+      availableModels={[]}
+      hasLiveModels={false}
+      selectedModels={[]}
+      onDeselect={noop}
+      apiBase="http://localhost"
+      accounts={[]}
+      accountLoadState="ready"
+      authHandlers={mutationHandlers}
+      codexController={codexController}
+      readOnly
+    />,
+  );
+
+  expect(html).toContain("Primary Codex");
+  expect(html).toContain("main@example.com");
+  expect(html).toContain("pool@example.com");
+  expect(html).toContain("plus");
+  expect(html).toContain("pro");
+  expect(html).not.toContain("No accounts connected");
+  expect(html).not.toContain("Add account");
+  expect(html).not.toContain("Remove provider");
 });
 
 test("provider empty state hides add-provider tiles when no add handler exists", () => {

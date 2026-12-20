@@ -1,7 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
 import { useT } from "../../i18n/shared";
-import type { ProviderSortMode } from "../../provider-workspace/catalog";
-import type { WorkspaceSections } from "../../provider-workspace/catalog";
+import type {
+  ProviderSortMode,
+  WorkspaceSections,
+} from "../../provider-workspace/catalog";
 import type { PricingFilter, StatusFilter, TypeFilter } from "./types";
 
 const SORT_DEFS: {

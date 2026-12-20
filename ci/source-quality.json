@@ -2,7 +2,7 @@
   "maxFileLines": 500,
   "maxFunctionComplexity": 25,
   "fileLineCeilings": {
-    "gui/src/components/provider-workspace/ProviderAuthPanel.tsx": 856,
+    "gui/src/components/provider-workspace/ProviderAuthPanel.tsx": 854,
     "gui/src/components/provider-workspace/ProviderDetails.tsx": 511,
     "gui/src/components/provider-workspace/ProviderModels.tsx": 510,
     "gui/src/components/provider-workspace/ProviderOverviewDashboard.tsx": 690,

@@ -1,8 +1,5 @@
-/**
- * ProviderAuthPanel — OAuth accounts, API-key pool, and forward-auth
- * embedding for the workspace Settings tab (WP091). Consumes WP040+WP060
- * handlers via props-down; no internal auth machinery.
- */
+/** ProviderAuthPanel — OAuth accounts, API-key pool, and forward-auth
+ * embedding for the workspace Settings tab (WP091). */
 import { useEffect, useRef, useState } from "react";
 import { useT, useI18n } from "../../i18n/shared";
 import { IconLock, IconTrash } from "../../icons";
@@ -175,6 +172,7 @@ export default function ProviderAuthPanel({
         accounts={accounts}
         keys={keys}
         accountLoadState={accountLoadState}
+        codexController={codexController}
       />
     );
   }

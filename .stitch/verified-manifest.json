@@ -3,13 +3,13 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "ca0aecede13241fbada5ee9a3841ff58df2432ef",
-  "treeSha": "16a584d222efa77ebb3bf09f5e11cf793b7ef8b9",
+  "headSha": "0e202a91c145a5795855f330842b7b2952e55416",
+  "treeSha": "8e860d6eb94700ec30d82fbba14c24348380299a",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "f1115b72ff97776faba01576c4d9235a05bc127121c6b701d6953c3d918ee8e6",
+      "sha256": "fd3996cec689b98abee8795377a9c813e90293b6a8af1595e1dd50dde1b4bbb2",
       "sizeBytes": 7848
     },
     {
@@ -39,8 +39,8 @@
     {
       "path": "gui/src/api-permission-denied.ts",
       "status": "added",
-      "sha256": "eb1787cf9b050e988577f6d4438e423775281a434276546b07a3c1372fa886a6",
-      "sizeBytes": 3526
+      "sha256": "45b0e60609702f56cee9a94365fe5bacccaff80b91855ff18afc8b9fdc674f9e",
+      "sizeBytes": 3871
     },
     {
       "path": "gui/src/api.ts",
@@ -123,14 +123,14 @@
     {
       "path": "gui/src/components/provider-workspace/ProviderAuthPanel.tsx",
       "status": "modified",
-      "sha256": "f45b1cd56cc7f4dca410670238a3d47d74e7cb6ff89e37da22b83c15052d1d08",
-      "sizeBytes": 31806
+      "sha256": "dd891aac512fef1e32c3d3f4f19a3bc2eaf043c6a8ea5bb05c742decadf23270",
+      "sizeBytes": 31767
     },
     {
       "path": "gui/src/components/provider-workspace/ProviderAuthReadOnlyPanel.tsx",
       "status": "added",
-      "sha256": "09e499a8fce4a9a6d5b532c7fd7f992408319c67b28eba8978c2db50881f8584",
-      "sizeBytes": 5754
+      "sha256": "bf71460356ad064434c94c1dfcb23ba30aeec101ce7d8109e8b91d6c48ac4393",
+      "sizeBytes": 9485
     },
     {
       "path": "gui/src/components/provider-workspace/ProviderDetails.tsx",
@@ -177,8 +177,8 @@
     {
       "path": "gui/src/components/provider-workspace/ProviderSettings.tsx",
       "status": "modified",
-      "sha256": "7c9e05699dec815d129ff462f0244c384c4b4e94032f0d39158c7c6723aeeed4",
-      "sizeBytes": 16711
+      "sha256": "36432e0ffb20322bb2be8bef1df8c885689b8385862c4412b1cfd2f016cb3596",
+      "sizeBytes": 16385
     },
     {
       "path": "gui/src/components/provider-workspace/ProviderSettingsFallback.tsx",
@@ -201,20 +201,20 @@
     {
       "path": "gui/src/components/provider-workspace/ProviderWorkspaceFilterMenu.tsx",
       "status": "added",
-      "sha256": "a1e5899733a55d79bcd515b061d87362b293c37a525e8b3f1b1e37a3203dc398",
-      "sizeBytes": 5680
+      "sha256": "b02afbc1ce3087b50c7d016fa4d6018bcf5becd5d738ae45834477ac46fd11b0",
+      "sizeBytes": 5629
     },
     {
       "path": "gui/src/components/provider-workspace/ProviderWorkspaceRailList.tsx",
       "status": "added",
-      "sha256": "594520a1dcb908603ed8a5b9043c2ee6d265f2c54f09ebbd804adca0b24b6b5a",
-      "sizeBytes": 7347
+      "sha256": "5e1527e79157117af6a156dd5f798d7e997599f3fc6133ef9352afe649c4a803",
+      "sizeBytes": 7555
     },
     {
       "path": "gui/src/components/provider-workspace/ProviderWorkspaceShell.tsx",
       "status": "modified",
-      "sha256": "e40288ddcd289104e6ac7bd49498818a514d8d2ff13271ba98ac7695d23e0f8f",
-      "sizeBytes": 20165
+      "sha256": "ee45aafd7582f9545ecc7fc6896325c3ac025f51ac37554919fef72191e799a6",
+      "sizeBytes": 20186
     },
     {
       "path": "gui/src/components/provider-workspace/types.ts",
@@ -345,14 +345,20 @@
     {
       "path": "gui/tests/provider-read-only.test.tsx",
       "status": "added",
-      "sha256": "348a3962e37ec13962dcdffc5dc300b4ece7dcb6bc3479cb7105f416e81811d3",
-      "sizeBytes": 6439
+      "sha256": "e4153fc91d0529748b2aa04d667695e22bdba0331284ff5dbd7f141b8862dcb1",
+      "sizeBytes": 8773
     },
     {
       "path": "gui/tests/providers-workspace-layout.test.ts",
       "status": "modified",
       "sha256": "a54c1d90ccdb5ed50042d9bbd372ae751ca4fcc070f994305b6018add1572dfc",
       "sizeBytes": 4016
+    },
+    {
+      "path": "gui/tests/rail-hover-delete-dom.test.tsx",
+      "status": "modified",
+      "sha256": "f071412ed987b9961efde0bfbefcc7b37d45d417a573e2f65183557b2db04aff",
+      "sizeBytes": 7782
     },
     {
       "path": "gui/tests/rail-hover-delete.test.ts",
