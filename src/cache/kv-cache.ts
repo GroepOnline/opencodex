@@ -290,8 +290,9 @@ export class ResponseCache {
         try {
           const entry = JSON.parse(trimmed) as CacheEntry;
           if (entry.expiresAt > now && typeof entry.body === "string") {
+            const existed = this.map.delete(entry.key);
             this.map.set(entry.key, entry);
-            loaded += 1;
+            if (!existed) loaded += 1;
           }
         } catch {
           // Skip a corrupt line; never fail startup on a partial cache file.
