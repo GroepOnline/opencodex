@@ -422,7 +422,7 @@ export default function ProviderWorkspaceShell({
     [selectedName, allItems],
   );
 
-  if (allItems.length === 0) {
+  if (allItems.length === 0 && !jsonEditor?.open) {
     return <ProviderWorkspaceEmptyState onAddProvider={onAddProvider} />;
   }
 

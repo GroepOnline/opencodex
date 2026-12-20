@@ -37,7 +37,19 @@ function setPermissionDeniedState(next: PermissionDeniedState): void {
     return;
   }
   permissionDeniedState = next;
-  for (const listener of permissionDeniedListeners) listener();
+  let firstError: unknown;
+  let hasError = false;
+  for (const listener of permissionDeniedListeners) {
+    try {
+      listener();
+    } catch (error) {
+      if (!hasError) {
+        hasError = true;
+        firstError = error;
+      }
+    }
+  }
+  if (hasError) throw firstError;
 }
 
 export function getPermissionDeniedState(): PermissionDeniedState {
@@ -77,20 +89,24 @@ export function resetPermissionDeniedForTests(): void {
 
 export async function inspectForbiddenResponse(
   response: Response,
-  inspection: PermissionDeniedInspectionToken = capturePermissionDeniedInspection(),
+  inspection?: PermissionDeniedInspectionToken,
 ): Promise<void> {
   if (response.status !== 403) return;
+  const token = inspection ?? {
+    generation: permissionDeniedGeneration,
+    sequence: permissionDeniedRequestSequence,
+  };
   try {
     const payload = (await response.clone().json()) as {
       code?: unknown;
       requiredRole?: unknown;
       role?: unknown;
     } | null;
-    if (inspection.generation !== permissionDeniedGeneration) return;
-    if (inspection.sequence < newestAppliedPermissionSequence) return;
+    if (token.generation !== permissionDeniedGeneration) return;
+    if (token.sequence < newestAppliedPermissionSequence) return;
+    newestAppliedPermissionSequence = token.sequence;
     if (!payload || typeof payload !== "object") return;
     if (payload.code === "insufficient_role") {
-      newestAppliedPermissionSequence = inspection.sequence;
       setPermissionDeniedState({
         denied: true,
         code: "insufficient_role",
@@ -100,7 +116,6 @@ export async function inspectForbiddenResponse(
         role: isManagementRole(payload.role) ? payload.role : null,
       });
     } else if (payload.code === "oidc_forbidden") {
-      newestAppliedPermissionSequence = inspection.sequence;
       setPermissionDeniedState({
         denied: true,
         code: "oidc_forbidden",
@@ -109,6 +124,11 @@ export async function inspectForbiddenResponse(
       });
     }
   } catch {
-    /* non-JSON 403 bodies do not trigger the structured permission banner */
+    if (
+      token.generation === permissionDeniedGeneration &&
+      token.sequence > newestAppliedPermissionSequence
+    ) {
+      newestAppliedPermissionSequence = token.sequence;
+    }
   }
 }

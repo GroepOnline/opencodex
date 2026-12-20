@@ -99,6 +99,7 @@ export default function ProviderSettings({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [baseUrlChoices, setBaseUrlChoices] =
     useState<CatalogPreset["baseUrlChoices"]>();
+  const baseUrlChoicesRef = useRef<CatalogPreset["baseUrlChoices"]>(undefined);
   const [choicesStatus, setChoicesStatus] = useState<ChoicesStatus>(
     apiBase ? "loading" : "idle",
   );
@@ -117,7 +118,7 @@ export default function ProviderSettings({
     setFallback(withRowIds(normalizeFallback(item.fallback)));
     setMsg(null);
     queueMicrotask(() =>
-      setEndpointChoice(matchChoiceId(baseUrlChoices, item.baseUrl)),
+      setEndpointChoice(matchChoiceId(baseUrlChoicesRef.current, item.baseUrl)),
     );
   }, [
     item.adapter,
@@ -130,7 +131,6 @@ export default function ProviderSettings({
     item.allowPrivateNetwork,
     item.liveModels,
     item.fallback,
-    baseUrlChoices,
   ]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -144,18 +144,21 @@ export default function ProviderSettings({
       .then((d) => {
         if (cancelled) return;
         if (!d) {
+          baseUrlChoicesRef.current = undefined;
           setBaseUrlChoices(undefined);
           setChoicesStatus("error");
           return;
         }
         const preset = (d.providers ?? []).find((p) => p.id === providerId);
         const choices = preset?.baseUrlChoices;
+        baseUrlChoicesRef.current = choices;
         setBaseUrlChoices(choices);
         setChoicesStatus("ready");
         setEndpointChoice(matchChoiceId(choices, savedBaseUrl));
       })
       .catch(() => {
         if (cancelled) return;
+        baseUrlChoicesRef.current = undefined;
         setBaseUrlChoices(undefined);
         setChoicesStatus("error");
       });
