@@ -14,7 +14,7 @@ function serializeApiKeyMetadata(k: OcxApiKeyEntry, spentUsd: number) {
   return {
     id: k.id,
     name: k.name,
-    prefix: k.key.slice(0, 8) + "...",
+    prefix: k.key.slice(0, k.key.startsWith("ocx_data_") ? 15 : 8) + "...",
     createdAt: k.createdAt,
     ...(k.allowedModels ? { allowedModels: k.allowedModels } : {}),
     ...(k.expiresAt ? { expiresAt: k.expiresAt } : {}),
@@ -105,12 +105,12 @@ export async function handleApiKeyRoutes(
     if (!id || id.includes("/")) {
       return jsonResponse({ error: "API key not found" }, 404, req, config);
     }
+    const body = (await readJsonBodyCapped(req)) as Record<string, unknown>;
     const keys = config.apiKeys ?? [];
     const index = keys.findIndex((k) => k.id === id);
     if (index < 0) {
       return jsonResponse({ error: "API key not found" }, 404, req, config);
     }
-    const body = (await readJsonBodyCapped(req)) as Record<string, unknown>;
     const validated = validateApiKeyPolicyInput(body, { allowNullClear: true });
     if (!validated.ok) {
       return jsonResponse({ error: validated.error }, 400, req, config);

@@ -26,7 +26,9 @@ function parsePolicyFlags(
   const modelsRaw = takeOption(args, "--models");
   if (modelsRaw !== undefined) {
     const trimmed = modelsRaw.trim();
-    if (allowClear && (trimmed.toLowerCase() === "none" || trimmed === "")) {
+    if (trimmed.toLowerCase() === "none") {
+      if (allowClear) payload.allowedModels = null;
+    } else if (allowClear && trimmed === "") {
       payload.allowedModels = null;
     } else {
       const models = trimmed.split(",").map((m) => m.trim());
@@ -42,9 +44,17 @@ function parsePolicyFlags(
   const expiresRaw = takeOption(args, "--expires-at");
   if (expiresRaw !== undefined) {
     const trimmed = expiresRaw.trim();
-    if (allowClear && (trimmed.toLowerCase() === "none" || trimmed === "")) {
+    if (trimmed.toLowerCase() === "none") {
+      if (allowClear) payload.expiresAt = null;
+    } else if (allowClear && trimmed === "") {
       payload.expiresAt = null;
     } else {
+      if (!trimmed || Number.isNaN(Date.parse(trimmed))) {
+        throw new CliUsageError(
+          "--expires-at must be a valid ISO-8601 timestamp",
+          USAGE,
+        );
+      }
       payload.expiresAt = trimmed;
     }
   }

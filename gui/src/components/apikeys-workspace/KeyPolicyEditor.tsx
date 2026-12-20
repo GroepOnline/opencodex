@@ -36,15 +36,20 @@ export function KeyPolicyEditor({
     }
     setSaving(true);
     setFeedback(null);
-    const result = await onUpdate(entry.id, built.payload);
-    setSaving(false);
-    if (result.ok) {
-      setFeedback({ tone: "ok", text: t("api.policy.saved") });
-    } else {
-      setFeedback({
-        tone: "err",
-        text: result.error ?? t("api.policy.updateFailed"),
-      });
+    try {
+      const result = await onUpdate(entry.id, built.payload);
+      if (result.ok) {
+        setFeedback({ tone: "ok", text: t("api.policy.saved") });
+      } else {
+        setFeedback({
+          tone: "err",
+          text: result.error ?? t("api.policy.updateFailed"),
+        });
+      }
+    } catch {
+      setFeedback({ tone: "err", text: t("api.policy.updateFailed") });
+    } finally {
+      setSaving(false);
     }
   };
 
