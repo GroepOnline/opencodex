@@ -21,7 +21,7 @@
   --color-accent-foreground: var(--text);
   --color-destructive: var(--red);
   --color-border: var(--border-soft);
-  --color-input: var(--border);
+  --color-input: var(--border-control);
   --color-ring: var(--accent-ring);
   --font-sans: var(--font-ui);
   --text-xs: var(--text-caption);
@@ -50,7 +50,7 @@
   position: absolute;
   inset: 11px 4px;
   border-radius: 100px;
-  background: var(--border);
+  background: var(--toggle-off-bg);
 }
 [data-slot="switch"][data-size="touch"][data-checked]::before {
   background: var(--accent);

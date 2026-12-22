@@ -388,7 +388,7 @@
   flex: 1;
   min-width: calc(var(--space-12) + var(--space-3));
   height: var(--space-1-5);
-  background: var(--border-soft);
+  background: var(--track-border);
   border-radius: var(--radius-2xs);
   overflow: hidden;
 }

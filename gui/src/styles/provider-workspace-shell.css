@@ -68,7 +68,7 @@
   padding-left: 40px;
   min-height: 40px;
   background: var(--surface-paper);
-  border-color: var(--border-subtle);
+  border-color: var(--border-control);
 }
 
 .pws-filter-wrap {
@@ -78,7 +78,7 @@
 .pws-filter-btn {
   appearance: none;
   background: var(--surface-paper);
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   padding: 0;
   cursor: pointer;
@@ -165,7 +165,7 @@
 .pws-sort-btn {
   appearance: none;
   background: none;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-caption);
@@ -1197,7 +1197,7 @@
 }
 .pws-share-bar {
   height: var(--space-1-5);
-  background: var(--border-soft);
+  background: var(--track-border);
   border-radius: var(--radius-2xs);
   min-width: calc(var(--space-12) + var(--space-3));
 }

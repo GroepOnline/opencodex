@@ -14,10 +14,13 @@ import { fileURLToPath } from "node:url";
 import {
   contrastRatio,
   evaluateDesignTokenContrast,
+  evaluateNonTextContrast,
   extractSelectorTokens,
   findAccentBlueTextViolations,
   formatContrastRatio,
+  HIGH_CONTRAST_THEME_MATRICES,
   loadThemeTokens,
+  MIN_NON_TEXT_CONTRAST,
   MIN_NORMAL_TEXT_CONTRAST,
   NEUTRAL_SURFACES,
   parseCssColor,
@@ -28,6 +31,15 @@ import {
 
 const STYLES_CSS_PATH = fileURLToPath(
   new URL("../src/styles.css", import.meta.url),
+);
+const PRIMITIVES_CSS_PATH = fileURLToPath(
+  new URL("../src/styles/primitives.css", import.meta.url),
+);
+const OCX_SYSTEM_CSS_PATH = fileURLToPath(
+  new URL("../src/styles/ocx-system.css", import.meta.url),
+);
+const WORKSPACE_ORBIT_CSS_PATH = fileURLToPath(
+  new URL("../src/styles/workspace-orbit.css", import.meta.url),
 );
 const ADD_PROVIDER_FORM_PATH = fileURLToPath(
   new URL("../src/components/add-provider-form-pane.tsx", import.meta.url),
@@ -104,6 +116,60 @@ describe("design token WCAG 2.2 contrast gate", () => {
       contrastRatio(white, darkRedInk),
     );
     expect(lightRedInk).not.toEqual(lightRedFill);
+  });
+
+  test("all non-text control, track, and toggle-off tokens meet >= 3:1 across all 8 default and high-contrast palettes", () => {
+    const report = evaluateNonTextContrast();
+    const expectedPaletteCount =
+      THEME_MATRICES.length + HIGH_CONTRAST_THEME_MATRICES.length;
+
+    expect(expectedPaletteCount).toBe(8);
+    expect(report.pairs.length).toBeGreaterThanOrEqual(expectedPaletteCount * 15);
+    expect(report.contrastFailures).toEqual([]);
+    expect(report.minObservedRatio).toBeGreaterThanOrEqual(
+      MIN_NON_TEXT_CONTRAST,
+    );
+  });
+
+  test("maps shared primitives and interactive workspace controls to --border-control, --track-border, and --toggle-off-bg while keeping decorative borders soft", () => {
+    const primitivesCss = readFileSync(PRIMITIVES_CSS_PATH, "utf8");
+    const stylesCss = readFileSync(STYLES_CSS_PATH, "utf8");
+    const ocxSystemCss = readFileSync(OCX_SYSTEM_CSS_PATH, "utf8");
+    const workspaceOrbitCss = readFileSync(WORKSPACE_ORBIT_CSS_PATH, "utf8");
+
+    expect(primitivesCss).toContain("--color-border: var(--border-soft);");
+    expect(primitivesCss).toContain("--color-input: var(--border-control);");
+    expect(primitivesCss).toMatch(
+      /\[data-slot="switch"\]\[data-size="touch"\]::before\s*\{[^}]*background:\s*var\(--toggle-off-bg\)\s*;/,
+    );
+
+    expect(workspaceOrbitCss).toMatch(
+      /\.session-identity\s*\{[^}]*border:\s*1px solid var\(--border-control\)\s*;/,
+    );
+    expect(workspaceOrbitCss).toMatch(
+      /\.admin-token-input\s*\{[^}]*border:\s*1px solid var\(--border-control\)\s*;/,
+    );
+
+    expect(stylesCss).toMatch(
+      /\.budget-bar-track\s*\{[^}]*background:\s*var\(--track-border\)\s*;/,
+    );
+    expect(stylesCss).toMatch(
+      /\.budget-field input\[type="password"\]\s*\{[^}]*border:\s*1px solid var\(--border-control\)\s*;/,
+    );
+    expect(stylesCss).toMatch(
+      /\.toggle\s*\{[^}]*border:\s*1px solid var\(--border-control\)\s*;/,
+    );
+
+    // Interactive workspace overrides must not regress to low-contrast --border-soft.
+    expect(ocxSystemCss).toMatch(
+      /\.ocx-workspace \.input,\s*\.ocx-workspace textarea\.input\s*\{[^}]*border-color:\s*var\(--border-control\)\s*;/,
+    );
+    expect(ocxSystemCss).toMatch(
+      /\.ocx-workspace \.select-trigger\s*\{[^}]*border-color:\s*var\(--border-control\)\s*;/,
+    );
+    expect(ocxSystemCss).toMatch(
+      /\.ocx-workspace \.btn-ghost\s*\{[^}]*border-color:\s*var\(--border-control\)\s*;/,
+    );
   });
 
   test("no active text selector in gui/src/ uses color: var(--accent-blue)", () => {
@@ -265,6 +331,112 @@ describe("design token WCAG 2.2 contrast gate", () => {
       expect(result.stderr).toContain("contrast evaluation failed");
       expect(result.stderr).not.toContain("at loadThemeTokens");
       expect(result.stderr).not.toContain("at Object.<anonymous>");
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  test("reads .toggle-knob background color from stylesheet including skin and high-contrast overrides", () => {
+    const parent = mkdtempSync(join(tmpdir(), "ocx-knob-fixture-"));
+    const baseCss = readFileSync(STYLES_CSS_PATH, "utf8");
+
+    try {
+      const lowContrastBasePath = join(parent, "low-contrast-knob.css");
+      const replacedBase = baseCss.replace(
+        /(\.toggle-knob\s*\{[^}]*background:\s*)light-dark\(#ffffff,\s*#ececec\)(;)/,
+        "$1light-dark(#868482, #767471)$2",
+      );
+      expect(replacedBase).not.toBe(baseCss);
+      writeFileSync(lowContrastBasePath, replacedBase);
+
+      const baseReport = evaluateNonTextContrast({
+        stylesCssPath: lowContrastBasePath,
+      });
+      const baseKnobFailures = baseReport.contrastFailures.filter(
+        (entry) => entry.fg === ".toggle-knob (off)",
+      );
+      expect(baseKnobFailures.length).toBeGreaterThan(0);
+      expect(
+        baseKnobFailures.some(
+          (entry) => entry.theme === "devin-light" && entry.ratio < 1.1,
+        ),
+      ).toBe(true);
+
+      const overridePath = join(parent, "override-knob.css");
+      writeFileSync(
+        overridePath,
+        `${baseCss}
+:root[data-style="strak"] .toggle-knob { background: #767f8c; }
+:root[data-contrast="high"] .toggle-knob { background: #6e6c6a; }
+`,
+      );
+
+      const overrideReport = evaluateNonTextContrast({
+        stylesCssPath: overridePath,
+      });
+      const failedThemes = new Set(
+        overrideReport.contrastFailures
+          .filter((entry) => entry.fg === ".toggle-knob (off)")
+          .map((entry) => entry.theme),
+      );
+      expect(failedThemes.has("strak-light")).toBe(true);
+      expect(failedThemes.has("devin-light-high-contrast")).toBe(true);
+      expect(failedThemes.has("devin-light")).toBe(false);
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  test("composites translucent --toggle-off-bg over surrounding surfaces before measuring knob, dot, and thumb contrast", () => {
+    const parent = mkdtempSync(join(tmpdir(), "ocx-translucent-toggle-"));
+    const baseCss = readFileSync(STYLES_CSS_PATH, "utf8");
+
+    try {
+      const translucentPath = join(parent, "translucent-toggle.css");
+      // rgba(0, 0, 0, 0.25) unblended is black (21:1 vs #ffffff),
+      // but composited over #ffffff --surface it is #bfbfbf (~1.82:1 < 3:1).
+      const mutatedCss = baseCss.replace(
+        "--toggle-off-bg: light-dark(#868482, #767471);",
+        "--toggle-off-bg: light-dark(rgba(0, 0, 0, 0.25), rgba(255, 255, 255, 0.25));",
+      );
+      expect(mutatedCss).not.toBe(baseCss);
+      writeFileSync(translucentPath, mutatedCss);
+
+      const report = evaluateNonTextContrast({
+        stylesCssPath: translucentPath,
+      });
+
+      const devinLightSurfacePairs = report.pairs.filter(
+        (entry) =>
+          entry.theme === "devin-light" &&
+          entry.bg === "--toggle-off-bg over --surface",
+      );
+      expect(devinLightSurfacePairs.map((entry) => entry.fg).sort()).toEqual([
+        "--toggle-dot-color",
+        ".toggle-knob (off)",
+        "touch-switch-thumb (--surface)",
+      ]);
+
+      for (const pair of devinLightSurfacePairs) {
+        expect(pair.ratio).toBeLessThan(MIN_NON_TEXT_CONTRAST);
+      }
+
+      const failingIndicators = new Set(
+        report.contrastFailures
+          .filter(
+            (entry) =>
+              entry.theme === "devin-light" &&
+              entry.bg === "--toggle-off-bg over --surface",
+          )
+          .map((entry) => entry.fg),
+      );
+      expect(failingIndicators).toEqual(
+        new Set([
+          ".toggle-knob (off)",
+          "--toggle-dot-color",
+          "touch-switch-thumb (--surface)",
+        ]),
+      );
     } finally {
       rmSync(parent, { recursive: true, force: true });
     }

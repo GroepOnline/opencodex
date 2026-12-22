@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   evaluateDesignTokenContrast,
   formatContrastRatio,
+  MIN_NON_TEXT_CONTRAST,
   MIN_NORMAL_TEXT_CONTRAST,
 } from "./design-token-contrast.mjs";
 
@@ -68,6 +69,9 @@ try {
   contrast = {
     pairs: [],
     contrastFailures: [],
+    nonTextPairs: [],
+    nonTextContrastFailures: [],
+    minNonTextObservedRatio: Number.NaN,
     accentBlueTextViolations: [],
     minObservedRatio: Number.NaN,
   };
@@ -77,6 +81,11 @@ try {
 for (const failure of contrast.contrastFailures) {
   failures.push(
     `contrast (${failure.theme}): ${failure.fg} on ${failure.bg} = ${formatContrastRatio(failure.ratio)}:1 (< ${MIN_NORMAL_TEXT_CONTRAST}:1)`,
+  );
+}
+for (const failure of contrast.nonTextContrastFailures) {
+  failures.push(
+    `non-text contrast (${failure.theme}): ${failure.fg} on ${failure.bg} = ${formatContrastRatio(failure.ratio)}:1 (< ${MIN_NON_TEXT_CONTRAST}:1)`,
   );
 }
 for (const violation of contrast.accentBlueTextViolations) {
@@ -91,6 +100,10 @@ console.log(`  distinct hex in TSX: ${hexInTsx.size}`);
 console.log(`  contrast pairs checked: ${contrast.pairs.length}`);
 console.log(
   `  min observed contrast: ${Number.isFinite(contrast.minObservedRatio) ? `${contrast.minObservedRatio.toFixed(2)}:1` : "n/a"}`,
+);
+console.log(`  non-text contrast pairs checked: ${contrast.nonTextPairs.length}`);
+console.log(
+  `  min observed non-text contrast: ${Number.isFinite(contrast.minNonTextObservedRatio) ? `${contrast.minNonTextObservedRatio.toFixed(2)}:1` : "n/a"}`,
 );
 
 if (failures.length > 0) {
