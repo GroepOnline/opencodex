@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "2a20a929260d2109e6396244d30de95b3118ae0f",
-  "treeSha": "fc75eaecf1818fbf8be6061e1aa39f3ec7bed4d9",
+  "baseSha": "ace67ab2ebae7aecb2704df03cd56b9dfb7c364d",
+  "headSha": "74379bad0d1e9676b1f960c9ad148c1deec8048f",
+  "treeSha": "7bd428e7474fab7d98b58c2d125dd9bd8e5dfca0",
   "changedFiles": [
     {
       "path": "gui/scripts/check-design-drift.mjs",
@@ -15,26 +15,26 @@
     {
       "path": "gui/scripts/design-token-contrast.mjs",
       "status": "modified",
-      "sha256": "99b27e71d846eeea71d80f2d8f3049ca591b3dad609f0880bce105e675b84aa7",
-      "sizeBytes": 15729
+      "sha256": "a5f920e35d9592f1d17e26015ff6a8f557a05bfb57de2c66cd01056592c80a06",
+      "sizeBytes": 20596
     },
     {
       "path": "gui/src/styles.css",
       "status": "modified",
-      "sha256": "1b90cfca43b83e3016748b99a22bc25aa81e3b37eee55ed69a9ff190e797eaf8",
-      "sizeBytes": 113258
+      "sha256": "a60753d5cba471be21a12b0522ec638d28a64fb5636717c3a400431e768fc224",
+      "sizeBytes": 114191
     },
     {
       "path": "gui/tests/design-token-contrast.test.ts",
       "status": "modified",
-      "sha256": "ddee4264a123d6228a902d1b706e07e9ec04509505a76b9321d623be1f7cb19d",
-      "sizeBytes": 11602
+      "sha256": "6cba4ac71529111d3f1ec1dd99f35ffdcf57b67270cfd1cae718c28b6b3b8588",
+      "sizeBytes": 18597
     },
     {
       "path": "gui/tests/high-contrast-css.test.ts",
       "status": "modified",
-      "sha256": "c6791b2956207bf46b928391afd70b58fd25d44878c603667804214c1ea61df9",
-      "sizeBytes": 6708
+      "sha256": "6365611391a6f133bf99e1685077ad1182c0737e509404c5ea759cc723e2b050",
+      "sizeBytes": 6658
     }
   ],
   "proofArtifacts": [],
