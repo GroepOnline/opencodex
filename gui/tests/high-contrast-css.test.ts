@@ -153,7 +153,7 @@ test("explicit and OS high-contrast rules are strictly scoped inside forced-colo
   }
 });
 
-test("high-contrast palettes define WCAG 1.4.11 >= 3:1 border and toggle-off tokens and keep --red fill separate", () => {
+test("high-contrast palettes define WCAG 1.4.11 >= 3:1 border, track, and toggle-off tokens and keep --red fill separate", () => {
   const rawStylesCss = readFileSync(
     new URL("../src/styles.css", import.meta.url),
     "utf8",
@@ -179,9 +179,9 @@ test("high-contrast palettes define WCAG 1.4.11 >= 3:1 border and toggle-off tok
     expect(rule).toBeDefined();
     const tokens = parseCustomProperties(rule!.body);
     expect(tokens["--red"]).toBeUndefined();
-    expect(tokens["--border"]).toBeDefined();
-    expect(tokens["--border-soft"]).toBeDefined();
-    expect(tokens["--toggle-off-bg"]).toBeDefined();
+    for (const token of NON_TEXT_TOKENS) {
+      expect(tokens[token]).toBeDefined();
+    }
 
     for (const scheme of ["light", "dark"] as const) {
       for (const surfaceToken of NON_TEXT_SURFACES) {
