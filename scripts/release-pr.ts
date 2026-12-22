@@ -25,6 +25,16 @@ interface ReleasePullRequest {
   merge_commit_sha?: string | null;
 }
 
+interface ReleasePrCiRun {
+  id: number;
+  event: string;
+  head_sha: string;
+  head_branch: string;
+  head_repository?: { full_name?: string } | null;
+  status: string;
+  conclusion: string | null;
+}
+
 interface ReleaseMergeAsyncResult {
   status?: unknown;
   details?: {
@@ -43,6 +53,8 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const REPOSITORY = "GroepOnline/opencodex";
 const MERGE_ADMISSION_ATTEMPTS = 6;
 const MERGE_ADMISSION_DELAY_MS = 10_000;
+const PR_CI_ATTEMPTS = 60;
+const PR_CI_DELAY_MS = 15_000;
 
 const escapeRegExp = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -397,7 +409,7 @@ export async function landReleasePullRequest({
         "",
         "## Verification",
         "",
-        "The release preflight and package-version-only validation completed before this request. Full cross-platform CI will run on the exact topic head, and normal protected-branch rules must permit the merge. The actual merged SHA receives full CI and service lifecycle verification before publication.",
+        "The release preflight and package-version-only validation completed before this request. Approve workflows to run in this pull request if GitHub requires it. Ordinary PR CI and full cross-platform verification are separate; normal protected-branch rules must permit the merge. The actual merged SHA receives full CI and service lifecycle verification before publication.",
         "",
         "## Security",
         "",
@@ -425,15 +437,68 @@ export async function landReleasePullRequest({
   };
   validatePr(pr);
 
-  // GITHUB_TOKEN-created PRs do not start their own PR workflows. Dispatch
-  // the existing read-only full-platform workflow explicitly on this exact ref.
-  // The callback must ignore older successful runs from previous attempts so a
-  // stale green result cannot race this fresh exact-head validation. The
-  // provider's monotonically increasing run id is the freshness boundary, so
-  // the check never compares local and GitHub clocks.
+  const prUrl = "https://github.com/" + REPOSITORY + "/pull/" + pr.number;
+  const readNativePrCi = async (): Promise<ReleasePrCiRun | undefined> => {
+    const response = await api<{ workflow_runs: ReleasePrCiRun[] }>(
+      "repos/" +
+        REPOSITORY +
+        "/actions/workflows/ci.yml/runs" +
+        "?event=pull_request&head_sha=" +
+        candidateSha +
+        "&branch=" +
+        encodeURIComponent(branch) +
+        "&per_page=20",
+    );
+    if (!Array.isArray(response.workflow_runs)) {
+      throw new Error("GitHub did not return the PR CI inventory at " + prUrl);
+    }
+    const latest = response.workflow_runs
+      .filter(
+        (run) =>
+          Number.isSafeInteger(run?.id) &&
+          run.event === "pull_request" &&
+          run.head_sha === candidateSha &&
+          run.head_branch === branch &&
+          run.head_repository?.full_name?.toLowerCase() ===
+            REPOSITORY.toLowerCase(),
+      )
+      .sort((left, right) => right.id - left.id)[0];
+    if (latest?.conclusion === "action_required") {
+      throw new Error(
+        "GitHub requires Approve workflows to run on " +
+          prUrl +
+          " before protected release admission; keep this PR open and resume it after PR CI passes.",
+      );
+    }
+    if (latest?.status === "completed" && latest.conclusion !== "success") {
+      throw new Error(
+        "Required pull_request CI " +
+          String(latest.id) +
+          " did not pass on " +
+          prUrl +
+          "; fix the same PR before resuming the release.",
+      );
+    }
+    return latest;
+  };
+
+  // GITHUB_TOKEN-created PR workflows may be held for human approval. A
+  // workflow_dispatch run is supplemental platform evidence, not PR admission.
+  await readNativePrCi();
   const ciRunWatermark = await readCiRunWatermark(candidateSha);
   await command(["gh", "workflow", "run", "ci.yml", "--ref", branch]);
   await waitForCi(candidateSha, ciRunWatermark);
+  for (let attempt = 1; ; attempt += 1) {
+    if ((await readNativePrCi())?.status === "completed") break;
+    if (attempt === PR_CI_ATTEMPTS) {
+      throw new Error(
+        "No successful required pull_request CI on " +
+          prUrl +
+          "; keep the same PR open and resume after PR CI passes.",
+      );
+    }
+    await sleep(PR_CI_DELAY_MS);
+  }
   pr = await api<ReleasePullRequest>(pullsPath + "/" + pr.number);
   validatePr(pr);
   if (
