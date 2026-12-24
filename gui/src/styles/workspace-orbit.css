@@ -200,7 +200,7 @@
   max-width: 15rem;
   min-height: var(--control-sm);
   padding: 0 var(--space-2-5, 10px);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-xs);
   background: var(--surface);
   color: var(--text);
@@ -276,7 +276,7 @@
   width: 100%;
   min-height: var(--control-md, 38px);
   padding: var(--space-2) var(--space-10, 40px) var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm, 8px);
   background: var(--surface);
   color: var(--text);
