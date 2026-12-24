@@ -26,8 +26,8 @@ import {
   jsonResponse,
   providerManagementConfigError,
   safeConfigDTO,
-  safeConfigRevision,
 } from "../auth-cors";
+import { safeConfigRevisionMatches } from "../config-revision";
 import { invalidateStartupHealthCache } from "../startup-health-cache";
 import type { ManagementContext } from "./context";
 import { isPlainRecord } from "./shared";
@@ -798,7 +798,7 @@ async function handleConfigPatchInner(
     : undefined;
   const staleBaseResponse = (): Response | null =>
     baseConfigRevision !== undefined &&
-    baseConfigRevision !== safeConfigRevision(config)
+    !safeConfigRevisionMatches(config, baseConfigRevision)
       ? jsonResponse(
           {
             error:
