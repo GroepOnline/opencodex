@@ -2,14 +2,14 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b44f7178ebf2c32c8aaadd93eb3212477e29f939",
-  "headSha": "b6de3247dcc3e9893b7e81798af1504080dee37a",
-  "treeSha": "b7e603220e36cd4af52f242b5b29e7c480de17fd",
+  "baseSha": "c935ffa5555e5570eb306bfd434a10a20a81f979",
+  "headSha": "9007811ebb2996d8c620ef437b779b276e35faf3",
+  "treeSha": "031e7e351bfc2c16cc5e36a546316593c4c0fbc6",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "e6f86978b78194cafc7b5eed805c90f7f93d1074dae49368ee764c1de80fb86f",
+      "sha256": "65e78921510e5fd6a6a64d8fa94d8939bdda92b74dde3ffde2a2469dad3226c5",
       "sizeBytes": 7848
     },
     {
@@ -405,14 +405,14 @@
     {
       "path": "src/server/oidc/handlers.ts",
       "status": "modified",
-      "sha256": "2fea45a5d6a624d0c0be9ab0ca64343e69b8d3b4b0581dde349e118246af22f2",
-      "sizeBytes": 12091
+      "sha256": "5af0f862d2d37ac362237e05eb81cd20275b5b9fb4e75c2efd9a3ac807a67b05",
+      "sizeBytes": 12513
     },
     {
       "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "15fc4ab2fd95874ccdcc8c2dd8771385dfad2c60e75d24ac5d6d0dd1f0583618",
-      "sizeBytes": 165179
+      "sha256": "7017537c52cbdc68c909caf95240be1d2d367b6c7bcaeb23f2f00218ead26983",
+      "sizeBytes": 181286
     },
     {
       "path": "tests/provider-payload.test.ts",
