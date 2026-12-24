@@ -42,6 +42,7 @@ import { filterCursorConfiguredModelsByLiveDiscovery } from "../../adapters/curs
 import { fetchCursorUsableModels } from "../../adapters/cursor/live-models";
 import { OPENAI_API_PROVIDER_ID } from "../../providers/openai-tiers";
 import { getCombo, listComboIds, targetKey } from "../../combos";
+import { canonicalJsonString } from "../../lib/canonical-json";
 import {
   ProviderOutboundPolicyError,
   providerOutboundGet,
@@ -89,19 +90,6 @@ interface GatherFlightResult {
 
 const gatherInflight = new Map<string, Promise<GatherFlightResult>>();
 
-function stableJson(value: unknown): string {
-  return JSON.stringify(value, (_key, nested) => {
-    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
-      return Object.fromEntries(
-        Object.entries(nested as Record<string, unknown>).sort(([a], [b]) =>
-          a.localeCompare(b),
-        ),
-      );
-    }
-    return nested;
-  });
-}
-
 function providerCatalogFingerprint(
   name: string,
   prov: OcxProviderConfig,
@@ -133,7 +121,7 @@ function gatherFlightKey(config: OcxConfig): string {
     .filter(([, prov]) => prov.disabled !== true)
     .map(([name, prov]) => providerCatalogFingerprint(name, prov))
     .sort((a, b) => String(a.n).localeCompare(String(b.n)));
-  const assembly = stableJson({
+  const assembly = canonicalJsonString({
     providers,
     disabledModels: [...(config.disabledModels ?? [])].sort(),
     combos: config.combos ?? {},
