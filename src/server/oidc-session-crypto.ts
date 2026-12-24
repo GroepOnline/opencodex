@@ -194,7 +194,10 @@ function createKeyFile(path: string, options?: LoadOrCreateKeyOptions): Buffer {
       );
     }
 
-    const releasePublishLock = acquireKeyPublishLock(path, options?.lockTimeoutMs);
+    const releasePublishLock = acquireKeyPublishLock(
+      path,
+      options?.lockTimeoutMs,
+    );
     try {
       try {
         return readExistingKey(path);

@@ -153,8 +153,12 @@ describe("OIDC resource URI boundary matching", () => {
 
     // Userinfo falls back to aud when resource claim is omitted
     expect(userinfoResourceValid({ aud: base }, base, true)).toBe(true);
-    expect(userinfoResourceValid({ aud: [ siblingPrefix, base ] }, base, true)).toBe(true);
-    expect(userinfoResourceValid({ aud: siblingPrefix }, base, true)).toBe(false);
+    expect(
+      userinfoResourceValid({ aud: [siblingPrefix, base] }, base, true),
+    ).toBe(true);
+    expect(userinfoResourceValid({ aud: siblingPrefix }, base, true)).toBe(
+      false,
+    );
   });
 });
 
@@ -420,9 +424,7 @@ describe("OIDC session crypto hardening", () => {
     const dbPath = join(dir, "oidc-sessions.sqlite");
     symlinkSync(outsideTarget, dbPath);
 
-    expect(() => ensureHardenedDbFile(dbPath)).toThrow(
-      /not a regular file/,
-    );
+    expect(() => ensureHardenedDbFile(dbPath)).toThrow(/not a regular file/);
     expect(existsSync(outsideTarget)).toBe(false);
   });
 
