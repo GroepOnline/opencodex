@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { canonicalJson } from "../lib/canonical-json";
 
 export type PromptCacheMode = "default" | "implicit" | "explicit";
 export type PromptCacheLegacyRetention = "in_memory" | "24h";
@@ -25,36 +26,6 @@ export interface PromptCacheRequestObservation {
 /** Narrow a value to a non-null, non-array object before reading request fields. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
-}
-
-/**
- * Serialize JSON-compatible input with stable object-key ordering.
- * Arrays retain their wire order and object keys such as "__proto__" remain ordinary data.
- */
-function canonicalJson(value: unknown): string | undefined {
-  if (value === null) return "null";
-  if (Array.isArray(value)) {
-    const items = value.map((item) => canonicalJson(item) ?? "null");
-    return "[" + items.join(",") + "]";
-  }
-  if (isRecord(value)) {
-    const fields: string[] = [];
-    for (const key of Object.keys(value).sort()) {
-      const child = canonicalJson(value[key]);
-      if (child === undefined) continue;
-      fields.push(JSON.stringify(key) + ":" + child);
-    }
-    return "{" + fields.join(",") + "}";
-  }
-  if (typeof value === "number" && !Number.isFinite(value)) return "null";
-  if (
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  ) {
-    return JSON.stringify(value);
-  }
-  return undefined;
 }
 
 /** Hash canonical JSON to 24 lowercase hex characters, or return undefined for unsupported values. */
