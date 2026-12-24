@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "ea0464c31acfea7614172ac4650c1d4f8a6c2113",
-  "treeSha": "6bc35f8165a7f2287e52a032762a85dc0c3b19af",
+  "baseSha": "45f13af8919de624a838ef4c5aa92693f19f4fb3",
+  "headSha": "c4259aa84b7176741149408a486f05303689161e",
+  "treeSha": "06a1a2b2feb9b3530e3f1edc654d8474ced3e00a",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
