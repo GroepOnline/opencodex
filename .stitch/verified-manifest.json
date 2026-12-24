@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "a300b72625953e13628f58e3b50f33101818292b",
-  "treeSha": "4449d21bace43c177587a7a4aafee296d870fd6f",
+  "baseSha": "45f13af8919de624a838ef4c5aa92693f19f4fb3",
+  "headSha": "518e9abb987940974fc6858fa75865713afe86f1",
+  "treeSha": "da84643474336f1b726324dd47c2f5710fa14024",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -489,8 +489,8 @@
     {
       "path": "gui/src/styles/workspace-orbit.css",
       "status": "modified",
-      "sha256": "aec2117ef0526a9f934893c0e5d4348501b26297cfba7fa8897fbd47b8c3f099",
-      "sizeBytes": 15107
+      "sha256": "383b52a69301bb601e4d4f9d6903617133b91135c215270d012f1a2905ed7557",
+      "sizeBytes": 15123
     },
     {
       "path": "gui/tests/fetch-json.test.ts",
