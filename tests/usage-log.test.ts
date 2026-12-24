@@ -29,6 +29,7 @@ import {
   usageLogPath,
   usageStatusForFinalLog,
   usageTotalTokens,
+  usagePrefixVerifyBytesReadForTests,
   usageReadCacheStatsForTests,
   usageLogRevisionKey,
 } from "../src/usage/log";
@@ -399,6 +400,181 @@ describe("usage log", () => {
     expect(updated.summary.requests).toBe(62);
     expect(updated.summary.totalTokens).toBe(60 * 10 + 999 + 50);
     expect(usageReadCacheStatsForTests().fullReads).toBe(2);
+  });
+
+  test("rebuilds when bytes in the head 4KB anchor window are edited in place before an append", async () => {
+    const now = Date.now();
+    const makeRow = (requestId: string, tokens: number) =>
+      JSON.stringify({
+        requestId,
+        timestamp: now,
+        provider: "openai",
+        model: "gpt-5.5",
+        status: 200,
+        durationMs: 5,
+        usageStatus: "reported",
+        usage: { inputTokens: tokens, outputTokens: 0 },
+        totalTokens: tokens,
+      });
+
+    // Build a > 16KB log so head (first 4KB) and tail (last 4KB) anchors are disjoint.
+    const editableHeadBefore = makeRow("head-target", 100);
+    const editableHeadAfter = makeRow("head-target", 777);
+    expect(editableHeadBefore.length).toBe(editableHeadAfter.length);
+
+    const trailingRows = Array.from({ length: 120 }, (_, idx) =>
+      makeRow(`tail-${String(idx).padStart(4, "0")}`, 10),
+    );
+    const initialContent = `${editableHeadBefore}\n${trailingRows.join("\n")}\n`;
+    expect(Buffer.byteLength(initialContent, "utf-8")).toBeGreaterThan(16_384);
+
+    writeFileSync(usageLogPath(), initialContent);
+    const initial = await readUsageSummaryForManagement("30d", now);
+    expect(initial.summary.requests).toBe(121);
+    expect(initial.summary.totalTokens).toBe(100 + 120 * 10);
+    expect(usageReadCacheStatsForTests().fullReads).toBe(1);
+
+    // Edit the first row in place inside the head 4KB window, then append a new row.
+    const fd = openSync(usageLogPath(), "r+");
+    try {
+      const replacementBuf = Buffer.from(editableHeadAfter, "utf-8");
+      writeSync(fd, replacementBuf, 0, replacementBuf.length, 0);
+    } finally {
+      closeSync(fd);
+    }
+    appendFileSync(
+      usageLogPath(),
+      `${makeRow("appended-after-head-edit", 25)}\n`,
+    );
+
+    const updated = await readUsageSummaryForManagement("30d", now);
+    expect(updated.summary.requests).toBe(122);
+    expect(updated.summary.totalTokens).toBe(777 + 120 * 10 + 25);
+    expect(usageReadCacheStatsForTests().fullReads).toBe(2);
+  });
+
+  test("rebuilds when bytes in the tail 4KB anchor window are edited in place after incremental appends", async () => {
+    const now = Date.now();
+    const makeRow = (requestId: string, tokens: number) =>
+      JSON.stringify({
+        requestId,
+        timestamp: now,
+        provider: "openai",
+        model: "gpt-5.5",
+        status: 200,
+        durationMs: 5,
+        usageStatus: "reported",
+        usage: { inputTokens: tokens, outputTokens: 0 },
+        totalTokens: tokens,
+      });
+
+    // Start smaller than 4KB so headAnchor and tailAnchor both grow across incremental appends.
+    const seedRows = Array.from({ length: 5 }, (_, idx) =>
+      makeRow(`seed-${String(idx).padStart(4, "0")}`, 10),
+    );
+    writeFileSync(usageLogPath(), `${seedRows.join("\n")}\n`);
+    expect(statSync(usageLogPath()).size).toBeLessThan(4_096);
+
+    const first = await readUsageSummaryForManagement("30d", now);
+    expect(first.summary.requests).toBe(5);
+    expect(usageReadCacheStatsForTests().fullReads).toBe(1);
+
+    // Append batch 1 (pushes past 4KB) and batch 2 (pushes past 16KB) incrementally.
+    const batch1 = Array.from({ length: 40 }, (_, idx) =>
+      makeRow(`b1-${String(idx).padStart(4, "0")}`, 10),
+    );
+    appendFileSync(usageLogPath(), `${batch1.join("\n")}\n`);
+    const afterBatch1 = await readUsageSummaryForManagement("30d", now);
+    expect(afterBatch1.summary.requests).toBe(45);
+    expect(usageReadCacheStatsForTests().fullReads).toBe(1);
+    expect(usageReadCacheStatsForTests().tailReads).toBe(1);
+
+    const batch2 = Array.from({ length: 80 }, (_, idx) =>
+      makeRow(`b2-${String(idx).padStart(4, "0")}`, 10),
+    );
+    const editableTailBefore = makeRow("tail-edit", 100);
+    const editableTailAfter = makeRow("tail-edit", 888);
+    expect(editableTailBefore.length).toBe(editableTailAfter.length);
+
+    appendFileSync(usageLogPath(), `${batch2.join("\n")}\n`);
+    const editOffset = statSync(usageLogPath()).size;
+    appendFileSync(usageLogPath(), `${editableTailBefore}\n`);
+    expect(statSync(usageLogPath()).size).toBeGreaterThan(16_384);
+
+    const afterBatch2 = await readUsageSummaryForManagement("30d", now);
+    expect(afterBatch2.summary.requests).toBe(126);
+    expect(afterBatch2.summary.totalTokens).toBe(125 * 10 + 100);
+    expect(usageReadCacheStatsForTests().fullReads).toBe(1);
+    expect(usageReadCacheStatsForTests().tailReads).toBe(2);
+
+    // Edit the last row in place inside the slid tail 4KB anchor, then append a new row.
+    const fd = openSync(usageLogPath(), "r+");
+    try {
+      const replacementBuf = Buffer.from(editableTailAfter, "utf-8");
+      writeSync(fd, replacementBuf, 0, replacementBuf.length, editOffset);
+    } finally {
+      closeSync(fd);
+    }
+    appendFileSync(usageLogPath(), `${makeRow("after-tail-edit", 30)}\n`);
+
+    const rebuilt = await readUsageSummaryForManagement("30d", now);
+    expect(rebuilt.summary.requests).toBe(127);
+    expect(rebuilt.summary.totalTokens).toBe(125 * 10 + 888 + 30);
+    expect(usageReadCacheStatsForTests().fullReads).toBe(2);
+  });
+
+  test("reads only bounded head and tail anchor windows during incremental appends on multi-megabyte logs", async () => {
+    const now = Date.now();
+    const makeRow = (requestId: string, tokens: number) =>
+      JSON.stringify({
+        requestId,
+        timestamp: now,
+        provider: "openai",
+        model: "gpt-5.5",
+        status: 200,
+        durationMs: 5,
+        usageStatus: "reported",
+        usage: { inputTokens: tokens, outputTokens: 0 },
+        totalTokens: tokens,
+      });
+
+    // Write > 2 MiB of usage rows (~12,000 rows).
+    const rowCount = 12_000;
+    const rows = Array.from({ length: rowCount }, (_, idx) =>
+      makeRow(`bulk-${String(idx).padStart(6, "0")}`, 5),
+    );
+    writeFileSync(usageLogPath(), `${rows.join("\n")}\n`);
+    expect(statSync(usageLogPath()).size).toBeGreaterThan(2 * 1024 * 1024);
+
+    const initial = await readUsageSummaryForManagement("30d", now);
+    expect(initial.summary.requests).toBe(rowCount);
+    expect(initial.summary.totalTokens).toBe(rowCount * 5);
+    expect(usageReadCacheStatsForTests().fullReads).toBe(1);
+    expect(usagePrefixVerifyBytesReadForTests()).toBe(0);
+
+    // First single-row append should verify only 2 x 4 KiB = 8 KiB of the > 2 MiB prefix.
+    appendFileSync(usageLogPath(), `${makeRow("tail-1", 10)}\n`);
+    const afterFirstAppend = await readUsageSummaryForManagement("30d", now);
+    expect(afterFirstAppend.summary.requests).toBe(rowCount + 1);
+    expect(afterFirstAppend.summary.totalTokens).toBe(rowCount * 5 + 10);
+    expect(usageReadCacheStatsForTests()).toEqual({
+      fullReads: 1,
+      tailReads: 1,
+      parsedLines: rowCount + 1,
+    });
+    expect(usagePrefixVerifyBytesReadForTests()).toBe(8 * 1024);
+
+    // Second single-row append should again verify only 8 KiB.
+    appendFileSync(usageLogPath(), `${makeRow("tail-2", 20)}\n`);
+    const afterSecondAppend = await readUsageSummaryForManagement("30d", now);
+    expect(afterSecondAppend.summary.requests).toBe(rowCount + 2);
+    expect(afterSecondAppend.summary.totalTokens).toBe(rowCount * 5 + 30);
+    expect(usageReadCacheStatsForTests()).toEqual({
+      fullReads: 1,
+      tailReads: 2,
+      parsedLines: rowCount + 2,
+    });
+    expect(usagePrefixVerifyBytesReadForTests()).toBe(16 * 1024);
   });
 
   test("persists conversationId for Logs session correlation", () => {

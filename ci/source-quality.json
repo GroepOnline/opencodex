@@ -88,7 +88,7 @@
     "src/types.ts": 1450,
     "src/update/job.ts": 996,
     "src/usage/budgets.ts": 539,
-    "src/usage/log.ts": 1506,
+    "src/usage/log.ts": 1496,
     "src/usage/rollup.ts": 725,
     "src/usage/summary.ts": 751,
     "src/web-search/loop.ts": 555
