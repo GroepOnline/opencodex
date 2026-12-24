@@ -77,7 +77,7 @@
     "src/server/management/model-routes.ts": 567,
     "src/server/management/oauth-account-routes.ts": 914,
     "src/server/management/provider-routes.ts": 824,
-    "src/server/oidc-session-store.ts": 816,
+    "src/server/oidc-session-store.ts": 651,
     "src/server/relay.ts": 655,
     "src/server/request-log.ts": 1608,
     "src/server/responses/compact.ts": 548,

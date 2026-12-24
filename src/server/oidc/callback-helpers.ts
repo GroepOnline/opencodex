@@ -19,6 +19,7 @@ import {
 import {
   buildTokenEndpointHeaders,
   fetchJson,
+  isTransientOidcError,
   loadDiscovery,
   tokenEndpointAuthMode,
 } from "./discovery";
@@ -31,7 +32,9 @@ import { idTokenExpSeconds, parseAccessTokenExpiresAt } from "./jwt";
 import {
   cgPlaneValid,
   checkAccessTokenResourceLocally,
+  idTokenHasMatchingResource,
   parseGroupsFromPayload,
+  userinfoResourceValid,
 } from "./resource";
 import { introspectAccessToken } from "./session-active";
 import { extractOidcCookie } from "./verify";
@@ -54,6 +57,7 @@ export function pruneMaps(
 function mintSession(
   identity: OidcIdentity,
   tokens: {
+    idToken?: string;
     accessToken?: string;
     refreshToken?: string;
     accessTokenExpiresAt?: number;
@@ -76,6 +80,7 @@ function mintSession(
     token,
     {
       identity,
+      ...(tokens.idToken ? { idToken: tokens.idToken } : {}),
       ...(tokens.accessToken ? { accessToken: tokens.accessToken } : {}),
       ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
       ...(typeof tokens.accessTokenExpiresAt === "number"
@@ -219,6 +224,7 @@ export function callbackSessionRedirect(
   const session = mintSession(
     identity,
     {
+      idToken: tokens.idToken || undefined,
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       accessTokenExpiresAt: tokens.accessTokenExpiresAt,
@@ -245,6 +251,7 @@ export async function resolveCallbackGroups(
     groups?: unknown;
     cg_groups?: unknown;
     cg_plane?: unknown;
+    resource?: unknown;
     error?: unknown;
   };
   if (
@@ -253,7 +260,8 @@ export async function resolveCallbackGroups(
     Array.isArray(info) ||
     "error" in info ||
     info.sub !== identity.sub ||
-    !cgPlaneValid(info.cg_plane)
+    !cgPlaneValid(info.cg_plane) ||
+    !userinfoResourceValid(info, oidcResource(), false)
   ) {
     return undefined;
   }
@@ -261,7 +269,46 @@ export async function resolveCallbackGroups(
   return parsed ?? undefined;
 }
 
+async function verifyCallbackUserinfoResource(params: {
+  endpoint: string;
+  accessToken: string;
+  expectedSub: string;
+  expectedResource: string;
+}): Promise<SessionActiveCheckResult> {
+  try {
+    const info = (await fetchJson(params.endpoint, {
+      headers: { Authorization: `Bearer ${params.accessToken}` },
+    })) as {
+      sub?: unknown;
+      cg_plane?: unknown;
+      resource?: unknown;
+      error?: unknown;
+    };
+    if (
+      !info ||
+      typeof info !== "object" ||
+      Array.isArray(info) ||
+      "error" in info ||
+      info.sub !== params.expectedSub ||
+      !cgPlaneValid(info.cg_plane) ||
+      !userinfoResourceValid(info, params.expectedResource, true)
+    ) {
+      return { status: "revoked" };
+    }
+    return { status: "active" };
+  } catch (error) {
+    if (isTransientOidcError(error)) {
+      return {
+        status: "transient_error",
+        retryAfterSeconds: error.retryAfterSeconds,
+      };
+    }
+    return { status: "revoked" };
+  }
+}
+
 export async function verifyCallbackAccessTokenResource(params: {
+  idToken?: string;
   accessToken: string | undefined;
   expectedSub: string;
   clientId: string;
@@ -289,9 +336,18 @@ export async function verifyCallbackAccessTokenResource(params: {
     });
   }
   if (localCheck === "needs_introspection") {
-    // Fail closed: opaque access tokens (or JWTs without resource/aud claims)
-    // cannot confirm OIDC_RESOURCE binding when introspection is unavailable.
-    return { status: "revoked" };
+    if (
+      !idTokenHasMatchingResource(params.idToken, expectedResource) ||
+      !params.discovery.userinfo_endpoint
+    ) {
+      return { status: "revoked" };
+    }
+    return verifyCallbackUserinfoResource({
+      endpoint: params.discovery.userinfo_endpoint,
+      accessToken: params.accessToken,
+      expectedSub: params.expectedSub,
+      expectedResource,
+    });
   }
   return { status: "active" };
 }
