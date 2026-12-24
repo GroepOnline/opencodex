@@ -8,7 +8,7 @@
   height: auto;
   border-radius: inherit;
   background: var(--surface);
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border-control);
   box-shadow: var(--card-shadow);
   z-index: -1;
 }

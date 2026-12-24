@@ -3,7 +3,13 @@ import { readFileSync } from "node:fs";
 import {
   compositeOver,
   contrastRatio,
+  DEFAULT_TOGGLE_KNOB_COLOR,
+  extractSelectorProperty,
+  MIN_NON_TEXT_CONTRAST,
+  NON_TEXT_SURFACES,
+  NON_TEXT_TOKENS,
   parseCustomProperties,
+  resolveColorValue,
   resolveTokenColor,
   stripCssComments,
 } from "../scripts/design-token-contrast.mjs";
@@ -147,11 +153,19 @@ test("explicit and OS high-contrast rules are strictly scoped inside forced-colo
   }
 });
 
-test("high-contrast palettes define WCAG 1.4.11 >= 3:1 border tokens and keep --red fill separate", () => {
-  const stylesCss = stripCssComments(
-    readFileSync(new URL("../src/styles.css", import.meta.url), "utf8"),
+test("high-contrast palettes define WCAG 1.4.11 >= 3:1 border, track, and toggle-off tokens and keep --red fill separate", () => {
+  const rawStylesCss = readFileSync(
+    new URL("../src/styles.css", import.meta.url),
+    "utf8",
   );
+  const stylesCss = stripCssComments(rawStylesCss);
   const stylesRules = collectScopedRules(stylesCss);
+  const toggleKnobBg =
+    extractSelectorProperty(rawStylesCss, ".toggle-knob", "background") ??
+    DEFAULT_TOGGLE_KNOB_COLOR;
+  const rootTokens = parseCustomProperties(
+    stylesRules.find((item) => item.selector === ":root")!.body,
+  );
 
   const selectors = [
     ':root[data-contrast="high"]',
@@ -159,26 +173,40 @@ test("high-contrast palettes define WCAG 1.4.11 >= 3:1 border tokens and keep --
     ':root:not([data-contrast="standard"])',
     ':root[data-style="strak"]:not([data-contrast="standard"])',
   ];
-  const surfaces = ["--surface", "--bg", "--rail", "--raised"];
 
   for (const selector of selectors) {
     const rule = stylesRules.find((item) => item.selector === selector);
     expect(rule).toBeDefined();
     const tokens = parseCustomProperties(rule!.body);
     expect(tokens["--red"]).toBeUndefined();
-    expect(tokens["--border"]).toBeDefined();
-    expect(tokens["--border-soft"]).toBeDefined();
+    for (const token of NON_TEXT_TOKENS) {
+      expect(tokens[token]).toBeDefined();
+    }
 
     for (const scheme of ["light", "dark"] as const) {
-      for (const surfaceToken of surfaces) {
+      for (const surfaceToken of NON_TEXT_SURFACES) {
         const bg = resolveTokenColor(surfaceToken, tokens, scheme);
-        for (const borderToken of ["--border", "--border-soft"]) {
-          const borderColor = resolveTokenColor(borderToken, tokens, scheme);
-          const effective = compositeOver(borderColor, bg);
+        for (const nonTextToken of NON_TEXT_TOKENS) {
+          const tokenColor = resolveTokenColor(nonTextToken, tokens, scheme);
+          const effective = compositeOver(tokenColor, bg);
           const ratio = contrastRatio(effective, bg);
-          expect(ratio).toBeGreaterThanOrEqual(3);
+          expect(ratio).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST);
         }
       }
+
+      const toggleTrack = resolveTokenColor("--toggle-off-bg", tokens, scheme);
+      const knobColor = resolveColorValue(toggleKnobBg, tokens, scheme);
+      expect(contrastRatio(knobColor, toggleTrack)).toBeGreaterThanOrEqual(
+        MIN_NON_TEXT_CONTRAST,
+      );
+      const dotColor = resolveTokenColor(
+        "--toggle-dot-color",
+        { ...rootTokens, ...tokens },
+        scheme,
+      );
+      expect(contrastRatio(dotColor, toggleTrack)).toBeGreaterThanOrEqual(
+        MIN_NON_TEXT_CONTRAST,
+      );
     }
   }
 });
