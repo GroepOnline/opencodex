@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "453afc879d8f30702169e7915157a68c9553cc9d",
-  "treeSha": "69f35522d46107aab5425c54af3f93c67a373fd7",
+  "baseSha": "45f13af8919de624a838ef4c5aa92693f19f4fb3",
+  "headSha": "9fe24d43f527db28a6430cca5843f83dece5fc8f",
+  "treeSha": "b27630c748e295c1bca8e84d38fcfc30d059519a",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -309,14 +309,14 @@
     {
       "path": "gui/src/styles/provider-workspace-settings.css",
       "status": "modified",
-      "sha256": "96d9b4560a4cde3e03dbf8bc722aff101bdab03fff7129adfaf356452854fd52",
-      "sizeBytes": 9315
+      "sha256": "e4aca744917ae0a1febf8b5dec522c912d0ecd88c89f3d8907c28a83f3e2d8d8",
+      "sizeBytes": 9317
     },
     {
       "path": "gui/src/styles/workspace-orbit.css",
       "status": "modified",
-      "sha256": "0c8eaebc408a544cc6a1ba8ec78e83f9fa42826f0ba973b5559fb59a5a16e4a6",
-      "sizeBytes": 15363
+      "sha256": "8955605196df44dccde27f46cd0374265710ba0a73ebb9253ba1016032ab1fb1",
+      "sizeBytes": 15379
     },
     {
       "path": "gui/tests/api-auth-memory.test.ts",
