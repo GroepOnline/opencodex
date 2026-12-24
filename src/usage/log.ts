@@ -1,4 +1,3 @@
-import { createHash, type Hash } from "node:crypto";
 import {
   chmodSync,
   closeSync,
@@ -27,6 +26,13 @@ import {
   type PromptCacheRequestObservation,
 } from "../prompt-cache/observability";
 import { normalizeUsageTraceMeta, type UsageTraceMeta } from "../trace/types";
+import {
+  USAGE_READ_CHUNK_BYTES,
+  advancePrefixAnchors,
+  extractPrefixAnchors,
+  readRangeAsync,
+  verifyPrefixAnchorsAsync,
+} from "./prefix-anchors";
 import { UsageRollup } from "./rollup";
 import type { UsageRange, UsageSummary, UsageSurface } from "./summary";
 
@@ -767,8 +773,6 @@ export type UsageLogRevision = {
   ctimeMs: number;
 };
 
-const USAGE_READ_CHUNK_BYTES = 512 * 1024;
-
 interface UsageReaderWatermark {
   path: string;
   dev: number;
@@ -778,7 +782,8 @@ interface UsageReaderWatermark {
   mtimeMs: number;
   ctimeMs: number;
   offset: number;
-  consumedDigest: string;
+  headAnchor: Buffer;
+  tailAnchor: Buffer;
 }
 
 interface UsageManagementReaderState {
@@ -798,6 +803,7 @@ interface IncrementalUsageReadOptions {
 type UsageParseYieldHook = () => void | Promise<void>;
 
 let usageReadCacheStats = { fullReads: 0, tailReads: 0, parsedLines: 0 };
+let usagePrefixVerifyBytesRead = 0;
 let managementReaderState: UsageManagementReaderState | null = null;
 let managementReadGeneration = 0;
 let managementCommittedGeneration = 0;
@@ -820,6 +826,11 @@ export function usageReadCacheStatsForTests(): Readonly<
   typeof usageReadCacheStats
 > {
   return { ...usageReadCacheStats };
+}
+
+/** Test-only observability for proving that prefix verification reads bounded anchor windows. */
+export function usagePrefixVerifyBytesReadForTests(): number {
+  return usagePrefixVerifyBytesRead;
 }
 
 /** Test-only observability for verifying bounded reader state and ENOENT invalidation. */
@@ -848,38 +859,13 @@ export function resetUsageReadCacheForTests(): void {
   // under a previous OPENCODEX_HOME still land in their own log, never the next one.
   flushUsageLog();
   usageReadCacheStats = { fullReads: 0, tailReads: 0, parsedLines: 0 };
+  usagePrefixVerifyBytesRead = 0;
   managementReaderState = null;
   managementUsageReadInflight = null;
   managementSnapshotReadInflight = null;
   usageParseYieldHookForTests = null;
   managementReadGeneration += 1;
   managementCommittedGeneration = managementReadGeneration;
-}
-
-function sha256Hex(buffer: Buffer): string {
-  return createHash("sha256").update(buffer).digest("hex");
-}
-
-async function readRangeAsync(
-  handle: FileHandle,
-  length: number,
-  position: number,
-): Promise<Buffer | null> {
-  if (length <= 0) return Buffer.alloc(0);
-  const output = Buffer.allocUnsafe(length);
-  let offset = 0;
-  while (offset < length) {
-    const toRead = Math.min(USAGE_READ_CHUNK_BYTES, length - offset);
-    const { bytesRead } = await handle.read(
-      output,
-      offset,
-      toRead,
-      position + offset,
-    );
-    if (bytesRead === 0) return null;
-    offset += bytesRead;
-  }
-  return output;
 }
 
 function usageLogRevision(path: string, stat: Stats): UsageLogRevision {
@@ -1011,23 +997,17 @@ function computeConsumedByteLength(bytes: Buffer): number {
 async function verifyConsumedPrefixAsync(
   handle: FileHandle,
   offset: number,
-  expectedDigest: string,
-): Promise<Hash | null> {
-  const hash = createHash("sha256");
-  if (offset <= 0) {
-    return hash.copy().digest("hex") === expectedDigest ? hash : null;
-  }
-  const chunkSize = Math.min(USAGE_READ_CHUNK_BYTES, offset);
-  const chunk = Buffer.allocUnsafe(chunkSize);
-  let position = 0;
-  while (position < offset) {
-    const toRead = Math.min(chunkSize, offset - position);
-    const { bytesRead } = await handle.read(chunk, 0, toRead, position);
-    if (bytesRead === 0) return null;
-    hash.update(chunk.subarray(0, bytesRead));
-    position += bytesRead;
-  }
-  return hash.copy().digest("hex") === expectedDigest ? hash : null;
+  headAnchor: Buffer,
+  tailAnchor: Buffer,
+): Promise<boolean> {
+  const result = await verifyPrefixAnchorsAsync(
+    handle,
+    offset,
+    headAnchor,
+    tailAnchor,
+  );
+  usagePrefixVerifyBytesRead += result.bytesRead;
+  return result.matched;
 }
 
 async function readUsageStateFullAsync(
@@ -1068,6 +1048,8 @@ async function readUsageStateFullAsync(
   await foldEntriesCooperatively(rollup, entries);
   usageReadCacheStats.fullReads += 1;
 
+  const { headAnchor, tailAnchor } = extractPrefixAnchors(completeBytes);
+
   return {
     watermark: {
       path: revision.path,
@@ -1078,7 +1060,8 @@ async function readUsageStateFullAsync(
       mtimeMs: revision.mtimeMs,
       ctimeMs: revision.ctimeMs,
       offset: consumed,
-      consumedDigest: sha256Hex(completeBytes),
+      headAnchor,
+      tailAnchor,
     },
     revision,
     rollup,
@@ -1101,12 +1084,13 @@ async function readUsageStateIncrementalAsync(
     }
 
     if (revision.size > prev.watermark.offset) {
-      const prefixHash = await verifyConsumedPrefixAsync(
+      const prefixMatches = await verifyConsumedPrefixAsync(
         handle,
         prev.watermark.offset,
-        prev.watermark.consumedDigest,
+        prev.watermark.headAnchor,
+        prev.watermark.tailAnchor,
       );
-      if (prefixHash !== null) {
+      if (prefixMatches) {
         const deltaLength = revision.size - prev.watermark.offset;
         const tailBytes = await readRangeAsync(
           handle,
@@ -1128,7 +1112,12 @@ async function readUsageStateIncrementalAsync(
         await foldEntriesCooperatively(prev.rollup, newEntries);
         usageReadCacheStats.tailReads += 1;
 
-        prefixHash.update(completeSlice);
+        const { headAnchor, tailAnchor } = advancePrefixAnchors(
+          prev.watermark.headAnchor,
+          prev.watermark.tailAnchor,
+          prev.watermark.offset,
+          completeSlice,
+        );
         prev.watermark = {
           path: revision.path,
           dev: revision.dev,
@@ -1138,7 +1127,8 @@ async function readUsageStateIncrementalAsync(
           mtimeMs: revision.mtimeMs,
           ctimeMs: revision.ctimeMs,
           offset: prev.watermark.offset + consumed,
-          consumedDigest: prefixHash.digest("hex"),
+          headAnchor,
+          tailAnchor,
         };
         prev.revision = revision;
         return prev;
