@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "45f13af8919de624a838ef4c5aa92693f19f4fb3",
-  "headSha": "9c461c47057fec67691b233fdc4312a6f6c53b00",
-  "treeSha": "615dfaef07e58be43b08167ebfeabc8e40d81e50",
+  "baseSha": "c935ffa5555e5570eb306bfd434a10a20a81f979",
+  "headSha": "7c78d8604aca37f1859ca3bdec0b51d7d9c12cb7",
+  "treeSha": "f362660d3bbead2cfc4af8a3988d49d793a4c51f",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/access-vs-authentik.md",
@@ -147,14 +147,14 @@
     {
       "path": "src/server/oidc/handlers.ts",
       "status": "modified",
-      "sha256": "9a47c7b9c3fe1c6f72e9e078543f415e92125a6dd10d63eb24e237b644ecc081",
-      "sizeBytes": 11772
+      "sha256": "e01473af805dbc35bfe5436dcd208d286c88c1e1baf41b0a6f9969741cd9b24f",
+      "sizeBytes": 12194
     },
     {
       "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "d4947dd8ded8e7c795fe5c71a97a2fa2889540ca7d5a86e5b99f732247054fb1",
-      "sizeBytes": 163513
+      "sha256": "b7e619db2b932d427dc6528a6141eca995f2d41c1b22d32f734aa7babf98cebe",
+      "sizeBytes": 179620
     }
   ],
   "proofArtifacts": [
