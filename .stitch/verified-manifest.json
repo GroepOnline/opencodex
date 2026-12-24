@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "bf98e2c4e2436ed986a2aac827b3662fa26a7739",
-  "treeSha": "c22896b3f028ce631c007a44d5c3c547ee9b1ee5",
+  "baseSha": "45f13af8919de624a838ef4c5aa92693f19f4fb3",
+  "headSha": "fddccf5ca6365d01c8f4a9ff21757c5ec0c8bf77",
+  "treeSha": "b7cbe4a611d154fda6fd08dfdaf50784dfaa6779",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -21,8 +21,8 @@
     {
       "path": "gui/src/components/apikeys-workspace/KeyPolicyEditor.tsx",
       "status": "added",
-      "sha256": "1dc10029de1043f2e5a405d8a4f7695a460e83a33e686dd091715148112b0b2d",
-      "sizeBytes": 4164
+      "sha256": "ca45f047f90f42d6ef17aa74676807a9eee62697640863b1c00d999cb8974ec7",
+      "sizeBytes": 4302
     },
     {
       "path": "gui/src/i18n/en.ts",
@@ -81,8 +81,8 @@
     {
       "path": "src/cli/access.ts",
       "status": "modified",
-      "sha256": "9639db7d02fd31132c4759ec89814d372970863775f52fcfb8e578780d2e792f",
-      "sizeBytes": 9608
+      "sha256": "b21ecc605661a236128768b31c565d179904136e1b72abdeaa009f90f994c547",
+      "sizeBytes": 9923
     },
     {
       "path": "src/server/api-key-admission.ts",
@@ -141,8 +141,8 @@
     {
       "path": "src/server/management/api-key-routes.ts",
       "status": "added",
-      "sha256": "12c9bcc7fe2f5ac38248bce1bd402d670cae940420b90c9af8e712b0ef566ac2",
-      "sizeBytes": 5313
+      "sha256": "760482221151ef8b93112764392d2b01996805c9ff2aa7eeedef93048eb30cd5",
+      "sizeBytes": 5350
     },
     {
       "path": "src/server/management/oauth-account-routes.ts",
