@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "0e70080cc2b9508d2eb2d4d37a4686fd8eb750ff",
-  "treeSha": "0af7b847f4d1bd04d1ade06f9f249205b03c1bbe",
+  "baseSha": "45f13af8919de624a838ef4c5aa92693f19f4fb3",
+  "headSha": "27fc237c7e90342cfd063c0e5bf5dc71ad2b2d43",
+  "treeSha": "7d17a0c378f8844f29270f04c1801bd13f8e3190",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -111,8 +111,8 @@
     {
       "path": "gui/src/styles.css",
       "status": "modified",
-      "sha256": "9cddbbb9038958f41305fc83a89de9d140bf099fd7d0d5f7eac4e47285e9a7e6",
-      "sizeBytes": 113523
+      "sha256": "3985086979353a29d7c6adef213cbbb7cb72d12e99b12ed1196c79f704d15bdd",
+      "sizeBytes": 114709
     },
     {
       "path": "gui/src/ui.tsx",
