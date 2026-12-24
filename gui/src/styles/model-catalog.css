@@ -178,9 +178,9 @@
   width: 34px;
   height: 20px;
   box-sizing: border-box;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-pill);
-  background: var(--raised);
+  background: var(--toggle-off-bg);
 }
 .models-workspace-shell .switch.on::before {
   background: var(--accent);
