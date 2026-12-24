@@ -71,9 +71,9 @@ try {
     contrastFailures: [],
     nonTextPairs: [],
     nonTextContrastFailures: [],
-    minNonTextObservedRatio: Number.NaN,
     accentBlueTextViolations: [],
     minObservedRatio: Number.NaN,
+    minNonTextObservedRatio: Number.NaN,
   };
   failures.push(`contrast evaluation failed: ${message}`);
 }
@@ -101,7 +101,9 @@ console.log(`  contrast pairs checked: ${contrast.pairs.length}`);
 console.log(
   `  min observed contrast: ${Number.isFinite(contrast.minObservedRatio) ? `${contrast.minObservedRatio.toFixed(2)}:1` : "n/a"}`,
 );
-console.log(`  non-text contrast pairs checked: ${contrast.nonTextPairs.length}`);
+console.log(
+  `  non-text contrast pairs checked: ${contrast.nonTextPairs.length}`,
+);
 console.log(
   `  min observed non-text contrast: ${Number.isFinite(contrast.minNonTextObservedRatio) ? `${contrast.minNonTextObservedRatio.toFixed(2)}:1` : "n/a"}`,
 );

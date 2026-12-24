@@ -2,83 +2,46 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "858ec6c7bae612ac7c32ddf391c64171f152508e",
-  "headSha": "8377d4303000a7165bb5336741ecfffd03784bc9",
-  "treeSha": "f391e92f0432ae5207e5b4c78f3834540afcb9cf",
+  "baseSha": "ace67ab2ebae7aecb2704df03cd56b9dfb7c364d",
+  "headSha": "74379bad0d1e9676b1f960c9ad148c1deec8048f",
+  "treeSha": "7bd428e7474fab7d98b58c2d125dd9bd8e5dfca0",
   "changedFiles": [
     {
-      "path": "ci/source-quality.json",
+      "path": "gui/scripts/check-design-drift.mjs",
       "status": "modified",
-      "sha256": "cb3e5a7f930b681842a99dc48e84583b80007729fd98b657d7f4ef6f7ec1413f",
-      "sizeBytes": 7848
+      "sha256": "fd020d3d396c074307c1cdbea20acc9639ff8a1a6986664448b6f57554802c28",
+      "sizeBytes": 3884
     },
     {
-      "path": "src/cli/init-sync.ts",
-      "status": "added",
-      "sha256": "0c9781822ee008f59c132b3220a197553e436c897f9ef2bf275f291d7df6795d",
-      "sizeBytes": 11236
-    },
-    {
-      "path": "src/cli/init.ts",
+      "path": "gui/scripts/design-token-contrast.mjs",
       "status": "modified",
-      "sha256": "a8fd28af3f6683488a44437f27037349661d3d8a977dcee42a4660a97f74bef1",
-      "sizeBytes": 18509
+      "sha256": "a5f920e35d9592f1d17e26015ff6a8f557a05bfb57de2c66cd01056592c80a06",
+      "sizeBytes": 20596
     },
     {
-      "path": "src/config/reconcile-server-binding.ts",
-      "status": "added",
-      "sha256": "69ed62b23b7c82b19aa83948a2e9e405c8494fd2d91983f8f2d38af56c8b441e",
-      "sizeBytes": 898
-    },
-    {
-      "path": "src/config/reconcile.ts",
+      "path": "gui/src/styles.css",
       "status": "modified",
-      "sha256": "4cbc0628291f42423f06b98ead7db2e395001ddb629faa5c5ff03e4a6998934c",
-      "sizeBytes": 16820
+      "sha256": "a60753d5cba471be21a12b0522ec638d28a64fb5636717c3a400431e768fc224",
+      "sizeBytes": 114191
     },
     {
-      "path": "tests/config-user-edits.test.ts",
+      "path": "gui/tests/design-token-contrast.test.ts",
       "status": "modified",
-      "sha256": "a857a8c2f0a426661cae5293ddbbd407c5e9aa5a1cb7b7464568043f474a243f",
-      "sizeBytes": 17689
+      "sha256": "6cba4ac71529111d3f1ec1dd99f35ffdcf57b67270cfd1cae718c28b6b3b8588",
+      "sizeBytes": 18597
     },
     {
-      "path": "tests/init-backup-cleanup-unlink.test.ts",
-      "status": "added",
-      "sha256": "404771b00b258cba97ca2f1e2cad63998bb3dabcc838bd38e5ea597ae7161a6b",
-      "sizeBytes": 3063
-    },
-    {
-      "path": "tests/init-safe-merge.test.ts",
+      "path": "gui/tests/high-contrast-css.test.ts",
       "status": "modified",
-      "sha256": "9372395363fb6b6d132dc908c6c5353978a72789702435c933d422e26163c394",
-      "sizeBytes": 44899
-    },
-    {
-      "path": "tests/startup-prompt.test.ts",
-      "status": "modified",
-      "sha256": "93d118c4cc05c55cfde0caadee4cdeaf447104a6a55accbc5ec33ac185baed57",
-      "sizeBytes": 4777
+      "sha256": "6365611391a6f133bf99e1685077ad1182c0737e509404c5ea759cc723e2b050",
+      "sizeBytes": 6658
     }
   ],
-  "proofArtifacts": [
-    {
-      "ruleId": "opencodex-domain-proof",
-      "path": ".stitch/system-prompt.md",
-      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
-      "sizeBytes": 2155
-    }
-  ],
+  "proofArtifacts": [],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
