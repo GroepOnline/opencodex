@@ -61,8 +61,10 @@
   --surface: light-dark(#ffffff, #1b1a19);
   --raised: light-dark(#efefef, #242322);
   --raised-hover: light-dark(#e7e6e5, #2c2b2a);
-  --border: light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.16));
-  --border-soft: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.09));
+  --border: light-dark(rgba(0, 0, 0, 0.46), rgba(255, 255, 255, 0.42));
+  --border-soft: light-dark(rgba(0, 0, 0, 0.44), rgba(255, 255, 255, 0.38));
+  --border-control: light-dark(rgba(0, 0, 0, 0.46), rgba(255, 255, 255, 0.42));
+  --track-border: light-dark(rgba(0, 0, 0, 0.46), rgba(255, 255, 255, 0.42));
   --hover: light-dark(rgba(0, 0, 0, 0.045), rgba(255, 255, 255, 0.05));
 
   --text: light-dark(#191919, #f0eeeb);
@@ -187,7 +189,7 @@
   --toggle-w: 36px;
   --toggle-h: 20px;
   --toggle-dot: 14px;
-  --toggle-off-bg: light-dark(#e0dedc, #3a3937);
+  --toggle-off-bg: light-dark(#868482, #767471);
   --toggle-on-bg: var(--accent-blue);
   --toggle-dot-color: #ffffff;
   /* operational status semantics — accounts, providers, health rows, traffic cells */
@@ -237,8 +239,11 @@
   --surface: light-dark(#ffffff, #16181c);
   --raised: light-dark(#ebeef3, #1e2126);
   --raised-hover: light-dark(#e2e6ec, #262a30);
-  --border: light-dark(#c6cdd8, #363a43);
-  --border-soft: light-dark(#e2e6ec, #25282e);
+  --border: light-dark(#767f8c, #727a88);
+  --border-soft: light-dark(#7e8794, #6c7482);
+  --border-control: light-dark(#767f8c, #727a88);
+  --track-border: light-dark(#767f8c, #727a88);
+  --toggle-off-bg: light-dark(#767f8c, #727a88);
   --hover: light-dark(rgba(19, 20, 23, 0.05), rgba(236, 237, 240, 0.06));
   --text: light-dark(#131417, #ecedf0);
   --muted: light-dark(#4b5159, #a2a8b3);
@@ -286,6 +291,12 @@
     --raised: light-dark(#efefef, #242322);
     --border: light-dark(rgba(0, 0, 0, 0.52), rgba(255, 255, 255, 0.52));
     --border-soft: light-dark(rgba(0, 0, 0, 0.44), rgba(255, 255, 255, 0.38));
+    --border-control: light-dark(
+      rgba(0, 0, 0, 0.52),
+      rgba(255, 255, 255, 0.52)
+    );
+    --track-border: light-dark(rgba(0, 0, 0, 0.52), rgba(255, 255, 255, 0.52));
+    --toggle-off-bg: light-dark(#6e6c6a, #7d7b78);
     --text: light-dark(#191919, #f0eeeb);
     --muted: light-dark(rgba(0, 0, 0, 0.66), rgba(240, 238, 235, 0.68));
     --faint: light-dark(rgba(0, 0, 0, 0.56), rgba(240, 238, 235, 0.56));
@@ -301,6 +312,9 @@
     --raised: light-dark(#ebeef3, #1e2126);
     --border: light-dark(#646c78, #8c94a3);
     --border-soft: light-dark(#767f8c, #727a88);
+    --border-control: light-dark(#646c78, #8c94a3);
+    --track-border: light-dark(#646c78, #8c94a3);
+    --toggle-off-bg: light-dark(#646c78, #798190);
     --text: light-dark(#131417, #ecedf0);
     --muted: light-dark(#4b5159, #a2a8b3);
     --faint: light-dark(#5c636e, #8c939f);
@@ -316,6 +330,12 @@
     --raised: light-dark(#efefef, #242322);
     --border: light-dark(rgba(0, 0, 0, 0.52), rgba(255, 255, 255, 0.52));
     --border-soft: light-dark(rgba(0, 0, 0, 0.44), rgba(255, 255, 255, 0.38));
+    --border-control: light-dark(
+      rgba(0, 0, 0, 0.52),
+      rgba(255, 255, 255, 0.52)
+    );
+    --track-border: light-dark(rgba(0, 0, 0, 0.52), rgba(255, 255, 255, 0.52));
+    --toggle-off-bg: light-dark(#6e6c6a, #7d7b78);
     --text: light-dark(#191919, #f0eeeb);
     --muted: light-dark(rgba(0, 0, 0, 0.66), rgba(240, 238, 235, 0.68));
     --faint: light-dark(rgba(0, 0, 0, 0.56), rgba(240, 238, 235, 0.56));
@@ -331,6 +351,9 @@
     --raised: light-dark(#ebeef3, #1e2126);
     --border: light-dark(#646c78, #8c94a3);
     --border-soft: light-dark(#767f8c, #727a88);
+    --border-control: light-dark(#646c78, #8c94a3);
+    --track-border: light-dark(#646c78, #8c94a3);
+    --toggle-off-bg: light-dark(#646c78, #798190);
     --text: light-dark(#131417, #ecedf0);
     --muted: light-dark(#4b5159, #a2a8b3);
     --faint: light-dark(#5c636e, #8c939f);
@@ -740,7 +763,7 @@ a.btn:hover {
 .btn-ghost {
   background: var(--bg);
   color: var(--text);
-  border-color: var(--border);
+  border-color: var(--border-control);
 }
 .btn-ghost:hover:not(:disabled) {
   background: var(--raised);
@@ -1377,7 +1400,7 @@ textarea.input {
   padding: 4px 10px;
   border-radius: var(--radius-xs);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   color: var(--text);
   font: inherit;
   font-size: var(--text-control);
@@ -1413,7 +1436,7 @@ select.input {
   padding: 0 10px;
   border-radius: var(--radius-xs);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   box-shadow: none;
   color: var(--text);
   font: inherit;
@@ -1446,7 +1469,7 @@ select.input {
   padding: 0 10px;
   border-radius: var(--radius-xs);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   box-shadow: none;
   color: var(--text);
   font: inherit;
@@ -1550,9 +1573,9 @@ select.input {
   width: 34px;
   height: 20px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   cursor: pointer;
-  background: var(--raised);
+  background: var(--toggle-off-bg);
   display: inline-flex;
   align-items: center;
   padding: 2px;
@@ -2106,7 +2129,7 @@ dialog.modal-overlay::backdrop {
 }
 .bar {
   height: 5px;
-  background: var(--raised);
+  background: var(--track-border);
   border-radius: var(--radius-2xs);
   overflow: hidden;
   min-width: 0;
@@ -2166,7 +2189,7 @@ dialog.modal-overlay::backdrop {
   height: var(--toggle-h);
   border-radius: var(--radius-pill);
   background: var(--toggle-off-bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   cursor: pointer;
   position: relative;
   transition:
@@ -2239,7 +2262,7 @@ dialog.modal-overlay::backdrop {
   width: max-content;
   max-width: 100%;
   min-height: 32px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background: var(--surface);
   overflow: hidden;
@@ -2315,7 +2338,7 @@ dialog.modal-overlay::backdrop {
   width: 22px;
   height: 16px;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-2xs);
   background: var(--raised);
   color: var(--muted);
@@ -2340,7 +2363,7 @@ dialog.modal-overlay::backdrop {
 /* Stepper flush inside the shared input chrome (inbound, not floating outside). */
 .codex-auto-switch-input-wrap .ocx-stepper {
   gap: 0;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--border-control);
   align-self: stretch;
 }
 .codex-auto-switch-input-wrap .ocx-stepper__btn {
@@ -2353,7 +2376,7 @@ dialog.modal-overlay::backdrop {
   background: var(--raised);
 }
 .codex-auto-switch-input-wrap .ocx-stepper__btn + .ocx-stepper__btn {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-control);
 }
 .codex-auto-switch-input-wrap .ocx-stepper__btn:hover:not(:disabled) {
   background: var(--surface);
@@ -3583,7 +3606,7 @@ button.prov-account-row.active {
 .usage-bar {
   width: 100%;
   height: 6px;
-  background: var(--border);
+  background: var(--track-border);
   border-radius: var(--radius-pill);
   overflow: hidden;
   min-width: 60px;
@@ -3618,7 +3641,7 @@ button.prov-account-row.active {
   flex: 1;
   display: flex;
   align-items: flex-end;
-  background: var(--border);
+  background: var(--track-border);
   border-radius: var(--radius-xs);
   overflow: hidden;
 }
@@ -3649,7 +3672,7 @@ button.prov-account-row.active {
   white-space: nowrap;
 }
 .daybar:hover .daybar-track {
-  outline: 1px solid var(--border);
+  outline: 1px solid var(--track-border);
 }
 .daybar-tip {
   position: absolute;
@@ -3855,7 +3878,7 @@ button.prov-account-row.active {
   gap: 2px;
   margin-bottom: 22px;
   padding: 3px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-pill);
   background: var(--surface);
 }
@@ -4872,7 +4895,7 @@ button.prov-account-row.active {
   width: 100%;
   height: 6px;
   border-radius: 999px;
-  background: var(--border-soft, var(--border));
+  background: var(--track-border);
   overflow: hidden;
 }
 .budget-bar-fill {
@@ -4921,7 +4944,7 @@ button.prov-account-row.active {
 .budget-field input[type="password"] {
   width: 100%;
   padding: 7px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);

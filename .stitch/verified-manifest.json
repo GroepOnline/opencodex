@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "6c10b239001e50c9623fdd7becd55d4bd66dff66",
-  "treeSha": "10d83141d5686ce0ba3b941ed31ea9affe2e4d15",
+  "baseSha": "45f13af8919de624a838ef4c5aa92693f19f4fb3",
+  "headSha": "9c461c47057fec67691b233fdc4312a6f6c53b00",
+  "treeSha": "615dfaef07e58be43b08167ebfeabc8e40d81e50",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/access-vs-authentik.md",
@@ -99,14 +99,14 @@
     {
       "path": "gui/src/styles.css",
       "status": "modified",
-      "sha256": "1e48c78b0f4c1f20013d4c0e27b487b4e25d6b4409f5fb8341f441d9bfaff33a",
-      "sizeBytes": 113621
+      "sha256": "2eb35b5572f323b4d38b9c292fd3220b3bd581ee5567d7c2b1254ccad32e2b6e",
+      "sizeBytes": 114807
     },
     {
       "path": "gui/src/styles/workspace-orbit.css",
       "status": "modified",
-      "sha256": "4155f7eba0ba1a6edfc3cfa5d318e7cea515c78c3650c1fd8844386df8fbbe63",
-      "sizeBytes": 14672
+      "sha256": "52f26ba6a8dc51c67af3b9611d43ee0b58996c135ec59f20d6bce37c818ca439",
+      "sizeBytes": 14688
     },
     {
       "path": "gui/tests/api-auth-memory.test.ts",
@@ -169,12 +169,6 @@
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }

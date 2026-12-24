@@ -122,7 +122,7 @@
   max-width: 100%;
   padding: 3px;
   margin: 0 0 var(--section-gap);
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-pill);
   background: var(--rail);
   overflow: visible;
@@ -164,7 +164,7 @@
   z-index: 0;
   border-radius: inherit;
   background: var(--surface);
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border-control);
   box-shadow: var(--card-shadow);
   pointer-events: none;
 }
@@ -464,12 +464,12 @@
 }
 .ocx-workspace .btn-ghost {
   background: var(--surface);
-  border-color: var(--border-soft);
+  border-color: var(--border-control);
   box-shadow: var(--card-shadow);
 }
 .ocx-workspace .btn-ghost:hover:not(:disabled) {
   background: var(--surface);
-  border-color: var(--border);
+  border-color: var(--faint);
   box-shadow: var(--card-shadow-raised);
 }
 .ocx-workspace .btn-sm {
@@ -503,14 +503,14 @@
   min-height: var(--control-md);
   padding-block: 6px;
   border-radius: var(--radius-sm);
-  border-color: var(--border-soft);
+  border-color: var(--border-control);
   box-shadow: var(--card-shadow);
   transition:
     border-color var(--motion-fast) var(--ease-out),
     box-shadow var(--motion-fast) var(--ease-out);
 }
 .ocx-workspace .input:hover:not(:disabled):not(:focus) {
-  border-color: var(--border);
+  border-color: var(--faint);
 }
 .ocx-workspace .input:focus {
   border-color: var(--accent);
@@ -520,11 +520,11 @@
   height: var(--control-md);
   padding: 0 12px;
   border-radius: var(--radius-sm);
-  border-color: var(--border-soft);
+  border-color: var(--border-control);
   box-shadow: var(--card-shadow);
 }
 .ocx-workspace .select-trigger:hover:not(:disabled) {
-  border-color: var(--border);
+  border-color: var(--faint);
 }
 .ocx-workspace .select-trigger:focus-visible {
   border-color: var(--accent);
@@ -568,7 +568,7 @@
   padding: 3px;
   gap: 2px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border-control);
   background: var(--rail);
 }
 .ocx-workspace .seg button,
