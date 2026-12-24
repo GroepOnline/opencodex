@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "ddb4bc68040f866a4156c0f8385598911ee29780",
-  "treeSha": "7fb4815f9cd75506b0b75a9e1f20255e31f6ffc2",
+  "baseSha": "45f13af8919de624a838ef4c5aa92693f19f4fb3",
+  "headSha": "728c68bb76457e59c68c0adde3d5e3513edb7759",
+  "treeSha": "1f1798e750f9e73ec9fff87d32aa483594366820",
   "changedFiles": [
     {
       "path": "gui/src/components/provider-workspace/ProviderWorkspaceShell.tsx",
@@ -27,7 +27,7 @@
     {
       "path": "gui/src/icons.tsx",
       "status": "modified",
-      "sha256": "d41e2ae1d13139385ba0c34ee10819d0bad3b9a1f165bea317ba2b384e684b18",
+      "sha256": "392e78337919c26207dfcef7b4fca7d75e4d31df35d5e607133f82bb8ccd3478",
       "sizeBytes": 8979
     },
     {
@@ -39,8 +39,8 @@
     {
       "path": "gui/src/styles.css",
       "status": "modified",
-      "sha256": "cc456c47837fe041b4b34715287c7275f812b6b623d44542d19d8faa2b00dfd9",
-      "sizeBytes": 113158
+      "sha256": "f4313862d15b217556b7694faf02cf132fca76c2dc5eccfb16a570032e48e16a",
+      "sizeBytes": 114344
     },
     {
       "path": "gui/src/ui.tsx",
@@ -67,12 +67,6 @@
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
