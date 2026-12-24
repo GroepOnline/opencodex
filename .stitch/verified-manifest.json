@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "619b90c89632dbae4416ef3f0b8427e75252523e",
-  "treeSha": "babdb8dcdd475fecc7a72a6231e865b92196609c",
+  "baseSha": "45f13af8919de624a838ef4c5aa92693f19f4fb3",
+  "headSha": "bd66266f301828b888c341beb7da894df8b425aa",
+  "treeSha": "7165a070d93da2e70109a6343135a2ef8a090990",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -21,8 +21,8 @@
     {
       "path": "src/cache/kv-cache.ts",
       "status": "modified",
-      "sha256": "cec9ca031070c70f8434ca5d40ecb4a5f981bbb664b38230379c60b0e2431c46",
-      "sizeBytes": 13729
+      "sha256": "38526efbf01b550bd809e2d85cda1ea8401e3978d8d3e6af2ab4efa73d8cda9c",
+      "sizeBytes": 13799
     },
     {
       "path": "src/claude/desktop-sync-fs.ts",
@@ -105,7 +105,7 @@
     {
       "path": "tests/kv-cache.test.ts",
       "status": "modified",
-      "sha256": "98dbfc35a9ebd8579e73c590ac63b130b11e5299ceb6295ced1aad0cf4b598ae",
+      "sha256": "78a201c5febe1a704f322cc18baa60be2e1af8d38a3a04eef40d36ec195860b2",
       "sizeBytes": 11512
     },
     {
@@ -127,12 +127,6 @@
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
