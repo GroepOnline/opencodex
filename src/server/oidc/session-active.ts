@@ -22,6 +22,7 @@ import {
   checkAccessTokenResourceLocally,
   introspectionResourceValid,
   parseGroupsFromPayload,
+  userinfoResourceValid,
 } from "./resource";
 
 export async function introspectAccessToken(params: {
@@ -91,6 +92,8 @@ async function verifyUserinfoSession(params: {
   endpoint: string;
   accessToken: string;
   expectedSub: string;
+  expectedResource: string | null;
+  isResourceClaimRequired: boolean;
   policy: OidcRolePolicy;
 }): Promise<SessionActiveCheckResult> {
   if (!params.policy.isConfigured) {
@@ -107,6 +110,7 @@ async function verifyUserinfoSession(params: {
       groups?: unknown;
       cg_groups?: unknown;
       cg_plane?: unknown;
+      resource?: unknown;
       error?: unknown;
     };
     if (
@@ -115,7 +119,12 @@ async function verifyUserinfoSession(params: {
       Array.isArray(info) ||
       "error" in info ||
       info.sub !== params.expectedSub ||
-      !cgPlaneValid(info.cg_plane)
+      !cgPlaneValid(info.cg_plane) ||
+      !userinfoResourceValid(
+        info,
+        params.expectedResource,
+        params.isResourceClaimRequired,
+      )
     ) {
       return { status: "revoked" };
     }
@@ -212,19 +221,20 @@ export async function sessionStillActive(
         endpoint: discovery.userinfo_endpoint,
         accessToken: session.accessToken,
         expectedSub: session.identity.sub,
+        expectedResource,
+        isResourceClaimRequired: false,
         policy,
       }),
     ]);
     return combineParallelActiveChecks(introspect, userinfo);
   }
   if (discovery.userinfo_endpoint) {
-    if (localResourceCheck === "needs_introspection") {
-      return { status: "revoked" };
-    }
     return verifyUserinfoSession({
       endpoint: discovery.userinfo_endpoint,
       accessToken: session.accessToken,
       expectedSub: session.identity.sub,
+      expectedResource,
+      isResourceClaimRequired: localResourceCheck === "needs_introspection",
       policy,
     });
   }
