@@ -4,7 +4,7 @@ import {
   readOidcRolePolicy,
   resolveOidcRoleFromGroups,
 } from "../management-rbac";
-import { deleteOidcSession } from "../oidc-session-store";
+import { deleteOidcSession, getOidcSession } from "../oidc-session-store";
 import {
   callbackSessionRedirect,
   consumePendingFlow,
@@ -16,6 +16,7 @@ import {
   verifyCallbackAccessTokenResource,
 } from "./callback-helpers";
 import {
+  currentNow,
   FLOW_COOKIE,
   groupsSatisfyRequirement,
   OIDC_SCOPES,
@@ -152,6 +153,7 @@ async function authorizeCallbackIdentity(params: {
     );
   }
   const resourceCheck = await verifyCallbackAccessTokenResource({
+    idToken: tokens.idToken,
     accessToken: tokens.accessToken,
     expectedSub: identity.sub,
     clientId,
@@ -345,6 +347,7 @@ export function handleOidcClientMetadata(req: Request): Response {
         : {}),
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
+      scope: OIDC_SCOPES,
       token_endpoint_auth_method: "none",
     }),
     {
@@ -367,10 +370,20 @@ export async function handleOidcLogout(req: Request): Promise<Response> {
       { title: "Sign-out unavailable" },
     );
   }
+  const now = currentNow();
   const cookie = extractOidcCookie(req);
-  if (cookie) deleteOidcSession(cookie);
+  let idTokenHint: string | undefined;
+  if (cookie) {
+    idTokenHint = getOidcSession(cookie, now)?.idToken;
+    deleteOidcSession(cookie);
+  }
   const bearer = extractOidcBearer(req);
-  if (bearer?.startsWith("ocx_oidc_")) deleteOidcSession(bearer);
+  if (bearer?.startsWith("ocx_oidc_")) {
+    if (!idTokenHint) {
+      idTokenHint = getOidcSession(bearer, now)?.idToken;
+    }
+    deleteOidcSession(bearer);
+  }
 
   const location = oidcPostLogoutRedirectUri() ?? "/";
 
@@ -382,6 +395,9 @@ export async function handleOidcLogout(req: Request): Promise<Response> {
         const endSession = new URL(discovery.end_session_endpoint);
         endSession.searchParams.set("client_id", clientId);
         endSession.searchParams.set("post_logout_redirect_uri", location);
+        if (idTokenHint) {
+          endSession.searchParams.set("id_token_hint", idTokenHint);
+        }
         return redirectResponse(endSession.toString(), clearCookies(req));
       }
     } catch {
