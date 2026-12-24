@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "633c5833bd8dc0bb92f33a281680f16d2db32ce8",
-  "headSha": "dfc181822770496d409151b36f3ed1f2ed318600",
-  "treeSha": "c87f0918029c76f23185fa2f186245e5e2c53908",
+  "baseSha": "45f13af8919de624a838ef4c5aa92693f19f4fb3",
+  "headSha": "0fe5c3b826ac169d10334b69f020a938dfe07875",
+  "treeSha": "e318f55ea646f58082a848e379c08bcb49bd9142",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -15,8 +15,8 @@
     {
       "path": "src/server/oidc-session-crypto.ts",
       "status": "added",
-      "sha256": "02cacd496ecb561e1b0b8fe9ea07c612349e6845fc855e6caa69e8f42ec52df2",
-      "sizeBytes": 9768
+      "sha256": "2c01e98f35d2a43e4d19faf68dd1b271f1bd2ef55760f2078b82afe93a739bde",
+      "sizeBytes": 10289
     },
     {
       "path": "src/server/oidc-session-store.ts",
@@ -45,8 +45,8 @@
     {
       "path": "src/server/oidc/resource.ts",
       "status": "modified",
-      "sha256": "854a2d6cc0b74695ddda8f5a544ebecea4085db46d06e7de91556d664b01df07",
-      "sizeBytes": 4614
+      "sha256": "2ce37ed16e4ab8c1e1be8d0124b25d6988e28db9842861d435b10c952cd061ce",
+      "sizeBytes": 4726
     },
     {
       "path": "src/server/oidc/session-active.ts",
@@ -69,8 +69,8 @@
     {
       "path": "tests/oidc-resource-and-crypto.test.ts",
       "status": "added",
-      "sha256": "3505575ae998ac12d9a114a9e72aaf44de3e18dd36d1eb68e5ee11eb30c1a572",
-      "sizeBytes": 13272
+      "sha256": "fe230b7a2c6b7a26f4c0f97fe2f793734359aaa60ee23a6cefd95ec921a082d8",
+      "sizeBytes": 14483
     }
   ],
   "proofArtifacts": [
