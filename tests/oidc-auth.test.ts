@@ -433,6 +433,31 @@ describe("OIDC consumer", () => {
     expect(await response.text()).toContain("resource indicator is invalid");
   });
 
+  test("origin-only OIDC resource indicators preserve their configured root slash spelling", async () => {
+    configureOidc(false);
+    setOidcFetchForTests(async (input) => {
+      if (String(input).includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false, ["none"], ["ES256"]));
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    for (const [configured, expected] of [
+      ["https://ocx.chefgroep.online", "https://ocx.chefgroep.online"],
+      ["https://ocx.chefgroep.online/", "https://ocx.chefgroep.online/"],
+    ] as const) {
+      process.env.OIDC_RESOURCE = configured;
+      const response = await handleOidcAuthorize(
+        new Request("http://127.0.0.1:10100/oauth/login", {
+          headers: { Host: "127.0.0.1:10100" },
+        }),
+      );
+      expect(response.status).toBe(302);
+      const authorize = new URL(response.headers.get("Location") ?? "");
+      expect(authorize.searchParams.get("resource")).toBe(expected);
+    }
+  });
+
   test("GET /oauth/login without a secret fails closed for confidential-only issuers", async () => {
     configureOidc(false);
     mockOidcNetwork();
@@ -1065,6 +1090,7 @@ describe("OIDC consumer", () => {
       post_logout_redirect_uris: ["https://ocx.chefgroep.online/"],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
+      scope: "openid profile email",
       token_endpoint_auth_method: "none",
     });
   });
@@ -4725,5 +4751,497 @@ try {
       ),
     );
     expect(cb.status).toBe(403);
+  });
+
+  test("preserves canonical origin-only OIDC_RESOURCE without trailing slash on authorize, token, and refresh", async () => {
+    configureOidc(false);
+    process.env.OIDC_CLIENT_ID =
+      "https://ocx.chefgroep.online/oauth/client.json";
+    process.env.OIDC_RESOURCE = "https://ocx.chefgroep.online";
+    process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+
+    const cgClientId = "https://ocx.chefgroep.online/oauth/client.json";
+    const capturedTokenResources: string[] = [];
+    let capturedNonce = "";
+    let tokenCall = 0;
+
+    setOidcFetchForTests(async (input, init) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false, ["none"], ["ES256"]));
+      }
+      if (url === JWKS) return Response.json({ keys: [ecJwk] });
+      if (url === TOKEN) {
+        tokenCall += 1;
+        const body =
+          init?.body instanceof URLSearchParams
+            ? init.body
+            : new URLSearchParams(String(init?.body ?? ""));
+        capturedTokenResources.push(body.get("resource") ?? "");
+        return Response.json({
+          id_token: signEsJwt(
+            validPayload({
+              aud: cgClientId,
+              nonce: tokenCall === 1 ? capturedNonce : undefined,
+              resource: "https://ocx.chefgroep.online",
+            }),
+          ),
+          access_token: `opaque-access-${tokenCall}`,
+          refresh_token: `opaque-refresh-${tokenCall}`,
+          expires_in: 10,
+        });
+      }
+      if (url === USERINFO) {
+        return Response.json({
+          sub: "user-1",
+          groups: ["operator"],
+          resource: "https://ocx.chefgroep.online",
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const authorizeRes = await handleOidcAuthorize(
+      new Request("http://127.0.0.1:10100/oauth/authorize", {
+        headers: { Host: "127.0.0.1:10100" },
+      }),
+    );
+    expect(authorizeRes.status).toBe(302);
+    const authorizeUrl = new URL(authorizeRes.headers.get("Location") ?? "");
+    expect(authorizeUrl.searchParams.get("resource")).toBe(
+      "https://ocx.chefgroep.online",
+    );
+    const state = authorizeUrl.searchParams.get("state") ?? "";
+    capturedNonce = authorizeUrl.searchParams.get("nonce") ?? "";
+    const flow = cookiePair(authorizeRes, "ocx_oidc_flow") ?? "";
+
+    const cb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c-canon&state=${state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: flow } },
+      ),
+    );
+    expect(cb.status).toBe(302);
+    const sessionPair = cookiePair(cb, "ocx_oidc") ?? "";
+    expect(capturedTokenResources).toEqual(["https://ocx.chefgroep.online"]);
+
+    // Trigger refresh (access token expires in 10s, inside 30s skew)
+    const refreshed = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: { Host: "ocx.chefgroep.online", Cookie: sessionPair },
+      }),
+    );
+    expect(refreshed.status).toBe("authenticated");
+    expect(capturedTokenResources).toEqual([
+      "https://ocx.chefgroep.online",
+      "https://ocx.chefgroep.online",
+    ]);
+  });
+
+  test("verifies opaque access tokens for public CIMD clients via id_token and userinfo resource claims and fails closed on mismatch or omission", async () => {
+    configureOidc(false);
+    process.env.OIDC_CLIENT_ID =
+      "https://ocx.chefgroep.online/oauth/client.json";
+    process.env.OIDC_RESOURCE = "https://ocx.chefgroep.online";
+    process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+
+    const cgClientId = "https://ocx.chefgroep.online/oauth/client.json";
+    let capturedNonce = "";
+    let idTokenResource: string | undefined = "https://ocx.chefgroep.online/";
+    let userinfoResource: string | undefined = "https://ocx.chefgroep.online";
+
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false, ["none"], ["ES256"]));
+      }
+      if (url === JWKS) return Response.json({ keys: [ecJwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signEsJwt(
+            validPayload({
+              aud: cgClientId,
+              nonce: capturedNonce,
+              ...(idTokenResource !== undefined
+                ? { resource: idTokenResource }
+                : {}),
+            }),
+          ),
+          access_token: "user-1:grant-1:opaque-secret",
+        });
+      }
+      if (url === USERINFO) {
+        return Response.json({
+          sub: "user-1",
+          groups: ["operator"],
+          ...(userinfoResource !== undefined
+            ? { resource: userinfoResource }
+            : {}),
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    // 1. Both id_token (trailing slash normalized) and userinfo match -> login and revalidation succeed
+    const s1 = await startLogin("/");
+    capturedNonce = s1.nonce;
+    const cb1 = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c1&state=${s1.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: s1.flow } },
+      ),
+    );
+    expect(cb1.status).toBe(302);
+    const sessionPair = cookiePair(cb1, "ocx_oidc") ?? "";
+    const revalOk = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: { Host: "ocx.chefgroep.online", Cookie: sessionPair },
+      }),
+    );
+    expect(revalOk.status).toBe("authenticated");
+
+    // 2. Revalidation revokes when userinfo resource mismatches
+    userinfoResource = "https://other.chefgroep.online";
+    const revalMismatch = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: { Host: "ocx.chefgroep.online", Cookie: sessionPair },
+      }),
+    );
+    expect(revalMismatch.status).toBe("unauthenticated");
+
+    // 3. Callback rejects when id_token omits resource (even if userinfo has it)
+    idTokenResource = undefined;
+    userinfoResource = "https://ocx.chefgroep.online";
+    const s2 = await startLogin("/");
+    capturedNonce = s2.nonce;
+    const cbMissingIdResource = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c2&state=${s2.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: s2.flow } },
+      ),
+    );
+    expect(cbMissingIdResource.status).toBe(403);
+
+    // 4. Callback rejects when userinfo omits resource (even if id_token has it)
+    idTokenResource = "https://ocx.chefgroep.online";
+    userinfoResource = undefined;
+    const s3 = await startLogin("/");
+    capturedNonce = s3.nonce;
+    const cbMissingUserinfoResource = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c3&state=${s3.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: s3.flow } },
+      ),
+    );
+    expect(cbMissingUserinfoResource.status).toBe(403);
+  });
+
+  test("encrypts id_token in SQLite, updates it on refresh, and sends id_token_hint on logout", async () => {
+    configureOidc(false);
+    process.env.OIDC_CLIENT_ID =
+      "https://ocx.chefgroep.online/oauth/client.json";
+    process.env.OIDC_REDIRECT_URI =
+      "https://ocx.chefgroep.online/oauth/callback";
+    process.env.OIDC_RESOURCE = "https://ocx.chefgroep.online";
+    process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+
+    const cgClientId = "https://ocx.chefgroep.online/oauth/client.json";
+    let capturedNonce = "";
+    let issuedIdToken1 = "";
+    let issuedIdToken2 = "";
+    let tokenCall = 0;
+
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false, ["none"], ["ES256"]));
+      }
+      if (url === JWKS) return Response.json({ keys: [ecJwk] });
+      if (url === TOKEN) {
+        tokenCall += 1;
+        const idToken = signEsJwt(
+          validPayload({
+            aud: cgClientId,
+            nonce: tokenCall === 1 ? capturedNonce : undefined,
+            resource: "https://ocx.chefgroep.online",
+            jti: `id-token-jti-${tokenCall}`,
+          }),
+        );
+        if (tokenCall === 1) issuedIdToken1 = idToken;
+        if (tokenCall === 2) issuedIdToken2 = idToken;
+        return Response.json({
+          id_token: idToken,
+          access_token: `opaque-at-${tokenCall}`,
+          refresh_token: `opaque-rt-${tokenCall}`,
+          expires_in: 10,
+        });
+      }
+      if (url === USERINFO) {
+        return Response.json({
+          sub: "user-1",
+          groups: ["operator"],
+          resource: "https://ocx.chefgroep.online",
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const startRes = await handleOidcAuthorize(
+      new Request("https://ocx.chefgroep.online/oauth/login?return_to=%2F", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          "x-forwarded-proto": "https",
+        },
+      }),
+    );
+    expect(startRes.status).toBe(302);
+    const startUrl = new URL(startRes.headers.get("Location") ?? "");
+    const startState = startUrl.searchParams.get("state") ?? "";
+    capturedNonce = startUrl.searchParams.get("nonce") ?? "";
+    const startFlow = cookiePair(startRes, "ocx_oidc_flow") ?? "";
+    const cb = await handleOidcCallback(
+      new Request(
+        `https://ocx.chefgroep.online/oauth/callback?code=c-hint&state=${startState}`,
+        {
+          headers: {
+            Host: "ocx.chefgroep.online",
+            "x-forwarded-proto": "https",
+            Cookie: startFlow,
+          },
+        },
+      ),
+    );
+    expect(cb.status).toBe(302);
+    const sessionPair = cookiePair(cb, "ocx_oidc") ?? "";
+    const sessionToken = sessionPair.slice("ocx_oidc=".length);
+
+    // Stored in SQLite encrypted at rest, decrypted via getOidcSession
+    expect(getOidcSession(sessionToken)?.idToken).toBe(issuedIdToken1);
+    const db = new Database(oidcSessionDbPath(), { readonly: true });
+    try {
+      const rawRow = db
+        .query(
+          "SELECT id_token_enc FROM oidc_sessions WHERE session_id_hash = ?1",
+        )
+        .get(hashOidcSessionToken(sessionToken)) as {
+        id_token_enc: string | null;
+      };
+      expect(rawRow.id_token_enc).toMatch(/^v1:/);
+      expect(rawRow.id_token_enc).not.toContain(issuedIdToken1);
+    } finally {
+      db.close();
+    }
+
+    // Refresh updates stored id_token
+    const refreshed = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: { Host: "ocx.chefgroep.online", Cookie: sessionPair },
+      }),
+    );
+    expect(refreshed.status).toBe("authenticated");
+    expect(issuedIdToken2).toBeTruthy();
+    expect(issuedIdToken2).not.toBe(issuedIdToken1);
+    expect(getOidcSession(sessionToken)?.idToken).toBe(issuedIdToken2);
+
+    // Logout sends refreshed id_token as id_token_hint and clears the session
+    const logoutRes = await handleOidcLogout(
+      new Request("https://ocx.chefgroep.online/oauth/logout", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          "x-forwarded-proto": "https",
+          Cookie: sessionPair,
+        },
+      }),
+    );
+    expect(logoutRes.status).toBe(302);
+    const endSessionUrl = new URL(logoutRes.headers.get("Location") ?? "");
+    expect(endSessionUrl.searchParams.get("client_id")).toBe(cgClientId);
+    expect(endSessionUrl.searchParams.get("post_logout_redirect_uri")).toBe(
+      "https://ocx.chefgroep.online/",
+    );
+    expect(endSessionUrl.searchParams.get("id_token_hint")).toBe(
+      issuedIdToken2,
+    );
+    expect(getOidcSession(sessionToken)).toBeNull();
+  });
+
+  test("rejects distinct path-based OIDC resource URIs such as /v1 vs /v1/ and related paths (fail-closed)", async () => {
+    configureOidc(false);
+    process.env.OIDC_CLIENT_ID =
+      "https://ocx.chefgroep.online/oauth/client.json";
+    process.env.OIDC_RESOURCE = "https://ocx.chefgroep.online/v1";
+    process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+
+    const cgClientId = "https://ocx.chefgroep.online/oauth/client.json";
+    let capturedNonce = "";
+    let idTokenResource = "https://ocx.chefgroep.online/v1";
+    let userinfoResource = "https://ocx.chefgroep.online/v1";
+
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false, ["none"], ["ES256"]));
+      }
+      if (url === JWKS) return Response.json({ keys: [ecJwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signEsJwt(
+            validPayload({
+              aud: cgClientId,
+              nonce: capturedNonce,
+              resource: idTokenResource,
+            }),
+          ),
+          access_token: "user-1:grant-path:opaque-secret",
+        });
+      }
+      if (url === USERINFO) {
+        return Response.json({
+          sub: "user-1",
+          groups: ["operator"],
+          resource: userinfoResource,
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    // Exact path match succeeds
+    const okStart = await startLogin("/");
+    capturedNonce = okStart.nonce;
+    const okCb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=path-ok&state=${okStart.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: okStart.flow } },
+      ),
+    );
+    expect(okCb.status).toBe(302);
+    const sessionPair = cookiePair(okCb, "ocx_oidc") ?? "";
+
+    // Related path variants on userinfo fail closed on callback and revalidation
+    const forbiddenVariants = [
+      "https://ocx.chefgroep.online/v1/",
+      "https://ocx.chefgroep.online/v10",
+      "https://ocx.chefgroep.online/v1/admin",
+      "https://ocx.chefgroep.online",
+      "https://ocx.chefgroep.online/",
+    ];
+    for (const [index, variant] of forbiddenVariants.entries()) {
+      idTokenResource = "https://ocx.chefgroep.online/v1";
+      userinfoResource = variant;
+      const start = await startLogin("/");
+      capturedNonce = start.nonce;
+      const cb = await handleOidcCallback(
+        new Request(
+          `http://127.0.0.1:10100/oauth/callback?code=path-bad-${index}&state=${start.state}`,
+          { headers: { Host: "127.0.0.1:10100", Cookie: start.flow } },
+        ),
+      );
+      expect(cb.status).toBe(403);
+      expect(cookiePair(cb, "ocx_oidc")).toBeNull();
+    }
+
+    // Trailing slash on path-based resource in userinfo revokes active session on revalidation
+    userinfoResource = "https://ocx.chefgroep.online/v1/";
+    const reval = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: { Host: "ocx.chefgroep.online", Cookie: sessionPair },
+      }),
+    );
+    expect(reval.status).toBe("unauthenticated");
+  });
+
+  test("HTTP 403 callback HTML renders escaped denied email, tailored guidance, and /oauth/logout without looping links", async () => {
+    configureOidc(true);
+    process.env.OIDC_OWNER_GROUPS = "ocx-owner";
+    delete process.env.OIDC_REQUIRED_GROUPS;
+    delete process.env.OIDC_OPERATOR_GROUPS;
+    delete process.env.OIDC_VIEWER_GROUPS;
+
+    let capturedNonce = "";
+    const hostileEmail = 'new.user+test<"xss">@example.test';
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(
+            validPayload({
+              nonce: capturedNonce,
+              email: hostileEmail,
+              groups: ["unrelated-group"],
+            }),
+          ),
+          access_token: "secret-access-token-value",
+        });
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["unrelated-group"] });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const missingGroupStart = await startLogin("/");
+    capturedNonce = missingGroupStart.nonce;
+    const missingGroupRes = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=missing-group&state=${missingGroupStart.state}`,
+        {
+          headers: {
+            Host: "127.0.0.1:10100",
+            Cookie: missingGroupStart.flow,
+            Accept: "text/html,application/xhtml+xml",
+          },
+        },
+      ),
+    );
+    expect(missingGroupRes.status).toBe(403);
+    expect(missingGroupRes.headers.get("Content-Type")).toContain("text/html");
+    expect(missingGroupRes.headers.get("Content-Security-Policy")).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+    );
+    const missingHtml = await missingGroupRes.text();
+    expect(missingHtml).toContain('href="/oauth/logout"');
+    expect(missingHtml).toContain("Sign out and switch account");
+    expect(missingHtml).not.toContain('href="/oauth/login"');
+    expect(missingHtml).not.toContain('href="/"');
+    expect(missingHtml).toContain(
+      "new.user+test&lt;&quot;xss&quot;&gt;@example.test",
+    );
+    expect(missingHtml).not.toContain(hostileEmail);
+    expect(missingHtml).toContain("OIDC group membership required");
+    expect(missingHtml).toContain("Ask an OpenCodex owner");
+    expect(missingHtml).not.toContain("secret-access-token-value");
+    expect(missingHtml).not.toContain("unrelated-group");
+    expect(missingHtml).not.toContain("ocx-owner");
+
+    // Unconfigured policy renders distinct administrator guidance and /oauth/logout
+    delete process.env.OIDC_OWNER_GROUPS;
+    const unconfiguredStart = await startLogin("/");
+    capturedNonce = unconfiguredStart.nonce;
+    const unconfiguredRes = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=no-policy&state=${unconfiguredStart.state}`,
+        {
+          headers: {
+            Host: "127.0.0.1:10100",
+            Cookie: unconfiguredStart.flow,
+            Accept: "text/html,application/xhtml+xml",
+          },
+        },
+      ),
+    );
+    expect(unconfiguredRes.status).toBe(403);
+    const unconfiguredHtml = await unconfiguredRes.text();
+    expect(unconfiguredHtml).toContain('href="/oauth/logout"');
+    expect(unconfiguredHtml).toContain(
+      "OIDC authorization policy is not configured",
+    );
+    expect(unconfiguredHtml).toContain("Ask your OpenCodex administrator");
+    expect(unconfiguredHtml).toContain(
+      "new.user+test&lt;&quot;xss&quot;&gt;@example.test",
+    );
   });
 });

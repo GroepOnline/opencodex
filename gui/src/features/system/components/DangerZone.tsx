@@ -1,7 +1,9 @@
 import { useRef, useState, type RefObject } from "react";
 import { useT } from "../../../i18n/shared";
 import { IconPower } from "../../../icons";
+import { useRoleGate } from "../../../role-context";
 import { requestProxyStop } from "../../../stop-proxy";
+import { Notice } from "../../../ui";
 import {
   Modal,
   ModalActions,
@@ -78,12 +80,15 @@ function StopProxyDialog({
 
 export default function DangerZone() {
   const t = useT();
+  const stopGate = useRoleGate("owner");
   const [confirming, setConfirming] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState<string | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   const handleStop = async () => {
     setStopping(true);
+    setStopError(null);
     const outcome = await requestProxyStop(API_BASE, {
       formatFailure: (status) =>
         t("dash.stopFailed", { status: String(status) }),
@@ -94,7 +99,7 @@ export default function DangerZone() {
     if (!outcome.accepted) {
       setStopping(false);
       setConfirming(false);
-      alert(outcome.message);
+      setStopError(outcome.message ?? t("dash.stopFailed", { status: "?" }));
     }
   };
 
@@ -103,14 +108,20 @@ export default function DangerZone() {
       <h3 id="danger-zone-title" className="danger-title">
         {t("danger.title")}
       </h3>
+      {stopError && <Notice tone="err">{stopError}</Notice>}
       <div className="danger-row">
         <div className="danger-copy">
           <div className="danger-action">{t("danger.stopAction")}</div>
           <div className="muted">{t("danger.stopBody")}</div>
+          {!stopGate.allowed && stopGate.reason && (
+            <div className="role-gate-hint">{stopGate.reason}</div>
+          )}
         </div>
         <button
           type="button"
           className="btn btn-danger"
+          disabled={stopGate.disabled}
+          title={stopGate.reason}
           onClick={() => setConfirming(true)}
         >
           <IconPower size={13} aria-hidden /> {t("dash.stop")}

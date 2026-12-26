@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import type { TFn } from "../../../i18n/shared";
 import { IconAlert } from "../../../icons";
 import { Notice } from "../../../ui";
@@ -10,102 +10,23 @@ import {
   SegmentedOption,
 } from "../../../components/primitives/segmented-control";
 import { formatTokens } from "../../../format-tokens";
+import { BudgetSubmitBar } from "./BudgetSubmitBar";
 import { useBudgetData } from "../hooks/useBudgetData";
 import {
   budgetProgressRatio,
   budgetTone,
   formatEur,
   type BudgetAlertAction,
-  type BudgetEnforcementMode,
-  type SanitizedBudgetConfig,
   type WebhookDeliveryRecord,
 } from "../model/budgets";
-
-interface BudgetFormDraft {
-  tokenDaily: string;
-  tokenWeekly: string;
-  costDailyEur: string;
-  enforcementMode: BudgetEnforcementMode;
-  alertActions: BudgetAlertAction[];
-  webhookUrl: string;
-  webhookSecret: string;
-  isSecretCleared: boolean;
-}
-
-function draftFromConfig(config?: SanitizedBudgetConfig): BudgetFormDraft {
-  return {
-    tokenDaily:
-      config?.tokenDaily !== undefined ? String(config.tokenDaily) : "",
-    tokenWeekly:
-      config?.tokenWeekly !== undefined ? String(config.tokenWeekly) : "",
-    costDailyEur:
-      config?.costDailyEur !== undefined ? String(config.costDailyEur) : "",
-    enforcementMode: config?.enforcementMode ?? "alert",
-    alertActions: config?.alertActions ? [...config.alertActions] : ["log"],
-    webhookUrl: config?.webhookUrl ?? "",
-    webhookSecret: "",
-    isSecretCleared: false,
-  };
-}
-
-function sameAlertActions(
-  a: BudgetAlertAction[],
-  b: BudgetAlertAction[],
-): boolean {
-  if (a.length !== b.length) return false;
-  const remaining = new Map<BudgetAlertAction, number>();
-  for (const item of b) remaining.set(item, (remaining.get(item) ?? 0) + 1);
-  for (const item of a) {
-    const count = remaining.get(item) ?? 0;
-    if (count === 0) return false;
-    remaining.set(item, count - 1);
-  }
-  return true;
-}
-
-function isDraftDirty(
-  draft: BudgetFormDraft,
-  config: SanitizedBudgetConfig,
-): boolean {
-  const baseline = draftFromConfig(config);
-  return (
-    draft.tokenDaily.trim() !== baseline.tokenDaily.trim() ||
-    draft.tokenWeekly.trim() !== baseline.tokenWeekly.trim() ||
-    draft.costDailyEur.trim() !== baseline.costDailyEur.trim() ||
-    draft.enforcementMode !== baseline.enforcementMode ||
-    !sameAlertActions(draft.alertActions, baseline.alertActions) ||
-    draft.webhookUrl.trim() !== baseline.webhookUrl.trim() ||
-    draft.webhookSecret.trim().length > 0 ||
-    (draft.isSecretCleared && config.hasWebhookSecret)
-  );
-}
-
-function sameDraft(left: BudgetFormDraft, right: BudgetFormDraft): boolean {
-  return (
-    left.tokenDaily === right.tokenDaily &&
-    left.tokenWeekly === right.tokenWeekly &&
-    left.costDailyEur === right.costDailyEur &&
-    left.enforcementMode === right.enforcementMode &&
-    sameAlertActions(left.alertActions, right.alertActions) &&
-    left.webhookUrl === right.webhookUrl &&
-    left.webhookSecret === right.webhookSecret &&
-    left.isSecretCleared === right.isSecretCleared
-  );
-}
-
-function parsePositiveInt(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const num = Number(trimmed);
-  return Number.isInteger(num) && num > 0 ? num : Number.NaN;
-}
-
-function parsePositiveFloat(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const num = Number(trimmed);
-  return Number.isFinite(num) && num > 0 ? num : Number.NaN;
-}
+import {
+  draftFromConfig,
+  isDraftDirty,
+  parsePositiveFloat,
+  parsePositiveInt,
+  sameDraft,
+  type BudgetFormDraft,
+} from "./budget-form-helpers";
 
 function DeliveryStatusBadge({
   status,
@@ -199,9 +120,8 @@ export default function UsageBudgetsPanel({
   const [isBlockConfirmed, setIsBlockConfirmed] = useState(false);
   const [wasBlockConfirmationRequired, setWasBlockConfirmationRequired] =
     useState(false);
-
   const titleId = "usage-budgets-title";
-
+  const webhookSecretId = useId();
   if (isLoading && !status) {
     return (
       <Panel titleId={titleId} style={{ marginTop: 16 }}>
@@ -217,7 +137,7 @@ export default function UsageBudgetsPanel({
         <PanelHeader titleId={titleId} title={t("usage.budgets.title")} />
         <div className="notice notice-err budget-inline-notice" role="status">
           <span className="budget-inline-notice__content">
-            <IconAlert />
+            <IconAlert aria-hidden="true" />
             <span>{error ?? t("usage.budgets.loadError")}</span>
           </span>
           <button
@@ -355,7 +275,7 @@ export default function UsageBudgetsPanel({
           style={{ marginBottom: 14 }}
         >
           <span className="budget-inline-notice__content">
-            <IconAlert />
+            <IconAlert aria-hidden="true" />
             <span>{error}</span>
           </span>
           <button
@@ -481,8 +401,8 @@ export default function UsageBudgetsPanel({
             ) : null}
           </div>
 
-          <div className="budget-field">
-            <span>{t("usage.budgets.alertActions")}</span>
+          <fieldset className="budget-field">
+            <legend>{t("usage.budgets.alertActions")}</legend>
             <div className="budget-actions-group">
               {(["log", "posthog", "webhook"] as const).map((action) => (
                 <label key={action} className="budget-checkbox">
@@ -501,7 +421,7 @@ export default function UsageBudgetsPanel({
                 </label>
               ))}
             </div>
-          </div>
+          </fieldset>
         </div>
 
         <div className="budget-webhook-grid">
@@ -514,15 +434,16 @@ export default function UsageBudgetsPanel({
               placeholder="https://hooks.example.com/budget"
             />
           </label>
-          <label className="budget-field">
-            <span>
+          <div className="budget-field">
+            <label htmlFor={webhookSecretId}>
               {t("usage.budgets.webhookSecret")}
               {hasStoredSecret ? (
                 <span className="muted"> ({t("usage.budgets.secretSet")})</span>
               ) : null}
-            </span>
+            </label>
             <div className="budget-secret-row">
               <input
+                id={webhookSecretId}
                 type="password"
                 value={form.webhookSecret}
                 onChange={(e) =>
@@ -550,13 +471,13 @@ export default function UsageBudgetsPanel({
                 </button>
               ) : null}
             </div>
-          </label>
+          </div>
         </div>
 
         {showWebhookAlertWarning ? (
           <div className="notice-warn budget-inline-notice" role="status">
             <span className="budget-inline-notice__content">
-              <IconAlert />
+              <IconAlert aria-hidden="true" />
               <span>{t("usage.budgets.webhookActionWarning")}</span>
             </span>
             <button
@@ -575,51 +496,28 @@ export default function UsageBudgetsPanel({
           </div>
         ) : null}
 
-        <div className="budget-submit-bar">
-          {requiresBlockConfirmation ? (
-            <label className="budget-checkbox budget-confirm-checkbox">
-              <input
-                type="checkbox"
-                checked={isBlockConfirmed}
-                onChange={(e) => setIsBlockConfirmed(e.target.checked)}
-              />
-              <span>{t("usage.budgets.blockConfirmLabel")}</span>
-            </label>
-          ) : null}
-          <div className="budget-submit-row">
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              disabled={isTestingWebhook || !form.webhookUrl.trim()}
-              onClick={() =>
-                void testWebhook({
-                  webhookUrl: form.webhookUrl.trim(),
-                  ...(form.isSecretCleared
-                    ? { clearWebhookSecret: true }
-                    : form.webhookSecret.trim()
-                      ? { webhookSecret: form.webhookSecret.trim() }
-                      : {}),
-                })
-              }
-            >
-              {isTestingWebhook
-                ? t("usage.budgets.testingWebhook")
-                : t("usage.budgets.testWebhook")}
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary btn-sm"
-              disabled={
-                isSaving ||
-                !status ||
-                !isDirty ||
-                (requiresBlockConfirmation && !isBlockConfirmed)
-              }
-            >
-              {isSaving ? t("usage.budgets.saving") : t("usage.budgets.save")}
-            </button>
-          </div>
-        </div>
+        <BudgetSubmitBar
+          t={t}
+          confirmation={{
+            required: requiresBlockConfirmation,
+            confirmed: isBlockConfirmed,
+            onChange: setIsBlockConfirmed,
+          }}
+          webhook={{
+            testing: isTestingWebhook,
+            url: form.webhookUrl,
+            secretCleared: form.isSecretCleared,
+            secret: form.webhookSecret,
+            onTest: (payload) => void testWebhook(payload),
+          }}
+          isSaving={isSaving}
+          canSave={
+            !isSaving &&
+            Boolean(status) &&
+            isDirty &&
+            (!requiresBlockConfirmation || isBlockConfirmed)
+          }
+        />
       </form>
 
       {testResult ? (
@@ -637,7 +535,7 @@ export default function UsageBudgetsPanel({
         {deliveriesError ? (
           <div className="notice notice-err budget-inline-notice" role="status">
             <span className="budget-inline-notice__content">
-              <IconAlert />
+              <IconAlert aria-hidden="true" />
               <span>{deliveriesError}</span>
             </span>
             <button

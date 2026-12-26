@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  formatInsufficientRoleMessage,
+  parseInsufficientRoleBody,
+} from "../../../fetch-json";
 import type { TFn } from "../../../i18n/shared";
 import type {
   BudgetStatusResponse,
@@ -236,7 +240,17 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
           let errorMessage = `${res.status} ${res.statusText}`.trim();
           try {
             const errJson = (await res.json()) as { error?: string };
-            if (typeof errJson.error === "string" && errJson.error.trim()) {
+            const roleErr = parseInsufficientRoleBody(res.status, errJson);
+            if (roleErr) {
+              errorMessage = formatInsufficientRoleMessage(
+                roleErr.requiredRole,
+                roleErr.role,
+                t,
+              );
+            } else if (
+              typeof errJson.error === "string" &&
+              errJson.error.trim()
+            ) {
               errorMessage = errJson.error;
             }
           } catch {
@@ -293,9 +307,18 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
               error?: string;
             };
             delivery = errJson.delivery;
-            const detail = errJson.error ?? errJson.delivery?.error;
-            if (typeof detail === "string" && detail.trim()) {
-              errorMessage = detail;
+            const roleErr = parseInsufficientRoleBody(res.status, errJson);
+            if (roleErr) {
+              errorMessage = formatInsufficientRoleMessage(
+                roleErr.requiredRole,
+                roleErr.role,
+                t,
+              );
+            } else {
+              const detail = errJson.error ?? errJson.delivery?.error;
+              if (typeof detail === "string" && detail.trim()) {
+                errorMessage = detail;
+              }
             }
           } catch {
             // Fall back to HTTP status text when error body is not JSON.

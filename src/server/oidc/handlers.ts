@@ -4,7 +4,7 @@ import {
   readOidcRolePolicy,
   resolveOidcRoleFromGroups,
 } from "../management-rbac";
-import { deleteOidcSession } from "../oidc-session-store";
+import { deleteOidcSession, getOidcSession } from "../oidc-session-store";
 import {
   callbackSessionRedirect,
   consumePendingFlow,
@@ -16,6 +16,7 @@ import {
   verifyCallbackAccessTokenResource,
 } from "./callback-helpers";
 import {
+  currentNow,
   FLOW_COOKIE,
   groupsSatisfyRequirement,
   OIDC_SCOPES,
@@ -144,9 +145,16 @@ async function authorizeCallbackIdentity(params: {
       req,
       403,
       "OIDC authorization policy is not configured",
+      {
+        accountEmail: identity.email,
+        denialReason: "unconfigured_policy",
+        guidance:
+          "This OpenCodex deployment does not have an OIDC role group policy configured yet. Ask your OpenCodex administrator to configure role groups, or sign out and switch accounts.",
+      },
     );
   }
   const resourceCheck = await verifyCallbackAccessTokenResource({
+    idToken: tokens.idToken,
     accessToken: tokens.accessToken,
     expectedSub: identity.sub,
     clientId,
@@ -163,7 +171,12 @@ async function authorizeCallbackIdentity(params: {
   }
   if (resourceCheck.status !== "active") {
     consumePendingFlow(state);
-    return clearFlowErrorResponse(req, 403, "OIDC token resource mismatch");
+    return clearFlowErrorResponse(req, 403, "OIDC token resource mismatch", {
+      accountEmail: identity.email,
+      denialReason: "resource_mismatch",
+      guidance:
+        "Your identity token was not issued for this OpenCodex instance. Sign out and switch accounts, or ask an OpenCodex owner to verify the OIDC client configuration.",
+    });
   }
   let groups: string[] | undefined;
   try {
@@ -187,7 +200,12 @@ async function authorizeCallbackIdentity(params: {
   const role = resolveOidcRoleFromGroups(groups, policy);
   if (!role || !groupsSatisfyRequirement(groups, oidcAllowedGroups(policy))) {
     consumePendingFlow(state);
-    return clearFlowErrorResponse(req, 403, "OIDC group membership required");
+    return clearFlowErrorResponse(req, 403, "OIDC group membership required", {
+      accountEmail: identity.email,
+      denialReason: "missing_group",
+      guidance:
+        "Your account does not belong to an authorized OpenCodex role group. Ask an OpenCodex owner to grant you viewer, operator, or owner group access, or sign out and switch to an authorized account.",
+    });
   }
   if (groups !== undefined) identity.groups = groups;
   identity.role = role;
@@ -332,6 +350,7 @@ export function handleOidcClientMetadata(req: Request): Response {
         : {}),
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
+      scope: OIDC_SCOPES,
       token_endpoint_auth_method: "none",
     }),
     {
@@ -354,10 +373,20 @@ export async function handleOidcLogout(req: Request): Promise<Response> {
       { title: "Sign-out unavailable" },
     );
   }
+  const now = currentNow();
   const cookie = extractOidcCookie(req);
-  if (cookie) deleteOidcSession(cookie);
+  let idTokenHint: string | undefined;
+  if (cookie) {
+    idTokenHint = getOidcSession(cookie, now)?.idToken;
+    deleteOidcSession(cookie);
+  }
   const bearer = extractOidcBearer(req);
-  if (bearer?.startsWith("ocx_oidc_")) deleteOidcSession(bearer);
+  if (bearer?.startsWith("ocx_oidc_")) {
+    if (!idTokenHint) {
+      idTokenHint = getOidcSession(bearer, now)?.idToken;
+    }
+    deleteOidcSession(bearer);
+  }
 
   const location = oidcPostLogoutRedirectUri() ?? "/";
 
@@ -369,6 +398,9 @@ export async function handleOidcLogout(req: Request): Promise<Response> {
         const endSession = new URL(discovery.end_session_endpoint);
         endSession.searchParams.set("client_id", clientId);
         endSession.searchParams.set("post_logout_redirect_uri", location);
+        if (idTokenHint) {
+          endSession.searchParams.set("id_token_hint", idTokenHint);
+        }
         return redirectResponse(endSession.toString(), clearCookies(req));
       }
     } catch {

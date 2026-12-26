@@ -9,6 +9,7 @@ import {
 } from "../combo-workspace-data";
 import { IconChevron, IconTrash } from "../icons";
 import { useT } from "../i18n/shared";
+import { useRoleGate } from "../role-context";
 import { PageTab, PageTabPanel, PageTabs } from "./primitives/page-tabs";
 import { Notice } from "../ui";
 import type { ModelOption, ProviderOption } from "./combo-workspace-types";
@@ -56,6 +57,7 @@ export function DetailPanel({
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   const [tab, setTab] = useState<DetailTab>("config");
   const [draft, setDraft] = useState<ComboItem>(baseline);
   const [busy, setBusy] = useState(false);
@@ -192,6 +194,8 @@ export function DetailPanel({
             <button
               type="button"
               className="btn btn-ghost btn-sm"
+              disabled={ownerGate.disabled}
+              title={ownerGate.reason}
               onClick={onRequestRemove}
             >
               <IconTrash width={15} height={15} /> {t("common.remove")}
@@ -200,7 +204,8 @@ export function DetailPanel({
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            disabled={(!isCreate && !dirty) || busy}
+            disabled={(!isCreate && !dirty) || busy || ownerGate.disabled}
+            title={ownerGate.reason}
             onClick={() => {
               void save();
             }}
@@ -211,6 +216,9 @@ export function DetailPanel({
           </button>
         </div>
       </div>
+      {!ownerGate.allowed && ownerGate.reason && (
+        <p className="role-gate-hint">{ownerGate.reason}</p>
+      )}
 
       {msg && <Notice tone={msg.ok ? "ok" : "err"}>{msg.text}</Notice>}
 

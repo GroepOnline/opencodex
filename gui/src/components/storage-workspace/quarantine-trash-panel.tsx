@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  formatInsufficientRoleMessage,
+  parseInsufficientRoleBody,
+} from "../../fetch-json";
 import type { Locale, TFn } from "../../i18n/shared";
+import { useRoleGate } from "../../role-context";
 import { formatBytes } from "../../format-bytes";
 import { localizedCatch } from "./storage-cleanup-policy";
 import type { RestoreResult, TrashEntry, TrashList } from "./storage-types";
@@ -20,6 +25,7 @@ export function QuarantineTrashPanel({
   reloadToken: number;
   onEntriesChange?: (entries: TrashEntry[]) => void;
 }) {
+  const ownerGate = useRoleGate("owner");
   const [entries, setEntries] = useState<TrashEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -114,6 +120,16 @@ export function QuarantineTrashPanel({
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as RestoreResult;
+        const roleErr = parseInsufficientRoleBody(res.status, json);
+        if (roleErr) {
+          throw new Error(
+            formatInsufficientRoleMessage(
+              roleErr.requiredRole,
+              roleErr.role,
+              t,
+            ),
+          );
+        }
         throw new Error(mapRestoreError(json.error, json.message));
       }
       const json = (await res.json()) as RestoreResult;
@@ -203,7 +219,8 @@ export function QuarantineTrashPanel({
                     <button
                       type="button"
                       className="btn btn-sm"
-                      disabled={busy}
+                      disabled={busy || ownerGate.disabled}
+                      title={ownerGate.reason}
                       onClick={() => {
                         setError(null);
                         setConfirmEntry(entry);

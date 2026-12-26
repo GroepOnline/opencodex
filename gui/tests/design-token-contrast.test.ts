@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ALL_THEME_MATRICES,
   contrastRatio,
   evaluateDesignTokenContrast,
   evaluateNonTextContrast,
@@ -23,6 +24,8 @@ import {
   MIN_NON_TEXT_CONTRAST,
   MIN_NORMAL_TEXT_CONTRAST,
   NEUTRAL_SURFACES,
+  NON_TEXT_SURFACES,
+  NON_TEXT_TOKENS,
   parseCssColor,
   parseCustomProperties,
   resolveTokenColor,
@@ -70,6 +73,54 @@ describe("design token WCAG 2.2 contrast gate", () => {
     expect(report.minObservedRatio).toBeGreaterThanOrEqual(
       MIN_NORMAL_TEXT_CONTRAST,
     );
+  });
+
+  test("border, soft border, toggle-off track, and off-state knob meet >= 3:1 across all 8 default and high-contrast palettes", () => {
+    const report = evaluateDesignTokenContrast();
+
+    expect(ALL_THEME_MATRICES).toHaveLength(8);
+    expect(report.nonTextPairs).toHaveLength(
+      ALL_THEME_MATRICES.length *
+        (NON_TEXT_SURFACES.length * NON_TEXT_TOKENS.length + 3),
+    );
+    expect(report.nonTextContrastFailures).toEqual([]);
+    expect(report.minNonTextObservedRatio).toBeGreaterThanOrEqual(
+      MIN_NON_TEXT_CONTRAST,
+    );
+
+    for (const { id } of ALL_THEME_MATRICES) {
+      const themePairs = report.nonTextPairs.filter(
+        (pair) => pair.theme === id,
+      );
+      for (const token of NON_TEXT_TOKENS) {
+        for (const surface of NON_TEXT_SURFACES) {
+          const entry = themePairs.find(
+            (pair) => pair.fg === token && pair.bg === surface,
+          );
+          expect(entry).toBeDefined();
+          expect(entry!.ratio).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST);
+        }
+      }
+      const knobEntry = themePairs.find(
+        (pair) =>
+          pair.fg === ".toggle-knob (off)" && pair.bg === "--toggle-off-bg",
+      );
+      const dotEntry = themePairs.find(
+        (pair) =>
+          pair.fg === "--toggle-dot-color" && pair.bg === "--toggle-off-bg",
+      );
+      const thumbEntry = themePairs.find(
+        (pair) =>
+          pair.fg === "touch-switch-thumb (--surface)" &&
+          pair.bg === "--toggle-off-bg",
+      );
+      expect(knobEntry).toBeDefined();
+      expect(knobEntry!.ratio).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST);
+      expect(dotEntry).toBeDefined();
+      expect(dotEntry!.ratio).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST);
+      expect(thumbEntry).toBeDefined();
+      expect(thumbEntry!.ratio).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST);
+    }
   });
 
   test("preserves three-tier text hierarchy (--text > --muted > --faint >= 4.5:1) in every theme", () => {
@@ -124,7 +175,9 @@ describe("design token WCAG 2.2 contrast gate", () => {
       THEME_MATRICES.length + HIGH_CONTRAST_THEME_MATRICES.length;
 
     expect(expectedPaletteCount).toBe(8);
-    expect(report.pairs.length).toBeGreaterThanOrEqual(expectedPaletteCount * 15);
+    expect(report.pairs.length).toBeGreaterThanOrEqual(
+      expectedPaletteCount * 15,
+    );
     expect(report.contrastFailures).toEqual([]);
     expect(report.minObservedRatio).toBeGreaterThanOrEqual(
       MIN_NON_TEXT_CONTRAST,

@@ -4,8 +4,13 @@
  * handlers via props-down; no internal auth machinery.
  */
 import { useEffect, useRef, useState } from "react";
+import {
+  readInsufficientRoleError,
+  readResponseErrorMessage,
+} from "../../fetch-json";
 import { useT, useI18n } from "../../i18n/shared";
-import { IconClock, IconLock, IconTrash } from "../../icons";
+import { useRoleGate } from "../../role-context";
+import { IconLock, IconTrash } from "../../icons";
 import type { WorkspaceItem } from "../../provider-workspace/catalog";
 import {
   oauthAccountDisplayLabel,
@@ -28,7 +33,8 @@ import OAuthAccountPoolSettings, {
 } from "./OAuthAccountPoolSettings";
 import { Spinner } from "../primitives/spinner";
 import { OAuthLoginSessionPanel } from "../OAuthLoginSessionPanel";
-import QuotaBars, { formatResetFuture } from "../QuotaBars";
+import { ProviderApiKeySection } from "./ProviderApiKeySection";
+import QuotaBars from "../QuotaBars";
 import { useCopyFeedback } from "../use-copy-feedback";
 import type { ManualCodeFeedback } from "../../hooks/useOAuthLoginSession";
 import type { CodexAccountPoolController } from "../../hooks/useCodexAccountPool";
@@ -84,6 +90,8 @@ export default function ProviderAuthPanel({
 }) {
   const t = useT();
   const { locale } = useI18n();
+  const operatorGate = useRoleGate("operator");
+  const ownerGate = useRoleGate("owner");
   const [addingKey, setAddingKey] = useState(false);
   const [newKey, setNewKey] = useState("");
   const [keyBusy, setKeyBusy] = useState(false);
@@ -234,9 +242,12 @@ export default function ProviderAuthPanel({
       });
       if (isStale()) return;
       if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
+        const roleErr = await readInsufficientRoleError(res);
+        const message = roleErr
+          ? roleErr.message
+          : t("prov.pasteFail", {
+              error: await readResponseErrorMessage(res, res.statusText),
+            });
         if (isStale()) return;
         replaceSubmission({
           provider,
@@ -244,7 +255,7 @@ export default function ProviderAuthPanel({
           busy: false,
           feedback: {
             ok: false,
-            msg: t("prov.pasteFail", { error: data.error || res.statusText }),
+            msg: message,
           },
         });
         return;
@@ -293,6 +304,11 @@ export default function ProviderAuthPanel({
         body: JSON.stringify({ provider: "cursor", apiKey: key }),
       });
       if (!res.ok) {
+        const roleErr = await readInsufficientRoleError(res);
+        if (roleErr) {
+          setCursorKeyError(roleErr.message);
+          return;
+        }
         const body = (await res.json().catch(() => null)) as {
           error?: unknown;
         } | null;
@@ -327,7 +343,12 @@ export default function ProviderAuthPanel({
         body: JSON.stringify({ provider: item.name, accountId }),
       });
       if (!res.ok) {
-        setCooldownError(t("oauthPool.clearCooldownFailed"));
+        setCooldownError(
+          await readResponseErrorMessage(
+            res,
+            t("oauthPool.clearCooldownFailed"),
+          ),
+        );
         return;
       }
       await authHandlers.onRetryAccounts?.(item.name);
@@ -373,7 +394,9 @@ export default function ProviderAuthPanel({
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
-                    disabled={busy}
+                    disabled={busy || !ownerGate.allowed}
+                    aria-disabled={!ownerGate.allowed || undefined}
+                    title={ownerGate.reason ?? undefined}
                     onClick={() =>
                       void authHandlers.onReauth(
                         item.name,
@@ -388,6 +411,9 @@ export default function ProviderAuthPanel({
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
+                    disabled={!ownerGate.allowed}
+                    aria-disabled={!ownerGate.allowed || undefined}
+                    title={ownerGate.reason ?? undefined}
                     onClick={() => void authHandlers.onLogout(item.name)}
                   >
                     {t("prov.logout")}
@@ -396,7 +422,9 @@ export default function ProviderAuthPanel({
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
-                    disabled={busy}
+                    disabled={busy || !ownerGate.allowed}
+                    aria-disabled={!ownerGate.allowed || undefined}
+                    title={ownerGate.reason ?? undefined}
                     onClick={() => void authHandlers.onLogin(item.name, false)}
                   >
                     {busy ? (
@@ -535,7 +563,8 @@ export default function ProviderAuthPanel({
                           }}
                           aria-current={account.active ? "true" : undefined}
                           aria-label={`${label}${account.active ? ` — ${t("pws.accountCurrent")}` : ""}`}
-                          disabled={blocked}
+                          disabled={blocked || !operatorGate.allowed}
+                          title={operatorGate.reason ?? undefined}
                         >
                           <span
                             className={`pwi-auth-dot ${showReauth || expired ? "pwi-auth-dot--warn" : account.active ? "pwi-auth-dot--ok" : "pwi-auth-dot--off"}`}
@@ -606,7 +635,12 @@ export default function ProviderAuthPanel({
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
-                            disabled={busy || Boolean(switchingAccountId)}
+                            disabled={
+                              busy ||
+                              Boolean(switchingAccountId) ||
+                              ownerGate.disabled
+                            }
+                            title={ownerGate.reason}
                             onClick={() =>
                               void authHandlers.onReauth(item.name, account.id)
                             }
@@ -635,8 +669,10 @@ export default function ProviderAuthPanel({
                             disabled={
                               busy ||
                               Boolean(switchingAccountId) ||
-                              clearingCooldownId === account.id
+                              clearingCooldownId === account.id ||
+                              operatorGate.disabled
                             }
+                            title={operatorGate.reason}
                             onClick={() =>
                               void clearAccountCooldown(account.id)
                             }
@@ -647,6 +683,8 @@ export default function ProviderAuthPanel({
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
+                          disabled={ownerGate.disabled}
+                          title={ownerGate.reason}
                           onClick={() =>
                             void authHandlers.onEditAlias(
                               item.name,
@@ -662,8 +700,12 @@ export default function ProviderAuthPanel({
                           type="button"
                           className="btn btn-ghost btn-sm pwi-auth-row-remove"
                           aria-label={`${t("common.remove")} — ${label}`}
-                          title={`${t("common.remove")} — ${label}`}
-                          disabled={Boolean(switchingAccountId)}
+                          title={`${t("common.remove")} — ${label}${
+                            ownerGate.reason ? ` · ${ownerGate.reason}` : ""
+                          }`}
+                          disabled={
+                            Boolean(switchingAccountId) || ownerGate.disabled
+                          }
                           onClick={() =>
                             void authHandlers.onRemoveAccount(
                               item.name,
@@ -713,7 +755,10 @@ export default function ProviderAuthPanel({
                 className="btn btn-ghost btn-sm"
                 style={{ marginTop: 8 }}
                 onClick={() => void authHandlers.onLogin(item.name, true)}
-                disabled={busy || Boolean(switchingAccountId)}
+                disabled={
+                  busy || Boolean(switchingAccountId) || ownerGate.disabled
+                }
+                title={ownerGate.reason}
               >
                 {t("pws.addAccount")}
               </button>
@@ -774,8 +819,12 @@ export default function ProviderAuthPanel({
                     setCursorKeyError(null);
                   }}
                   disabled={
-                    busy || cursorKeyBusy || Boolean(switchingAccountId)
+                    busy ||
+                    cursorKeyBusy ||
+                    Boolean(switchingAccountId) ||
+                    ownerGate.disabled
                   }
+                  title={ownerGate.reason}
                 >
                   {t("oauthPool.importKey")}
                 </button>
@@ -784,134 +833,18 @@ export default function ProviderAuthPanel({
         )}
 
         {isKeyAuth && (
-          <>
-            {keys.length > 0 && (
-              <ul className="pwi-auth-list">
-                {keys.map((entry) => {
-                  const cooling =
-                    typeof entry.cooldownUntil === "number" &&
-                    entry.cooldownUntil > nowMs;
-                  const coolingReset = cooling
-                    ? formatResetFuture(entry.cooldownUntil!, t, locale)
-                    : "";
-                  return (
-                    <li
-                      key={entry.id}
-                      className={`pwi-auth-row${entry.active ? " pwi-auth-row--active" : ""}`}
-                    >
-                      <button
-                        type="button"
-                        className="pwi-auth-row-main"
-                        onClick={() => {
-                          if (!cooling)
-                            void authHandlers.onSwitchApiKey(item.name, entry);
-                        }}
-                        disabled={entry.active || cooling}
-                      >
-                        <span
-                          className={`pwi-auth-dot ${entry.active ? "pwi-auth-dot--ok" : cooling ? "pwi-auth-dot--warn" : "pwi-auth-dot--off"}`}
-                          aria-hidden="true"
-                        />
-                        <span className="pwi-auth-row-copy">
-                          <span className="pwi-auth-row-label">
-                            {entry.label ?? entry.masked}
-                          </span>
-                          {entry.label && (
-                            <code className="pwi-auth-row-secondary">
-                              {entry.masked} · {t("prov.accountId")}: {entry.id}
-                            </code>
-                          )}
-                          {cooling && (
-                            <span className="pwi-auth-row-secondary faint">
-                              {t("pws.keyCoolingUntil", {
-                                reset: coolingReset,
-                              })}
-                            </span>
-                          )}
-                        </span>
-                        {entry.active && (
-                          <span className="badge badge-primary">
-                            {t("prov.accountActive")}
-                          </span>
-                        )}
-                        {cooling && (
-                          <span className="badge badge-amber">
-                            <IconClock size={13} aria-hidden="true" />
-                            {t("pws.keyCooling")}
-                          </span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() =>
-                          void authHandlers.onEditAlias(
-                            item.name,
-                            "api-key",
-                            entry.id,
-                            entry.label,
-                          )
-                        }
-                      >
-                        {t("prov.editAlias")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm pwi-auth-row-remove"
-                        aria-label={`${t("common.remove")} — ${entry.label ?? entry.masked}`}
-                        title={`${t("common.remove")} — ${entry.label ?? entry.masked}`}
-                        onClick={() =>
-                          void authHandlers.onRemoveApiKey(item.name, entry)
-                        }
-                      >
-                        <IconTrash size={13} aria-hidden="true" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {addingKey ? (
-              <div className="pwi-auth-add-key">
-                <input
-                  className="input"
-                  type="password"
-                  value={newKey}
-                  onChange={(e) => setNewKey(e.target.value)}
-                  placeholder={t("modal.apiKeyPlaceholder")}
-                  autoComplete="off"
-                  disabled={keyBusy}
-                />
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => void submitKey()}
-                  disabled={keyBusy || !newKey.trim()}
-                >
-                  {keyBusy ? t("pws.saving") : t("pws.addKey")}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => {
-                    setAddingKey(false);
-                    setNewKey("");
-                  }}
-                >
-                  {t("common.cancel")}
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm pwi-auth-add"
-                onClick={() => setAddingKey(true)}
-              >
-                {t("pws.addKey")}
-              </button>
-            )}
-            <p className="card-sub pwi-auth-hint">{t("pws.keyPoolHint")}</p>
-          </>
+          <ProviderApiKeySection
+            providerName={item.name}
+            keys={keys}
+            nowMs={nowMs}
+            isAddingKey={addingKey}
+            newKey={newKey}
+            isKeyBusy={keyBusy}
+            authHandlers={authHandlers}
+            onSetAddingKey={setAddingKey}
+            onSetNewKey={setNewKey}
+            onSubmitKey={() => void submitKey()}
+          />
         )}
       </div>
     </section>

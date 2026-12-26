@@ -1,3 +1,5 @@
+import { readInsufficientRoleError } from "./fetch-json";
+
 export type AccountPoolStrategy = "quota" | "round-robin" | "fill-first";
 
 export const ACCOUNT_POOL_STRATEGIES: readonly AccountPoolStrategy[] = [
@@ -13,17 +15,19 @@ export const MAX_ACCOUNT_POOL_STICKY_LIMIT = 100;
 
 const STRATEGY_SET = new Set<string>(ACCOUNT_POOL_STRATEGIES);
 
-export function normalizeAccountPoolStrategy(value: unknown): AccountPoolStrategy {
+export function normalizeAccountPoolStrategy(
+  value: unknown,
+): AccountPoolStrategy {
   return typeof value === "string" && STRATEGY_SET.has(value)
-    ? value as AccountPoolStrategy
+    ? (value as AccountPoolStrategy)
     : DEFAULT_ACCOUNT_POOL_STRATEGY;
 }
 
 export function normalizeAccountPoolStickyLimit(value: unknown): number {
-  return typeof value === "number"
-    && Number.isInteger(value)
-    && value >= MIN_ACCOUNT_POOL_STICKY_LIMIT
-    && value <= MAX_ACCOUNT_POOL_STICKY_LIMIT
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= MIN_ACCOUNT_POOL_STICKY_LIMIT &&
+    value <= MAX_ACCOUNT_POOL_STICKY_LIMIT
     ? value
     : DEFAULT_ACCOUNT_POOL_STICKY_LIMIT;
 }
@@ -33,35 +37,57 @@ export function parseAccountPoolStickyLimitDraft(value: string): number | null {
   const trimmed = value.trim();
   if (!/^\d+$/.test(trimmed)) return null;
   const n = Number(trimmed);
-  return n >= MIN_ACCOUNT_POOL_STICKY_LIMIT && n <= MAX_ACCOUNT_POOL_STICKY_LIMIT ? n : null;
+  return n >= MIN_ACCOUNT_POOL_STICKY_LIMIT &&
+    n <= MAX_ACCOUNT_POOL_STICKY_LIMIT
+    ? n
+    : null;
 }
 
-export type PoolStrategyFetch = (input: string, init: RequestInit) => Promise<Response>;
+export type PoolStrategyFetch = (
+  input: string,
+  init: RequestInit,
+) => Promise<Response>;
 
 export async function putCodexPoolStrategy(
   apiBase: string,
   body: { strategy?: AccountPoolStrategy; stickyLimit?: number },
   fetchImpl: PoolStrategyFetch = (input, init) => fetch(input, init),
-): Promise<{ ok: true; strategy: AccountPoolStrategy; stickyLimit: number } | { ok: false }> {
-  if (body.strategy === undefined && body.stickyLimit === undefined) return { ok: false };
+): Promise<
+  | { ok: true; strategy: AccountPoolStrategy; stickyLimit: number }
+  | { ok: false; error?: string }
+> {
+  if (body.strategy === undefined && body.stickyLimit === undefined)
+    return { ok: false };
   try {
-    const response = await fetchImpl(`${apiBase}/api/codex-auth/pool-strategy`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...(body.strategy !== undefined ? { strategy: body.strategy } : {}),
-        ...(body.stickyLimit !== undefined ? { stickyLimit: body.stickyLimit } : {}),
-      }),
-    });
-    if (!response.ok) return { ok: false };
-    const json = await response.json() as {
+    const response = await fetchImpl(
+      `${apiBase}/api/codex-auth/pool-strategy`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(body.strategy !== undefined ? { strategy: body.strategy } : {}),
+          ...(body.stickyLimit !== undefined
+            ? { stickyLimit: body.stickyLimit }
+            : {}),
+        }),
+      },
+    );
+    if (!response.ok) {
+      const roleErr = await readInsufficientRoleError(response);
+      return roleErr ? { ok: false, error: roleErr.message } : { ok: false };
+    }
+    const json = (await response.json()) as {
       accountPoolStrategy?: unknown;
       accountPoolStickyLimit?: unknown;
     };
     return {
       ok: true,
-      strategy: normalizeAccountPoolStrategy(json.accountPoolStrategy ?? body.strategy),
-      stickyLimit: normalizeAccountPoolStickyLimit(json.accountPoolStickyLimit ?? body.stickyLimit),
+      strategy: normalizeAccountPoolStrategy(
+        json.accountPoolStrategy ?? body.strategy,
+      ),
+      stickyLimit: normalizeAccountPoolStickyLimit(
+        json.accountPoolStickyLimit ?? body.stickyLimit,
+      ),
     };
   } catch {
     return { ok: false };

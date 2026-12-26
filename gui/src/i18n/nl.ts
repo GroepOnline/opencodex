@@ -37,10 +37,30 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "nav.grok": "Grok",
   "app.skipToContent": "Naar inhoud",
   "session.signedInAs": "Ingelogd als {email}",
+  "session.signedInAsWithRole": "Ingelogd als {email} ({role})",
   "session.signedInViaChefGroep": "Ingelogd via ChefGroep Auth",
   "session.signedInViaCloudflare": "Ingelogd via Cloudflare Access",
   "session.accountMenu": "Accountmenu voor {email}",
+  "session.insufficientRoleBanner":
+    "Deze actie vereist de rol {requiredRole} (je huidige rol is {role}).",
+  "session.insufficientRoleBannerFallback":
+    "Deze actie vereist de rol {requiredRole}.",
+  "session.insufficientRoleGeneric":
+    "Je account heeft niet de vereiste rol voor deze actie.",
+  "session.oidcForbiddenBanner":
+    "Je groepstoegang voor OpenCodex is ingetrokken of geweigerd. Vraag een eigenaar om toegang of wissel van account.",
+  "session.signOutSwitch": "Uitloggen en wisselen van account",
+  "session.accountMenuWithRole": "Accountmenu voor {email} ({role})",
+  "session.roleLabel": "Rol: {role}",
   "session.signOut": "Uitloggen",
+  "rbac.role.viewer": "Kijker",
+  "rbac.role.operator": "Operator",
+  "rbac.role.owner": "Eigenaar",
+  "rbac.requiresRole": "Vereist rol {role}",
+  "rbac.insufficientRole":
+    "Geen toegang: rol {required} is vereist (jouw rol is {current}).",
+  "rbac.insufficientRoleUnknown": "Geen toegang: rol {required} is vereist.",
+  "ops.cacheClearFailed": "Kon responscache niet wissen.",
   "session.expiredBanner":
     "Je ChefGroep Auth-sessie is verlopen. Log opnieuw in om door te gaan.",
   "session.signInAgain": "Opnieuw inloggen",

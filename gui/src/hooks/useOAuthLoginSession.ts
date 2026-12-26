@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TFn } from "../i18n/shared";
-import { readJsonIfOk } from "../fetch-json";
+import { readJsonIfOk, readResponseErrorMessage } from "../fetch-json";
 import { newClientId } from "../pages/claude-code-types";
 import type { OAuthAccount, OAuthStatus } from "../pages/providers-shared";
 
@@ -169,10 +169,7 @@ export const defaultOAuthLoginTransport: OAuthLoginTransport = {
       }),
     });
     if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string;
-      };
-      return { ok: false, error: data.error ?? "" };
+      return { ok: false, error: await readResponseErrorMessage(res, "") };
     }
     const data = (await res.json().catch(() => null)) as {
       url?: string;
@@ -218,12 +215,12 @@ export const defaultOAuthLoginTransport: OAuthLoginTransport = {
       }),
     });
     if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string;
-      };
       return {
         ok: false,
-        error: data.error || res.statusText || `HTTP ${res.status}`,
+        error: await readResponseErrorMessage(
+          res,
+          res.statusText || `HTTP ${res.status}`,
+        ),
       };
     }
     return { ok: true };
