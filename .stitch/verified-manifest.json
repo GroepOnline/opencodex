@@ -2,27 +2,27 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "c935ffa5555e5570eb306bfd434a10a20a81f979",
-  "headSha": "bfd5cf69b0e3726eb250924ad27408cbecb0bad2",
-  "treeSha": "49d776f60b2a52ba15c5fc23c0c7b911da811663",
+  "baseSha": "daab33b784076dcc454bd8fd7a2a61629c793c82",
+  "headSha": "6685d34ed636e9b1cefe0940bb90513e3e98f443",
+  "treeSha": "6c27056a172e1fb04604156325cf014fec521b3b",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "6898b537212af029f02ea9de048f6b8cc7610ed741b870b766859d122d5b2c39",
+      "sha256": "7ee4fe0ffc3497dfd42bfc460b05cb3ef63418706b15ca962acdb43e56298904",
       "sizeBytes": 7848
     },
     {
       "path": "gui/src/components/apikeys-workspace/ApiKeysWorkspace.tsx",
       "status": "modified",
-      "sha256": "0feb5415f9d9f80e9738b9f5a2eb35d3be2f70aa44154dc1a39dd08816586325",
-      "sizeBytes": 14080
+      "sha256": "d0010b02e0f2aa183cb64c649b3ddca8c135a0acfe0a03d4cf0f30f9a5c3d768",
+      "sizeBytes": 14150
     },
     {
       "path": "gui/src/components/apikeys-workspace/KeyPolicyEditor.tsx",
       "status": "added",
-      "sha256": "ca45f047f90f42d6ef17aa74676807a9eee62697640863b1c00d999cb8974ec7",
-      "sizeBytes": 4302
+      "sha256": "c0abc5e7a544ecab0fe81c69f44ffc0dcab439209879b1783beba386ed6e7952",
+      "sizeBytes": 4495
     },
     {
       "path": "gui/src/i18n/en.ts",
@@ -33,8 +33,8 @@
     {
       "path": "gui/src/pages/api-keys-copy-helpers.tsx",
       "status": "added",
-      "sha256": "823a380bea5a923c66dfcb15ce3c4b3131a1dd299bf6282dce161073709fc889",
-      "sizeBytes": 4240
+      "sha256": "b576d2f12fa30393569666fa5a442a1bff74705ad1b3b0a2fe71696608f54c96",
+      "sizeBytes": 4975
     },
     {
       "path": "gui/src/pages/api-keys-panels.tsx",
@@ -81,8 +81,8 @@
     {
       "path": "src/cli/access.ts",
       "status": "modified",
-      "sha256": "b21ecc605661a236128768b31c565d179904136e1b72abdeaa009f90f994c547",
-      "sizeBytes": 9923
+      "sha256": "1c8a43a62ec6b3d56f544eb3835ac47bf05b8a537c4f1fdcc0cff35bc0ed4752",
+      "sizeBytes": 10221
     },
     {
       "path": "src/server/api-key-admission.ts",
@@ -99,8 +99,8 @@
     {
       "path": "src/server/auth-cors.ts",
       "status": "modified",
-      "sha256": "c98b3667cb31582fbc3319955c7e4f06be75a73322fd5dba86d3b409a7e2b473",
-      "sizeBytes": 25062
+      "sha256": "6e356af2ba3fe3b0985a77965acd639e71c42bd4e0f085712423b6899d94296b",
+      "sizeBytes": 24520
     },
     {
       "path": "src/server/bootstrap/data-plane-routes.ts",
@@ -123,14 +123,14 @@
     {
       "path": "src/server/bootstrap/ws-upgrade-routes.ts",
       "status": "modified",
-      "sha256": "c862a91d422065e16385182e53588bac81e24872f577bf238c6165ec60e72243",
-      "sizeBytes": 5017
+      "sha256": "492ba365c2d73596e7e5e4e621b1564dc90b5a0367869f8938850bf0ccec1fb1",
+      "sizeBytes": 5130
     },
     {
       "path": "src/server/index.ts",
       "status": "modified",
-      "sha256": "d0e916b46f667ba5e9fecbf794af2f87c98087f266b84723b99c54676ba4601f",
-      "sizeBytes": 13633
+      "sha256": "ffe0b77bd3c835dd5f7586977f467cbddff5994f2debd4de50851dee196481f9",
+      "sizeBytes": 15398
     },
     {
       "path": "src/server/management-rbac.ts",
@@ -141,8 +141,8 @@
     {
       "path": "src/server/management/api-key-routes.ts",
       "status": "added",
-      "sha256": "760482221151ef8b93112764392d2b01996805c9ff2aa7eeedef93048eb30cd5",
-      "sizeBytes": 5350
+      "sha256": "40e2c9d305f7800a1aa5a25585a6eb1821a74880b1b9069cc73f3f3bebf6deca",
+      "sizeBytes": 5673
     },
     {
       "path": "src/server/management/oauth-account-routes.ts",
@@ -171,8 +171,8 @@
     {
       "path": "src/server/ws-bridge.ts",
       "status": "modified",
-      "sha256": "f18bba2e61e73aeafdcf3f774ad2796f467085d68912156c4444a0ab98081a2d",
-      "sizeBytes": 12900
+      "sha256": "1826f9f7c2499cf9feb87963d9a93ae979819093b14e68608e7a17766d187f64",
+      "sizeBytes": 13037
     },
     {
       "path": "src/server/ws-prefix.ts",
