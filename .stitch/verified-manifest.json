@@ -2,14 +2,14 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "daab33b784076dcc454bd8fd7a2a61629c793c82",
-  "headSha": "fa8e9de31b598d49d26f92c3edf44f3474d44651",
-  "treeSha": "eb4d3110b8f9e108b90ea53a8daa92e4afdb3320",
+  "baseSha": "3af1cf3afdc7325ebf74c14fc288488f22636c82",
+  "headSha": "53d359e237a34e62fe1f166a7a6b6c7565b81139",
+  "treeSha": "28a384d1252d760ee7f234a6897b2d5089a1402a",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "2cb6e1a2f6a97fad12d232c7ecabe0fc36cf1ad2e0dd65df443d77f6417d8fb9",
+      "sha256": "f592b1b9a5aab0c2f7e5be5cbc8e39c47e41217c27eeef7d98549e0a414d56ef",
       "sizeBytes": 7848
     },
     {
@@ -231,8 +231,8 @@
     {
       "path": "gui/src/i18n/en.ts",
       "status": "modified",
-      "sha256": "77ae83c093f100481c8319c0c141eacb2db166f23ad3fa58bc6baad266117e8a",
-      "sizeBytes": 120694
+      "sha256": "f4efafeb9f1cbb8015aef52d89021d3f9733c6464277e8f3161910b620c2731b",
+      "sizeBytes": 121749
     },
     {
       "path": "gui/src/i18n/nl.ts",
