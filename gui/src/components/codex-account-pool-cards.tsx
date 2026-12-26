@@ -245,6 +245,7 @@ export function CodexAccountPoolReauthBanner({
   onReauth: () => void;
 }) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   return (
     <div
       className="notice-warn"
@@ -264,6 +265,9 @@ export function CodexAccountPoolReauthBanner({
         type="button"
         className="btn btn-primary btn-sm"
         onClick={onReauth}
+        disabled={!ownerGate.allowed}
+        aria-disabled={!ownerGate.allowed || undefined}
+        title={ownerGate.reason ?? t("codexAuth.reauthenticate")}
       >
         {t("codexAuth.reauthenticate")}
       </button>

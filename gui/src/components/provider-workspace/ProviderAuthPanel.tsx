@@ -701,8 +701,9 @@ export default function ProviderAuthPanel({
                           className="btn btn-ghost btn-sm pwi-auth-row-remove"
                           aria-label={`${t("common.remove")} — ${label}`}
                           title={
-                            ownerGate.reason ??
-                            `${t("common.remove")} — ${label}`
+                            ownerGate.reason
+                              ? `${t("common.remove")} — ${label} · ${ownerGate.reason}`
+                              : `${t("common.remove")} — ${label}`
                           }
                           disabled={
                             Boolean(switchingAccountId) || ownerGate.disabled

@@ -286,7 +286,10 @@ export default function CodexAccountPool({
     );
   };
 
+  const resetCreditRequestRef = useRef(0);
+
   const openResetPopup = async (account: CodexAccountEntry) => {
+    const requestId = ++resetCreditRequestRef.current;
     setResetPopup(account);
     setResetConfirm(false);
     setCreditDetails(null);
@@ -298,6 +301,7 @@ export default function CodexAccountPool({
       const data = await readJsonIfOk<{
         credits?: { granted_at: string; expires_at: string }[];
       }>(resp);
+      if (requestId !== resetCreditRequestRef.current) return;
       if (data) {
         const sorted = (data.credits ?? []).sort(
           (a, b) =>
@@ -308,7 +312,9 @@ export default function CodexAccountPool({
     } catch {
       /* detail fetch is non-blocking */
     } finally {
-      setCreditDetailsLoading(false);
+      if (requestId === resetCreditRequestRef.current) {
+        setCreditDetailsLoading(false);
+      }
     }
   };
 

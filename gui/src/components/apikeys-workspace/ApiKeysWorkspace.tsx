@@ -27,7 +27,7 @@ import {
 
 export interface ApiKeysWorkspaceProps {
   keys: ApiKeyEntry[];
-  keysLoading: boolean;
+  isKeysLoading: boolean;
   keysLoadFailed: boolean;
   endpoints: ApiEndpointInfo;
   claudeCodeEnabled: boolean;
@@ -62,7 +62,7 @@ export interface ApiKeysWorkspaceProps {
 
 export default function ApiKeysWorkspace({
   keys,
-  keysLoading,
+  isKeysLoading,
   keysLoadFailed,
   endpoints,
   claudeCodeEnabled,
@@ -139,7 +139,7 @@ export default function ApiKeysWorkspace({
         <aside className="apikeys-workspace-rail" aria-label={t("api.title")}>
           <div className="apikeys-workspace-rail-header">
             <span className="apikeys-workspace-rail-title">
-              {keysLoading
+              {isKeysLoading
                 ? t("api.activeKeysLoading")
                 : t("api.activeKeys", { count: keys.length })}
             </span>
@@ -155,7 +155,7 @@ export default function ApiKeysWorkspace({
                 {t("api.workspace.overview")}
               </span>
             </button>
-            {keysLoading ? (
+            {isKeysLoading ? (
               <span className="apikeys-workspace-rail-empty">
                 {t("common.loading")}
               </span>
@@ -344,7 +344,7 @@ export default function ApiKeysWorkspace({
                 <ApiKeysManagePanel
                   keys={keys}
                   status={{
-                    keysLoading,
+                    isKeysLoading,
                     keysLoadFailed,
                     creating,
                     copied,

@@ -37,7 +37,7 @@ export function ApiKeysManagePanel({
 }: {
   keys: ApiKeyEntry[];
   status: {
-    keysLoading?: boolean;
+    isKeysLoading?: boolean;
     keysLoadFailed: boolean;
     creating: boolean;
     copied: boolean;
@@ -60,7 +60,7 @@ export function ApiKeysManagePanel({
 }) {
   const { t } = useI18n();
   const ownerGate = useRoleGate("owner");
-  const isKeysLoading = status.keysLoading ?? false;
+  const isKeysLoading = status.isKeysLoading ?? false;
   const hasKeysLoadFailed = status.keysLoadFailed;
   const isCreating = status.creating;
   const isCopied = status.copied;

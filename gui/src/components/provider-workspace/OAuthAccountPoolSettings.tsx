@@ -275,8 +275,14 @@ export default function OAuthAccountPoolSettings({
                 aria-label={t("oauthPool.thresholdAria")}
                 onChange={(event) => setDraft(event.target.value)}
                 onBlur={() => {
-                  const parsed = Number(draft);
-                  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
+                  const trimmed = draft.trim();
+                  const parsed = Number(trimmed);
+                  if (
+                    trimmed === "" ||
+                    !Number.isInteger(parsed) ||
+                    parsed < 0 ||
+                    parsed > 100
+                  ) {
                     setDraft(String(threshold));
                     setError(t("oauthPool.thresholdInvalid"));
                     return;

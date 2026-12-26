@@ -203,7 +203,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   const {
     accountSets,
     accountLoadStates,
-    switchingAccount,
+    switchingAccounts,
     keyPools,
     fetchAccountSets,
     switchAccount,
@@ -480,11 +480,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
                 accountLoadStates[item.name] ??
                 (item.authMode === "oauth" ? "idle" : "ready")
               }
-              switchingAccountId={
-                switchingAccount?.provider === item.name
-                  ? switchingAccount.accountId
-                  : null
-              }
+              switchingAccountId={switchingAccounts[item.name] ?? null}
               busyProvider={busy}
               loginHint={loginInfo}
               authHandlers={{

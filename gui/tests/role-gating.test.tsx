@@ -77,6 +77,8 @@ function RoleProbe() {
   );
 }
 
+const noop = () => undefined;
+
 describe("RoleProvider, RoleGate, and useCanPerform", () => {
   test("enforces tier hierarchy and defaults to unrestricted when role is null", async () => {
     const cases: [ManagementRole | null, string][] = [
@@ -158,7 +160,7 @@ describe("Component role gating and 403 decoding", () => {
         root.render(
           <LanguageProvider>
             <RoleProvider role={role}>
-              <DangerZone apiBase="" onStopped={() => {}} />
+              <DangerZone apiBase="" onStopped={noop} />
             </RoleProvider>
           </LanguageProvider>,
         );
@@ -295,7 +297,7 @@ describe("Component role gating and 403 decoding", () => {
       root.render(
         <LanguageProvider>
           <RoleProvider role="viewer">
-            <ResponseCachePanel apiBase="" onCleared={() => {}} />
+            <ResponseCachePanel apiBase="" onCleared={noop} />
           </RoleProvider>
         </LanguageProvider>,
       );
@@ -313,7 +315,7 @@ describe("Component role gating and 403 decoding", () => {
       root.render(
         <LanguageProvider>
           <RoleProvider role="operator">
-            <ResponseCachePanel apiBase="" onCleared={() => {}} />
+            <ResponseCachePanel apiBase="" onCleared={noop} />
           </RoleProvider>
         </LanguageProvider>,
       );

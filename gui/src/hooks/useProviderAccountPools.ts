@@ -67,19 +67,16 @@ export function useProviderAccountPools(deps: {
   const [accountLoadStates, setAccountLoadStates] = useState<
     Record<string, AccountLoadState>
   >({});
-  const [switchingAccount, setSwitchingAccount] = useState<{
-    provider: string;
-    accountId: string;
-  } | null>(null);
+  const [switchingAccounts, setSwitchingAccounts] = useState<
+    Record<string, string>
+  >({});
   const [openAccounts, setOpenAccounts] = useState<Record<string, boolean>>({});
   const [keyPools, setKeyPools] = useState<Record<string, ApiKeyEntry[]>>({});
   const [addingKeyFor, setAddingKeyFor] = useState<string | null>(null);
   const [newKeyValue, setNewKeyValue] = useState("");
   const accountRequestGenerationRef = useRef<Record<string, number>>({});
-  const switchingAccountRef = useRef<{
-    provider: string;
-    accountId: string;
-  } | null>(null);
+  const keyRequestGenerationRef = useRef<Record<string, number>>({});
+  const switchingAccountRef = useRef<Record<string, string>>({});
 
   const fetchAccountSets = useCallback(
     async (providers: string[]) => {
@@ -174,8 +171,12 @@ export function useProviderAccountPools(deps: {
 
   const fetchKeyPools = useCallback(
     async (providers: string[]) => {
+      const uniqueProviders = [...new Set(providers)];
       const entries = await Promise.all(
-        providers.map(async (name) => {
+        uniqueProviders.map(async (name) => {
+          const generation =
+            (keyRequestGenerationRef.current[name] ?? 0) + 1;
+          keyRequestGenerationRef.current[name] = generation;
           const data = (await fetch(
             `${apiBase}/api/providers/keys?name=${encodeURIComponent(name)}`,
           )
@@ -184,20 +185,34 @@ export function useProviderAccountPools(deps: {
               return r.json();
             })
             .catch(() => null)) as { keys?: ApiKeyEntry[] } | null;
-          return [name, data?.keys ?? []] as const;
+          return [name, generation, data?.keys ?? null] as const;
         }),
       );
-      setKeyPools(Object.fromEntries(entries));
+      if (!aliveRef.current) return;
+      setKeyPools((current) => {
+        const next = { ...current };
+        for (const [name, generation, keys] of entries) {
+          if (keyRequestGenerationRef.current[name] !== generation) continue;
+          if (keys !== null) next[name] = keys;
+        }
+        return next;
+      });
     },
-    [apiBase],
+    [aliveRef, apiBase],
   );
 
   const switchAccount = async (provider: string, account: OAuthAccount) => {
-    if (account.active || account.needsReauth || switchingAccountRef.current)
+    if (
+      account.active ||
+      account.needsReauth ||
+      switchingAccountRef.current[provider]
+    )
       return;
-    const target = { provider, accountId: account.id };
-    switchingAccountRef.current = target;
-    setSwitchingAccount(target);
+    switchingAccountRef.current[provider] = account.id;
+    setSwitchingAccounts((current) => ({
+      ...current,
+      [provider]: account.id,
+    }));
     const label = oauthAccountDisplayLabel(
       accountSets[provider]?.accounts ?? [account],
       account,
@@ -226,12 +241,16 @@ export function useProviderAccountPools(deps: {
     } catch {
       notify(t("prov.accountSwitchFail"), false);
     } finally {
-      if (
-        switchingAccountRef.current?.provider === target.provider &&
-        switchingAccountRef.current.accountId === target.accountId
-      ) {
-        switchingAccountRef.current = null;
-        if (aliveRef.current) setSwitchingAccount(null);
+      if (switchingAccountRef.current[provider] === account.id) {
+        delete switchingAccountRef.current[provider];
+        if (aliveRef.current) {
+          setSwitchingAccounts((current) => {
+            if (current[provider] !== account.id) return current;
+            const next = { ...current };
+            delete next[provider];
+            return next;
+          });
+        }
       }
     }
   };
@@ -447,14 +466,14 @@ export function useProviderAccountPools(deps: {
   return {
     accountSets,
     accountLoadStates,
-    switchingAccount,
+    switchingAccounts,
     openAccounts,
     keyPools,
     addingKeyFor,
     newKeyValue,
     setAccountSets,
     setAccountLoadStates,
-    setSwitchingAccount,
+    setSwitchingAccounts,
     setOpenAccounts,
     setKeyPools,
     setAddingKeyFor,

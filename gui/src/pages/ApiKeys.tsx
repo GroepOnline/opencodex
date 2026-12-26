@@ -129,7 +129,7 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
   const [claudeCodeEnabled, setClaudeCodeEnabled] = useState(
     () => cachedKeys?.claudeCodeEnabled ?? true,
   );
-  const [keysLoading, setKeysLoading] = useState(() => !cachedKeys);
+  const [isKeysLoading, setKeysLoading] = useState(() => !cachedKeys);
   const [keysLoadFailed, setKeysLoadFailed] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [models, setModels] = useState<ExternalModelRow[]>(
@@ -418,7 +418,7 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
 
       <ApiKeysWorkspace
         keys={keys}
-        keysLoading={keysLoading}
+        isKeysLoading={isKeysLoading}
         keysLoadFailed={keysLoadFailed}
         endpoints={endpoints}
         claudeCodeEnabled={claudeCodeEnabled}
