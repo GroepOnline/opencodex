@@ -454,9 +454,8 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
         FAKE_RELEASE_LOG: logPath,
         FAKE_GIT_STATE: statePath,
         FAKE_FULL_CI_FAILS: scenario.fullCiFails ? "1" : "0",
-        FAKE_NATIVE_PR_CI_REQUIRES_APPROVAL: scenario.isNativePrCiApprovalRequired
-          ? "1"
-          : "0",
+        FAKE_NATIVE_PR_CI_REQUIRES_APPROVAL:
+          scenario.isNativePrCiApprovalRequired ? "1" : "0",
         FAKE_FRESH_CI_FAILS_AFTER_STALE_SUCCESS:
           scenario.freshCiFailsAfterStaleSuccess ? "1" : "0",
         FAKE_GIT_BRANCH: scenario.branch ?? "main",
