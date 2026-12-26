@@ -14,6 +14,7 @@ import {
   type ModelTestState,
 } from "./api-keys-utils";
 import { DataList, DataRow } from "../components/primitives/data-list";
+import { LoadErrorState } from "../components/primitives/load-error-state";
 import { ApiKeyCreatePolicyFields } from "./api-keys-policy-fields";
 import { CopyableExample, EndpointUrl } from "./api-keys-copy-helpers";
 
@@ -265,6 +266,9 @@ export function ApiKeysModelsPanel({
   filteredModels,
   modelsLoading,
   modelsLoadFailed,
+  modelsLoadError,
+  isModelsRetrying = false,
+  onRetryModels,
   modelQuery,
   copiedModelId,
   modelTests,
@@ -278,6 +282,9 @@ export function ApiKeysModelsPanel({
   filteredModels: ExternalModelRow[];
   modelsLoading: boolean;
   modelsLoadFailed: boolean;
+  modelsLoadError?: string | null;
+  isModelsRetrying?: boolean;
+  onRetryModels?: () => void;
   modelQuery: string;
   copiedModelId: string | null;
   modelTests: Record<string, { state: ModelTestState; detail?: string }>;
@@ -306,18 +313,25 @@ export function ApiKeysModelsPanel({
         placeholder={t("api.modelsSearch")}
         aria-label={t("api.modelsSearch")}
       />
-      {modelsLoading ? (
+      {modelsLoadFailed && (
+        <LoadErrorState
+          variant="inline"
+          title={t("api.modelsLoadFailed")}
+          detail={modelsLoadError}
+          isRetrying={isModelsRetrying}
+          onRetry={onRetryModels}
+        />
+      )}
+      {modelsLoading && !modelsLoadFailed ? (
         <p className="muted small" style={{ marginTop: "0.75rem" }}>
           {t("api.modelsLoading")}
         </p>
-      ) : modelsLoadFailed ? (
-        <p className="muted small" style={{ marginTop: "0.75rem" }}>
-          {t("api.modelsLoadFailed")}
-        </p>
       ) : filteredModels.length === 0 ? (
-        <p className="muted small" style={{ marginTop: "0.75rem" }}>
-          {t("api.modelsEmpty")}
-        </p>
+        !modelsLoadFailed && (
+          <p className="muted small" style={{ marginTop: "0.75rem" }}>
+            {t("api.modelsEmpty")}
+          </p>
+        )
       ) : (
         <div className="api-models-scroll">
           <table className="tbl">
@@ -401,12 +415,13 @@ export function ApiKeysModelsPanel({
 
 export function ApiKeysUsagePanel({
   endpoints,
-  claudeCodeEnabled,
+  isClaudeCodeEnabled,
 }: {
   endpoints: ApiEndpointInfo;
-  claudeCodeEnabled: boolean;
+  isClaudeCodeEnabled: boolean;
 }) {
   const { t } = useI18n();
+  const claudeCodeEnabled = isClaudeCodeEnabled;
   const sampleInput = JSON.stringify(t("api.usageSampleInput"));
 
   const chatExample = `curl ${endpoints.chatCompletions} \\

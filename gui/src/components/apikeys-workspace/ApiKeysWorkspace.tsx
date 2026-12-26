@@ -29,6 +29,9 @@ export interface ApiKeysWorkspaceProps {
   keys: ApiKeyEntry[];
   isKeysLoading: boolean;
   keysLoadFailed: boolean;
+  keysLoadError?: string | null;
+  isKeysRetrying?: boolean;
+  onRetryKeys?: () => void;
   endpoints: ApiEndpointInfo;
   claudeCodeEnabled: boolean;
   localeTag?: string;
@@ -40,6 +43,9 @@ export interface ApiKeysWorkspaceProps {
   filteredModels: ExternalModelRow[];
   modelsLoading: boolean;
   modelsLoadFailed: boolean;
+  modelsLoadError?: string | null;
+  isModelsRetrying?: boolean;
+  onRetryModels?: () => void;
   modelQuery: string;
   copiedModelId: string | null;
   modelTests: Record<string, { state: ModelTestState; detail?: string }>;
@@ -64,6 +70,9 @@ export default function ApiKeysWorkspace({
   keys,
   isKeysLoading,
   keysLoadFailed,
+  keysLoadError,
+  isKeysRetrying = false,
+  onRetryKeys,
   endpoints,
   claudeCodeEnabled,
   localeTag,
@@ -75,6 +84,9 @@ export default function ApiKeysWorkspace({
   filteredModels,
   modelsLoading,
   modelsLoadFailed,
+  modelsLoadError,
+  isModelsRetrying = false,
+  onRetryModels,
   modelQuery,
   copiedModelId,
   modelTests,
@@ -160,11 +172,31 @@ export default function ApiKeysWorkspace({
                 {t("common.loading")}
               </span>
             ) : keys.length === 0 ? (
-              <span className="apikeys-workspace-rail-empty">
-                {keysLoadFailed
-                  ? t("api.keysLoadFailed")
-                  : t("api.workspace.noKeysHint")}
-              </span>
+              keysLoadFailed ? (
+                <div className="apikeys-workspace-rail-empty" role="alert">
+                  <span>{t("api.keysLoadFailed")}</span>
+                  {keysLoadError &&
+                    keysLoadError !== t("api.keysLoadFailed") && (
+                      <span className="apikeys-workspace-rail-meta">
+                        {keysLoadError}
+                      </span>
+                    )}
+                  {onRetryKeys && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={isKeysRetrying}
+                      onClick={onRetryKeys}
+                    >
+                      {t("common.retry")}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <span className="apikeys-workspace-rail-empty">
+                  {t("api.workspace.noKeysHint")}
+                </span>
+              )
             ) : (
               keys.map((k) => (
                 <button
@@ -370,7 +402,7 @@ export default function ApiKeysWorkspace({
                 />
                 <ApiKeysUsagePanel
                   endpoints={endpoints}
-                  claudeCodeEnabled={claudeCodeEnabled}
+                  isClaudeCodeEnabled={claudeCodeEnabled}
                 />
               </div>
               <div className="awi-overview-right">
@@ -378,6 +410,9 @@ export default function ApiKeysWorkspace({
                   filteredModels={filteredModels}
                   modelsLoading={modelsLoading}
                   modelsLoadFailed={modelsLoadFailed}
+                  modelsLoadError={modelsLoadError}
+                  isModelsRetrying={isModelsRetrying}
+                  onRetryModels={onRetryModels}
                   modelQuery={modelQuery}
                   copiedModelId={copiedModelId}
                   modelTests={modelTests}

@@ -17,11 +17,14 @@ import {
   readSessionListCache,
   writeSessionListCache,
 } from "../session-list-cache";
-import { Notice } from "../ui";
 import {
+  extractErrorMessage,
   formatInsufficientRoleMessage,
   parseInsufficientRoleBody,
+  readJsonOrThrow,
 } from "../fetch-json";
+import { LoadErrorState } from "../components/primitives/load-error-state";
+import { Notice } from "../ui";
 import { useT } from "../i18n/shared";
 
 type ProviderOption = {
@@ -77,17 +80,55 @@ function CombosWorkspaceShell({ children }: { children: ReactNode }) {
   return <div className="combos-workspace-shell ocx-page-root">{children}</div>;
 }
 
+async function fetchComboEndpoint<T>(
+  url: string,
+  endpoint: string,
+): Promise<T | undefined> {
+  try {
+    const res = await fetch(url);
+    return await readJsonOrThrow<T>(res);
+  } catch (error) {
+    const detail = extractErrorMessage(error);
+    throw new Error(detail ? `${endpoint}: ${detail}` : endpoint, {
+      cause: error,
+    });
+  }
+}
+
 function CombosWorkspaceBanner({
   status,
-  ok,
+  isStatusOk,
+  loadError,
+  isRetrying,
+  onRetry,
 }: {
   status: string;
-  ok: boolean;
+  isStatusOk: boolean;
+  loadError: string | null;
+  isRetrying: boolean;
+  onRetry: () => void;
 }) {
-  if (!status) return null;
+  const t = useT();
+  if (!loadError && !status) return null;
   return (
     <div className="combos-workspace-shell-banner">
-      <Notice tone={ok ? "ok" : "err"}>{status}</Notice>
+      {loadError && (
+        <LoadErrorState
+          variant="inline"
+          title={t("cws.loadFailed")}
+          detail={loadError}
+          isRetrying={isRetrying}
+          onRetry={onRetry}
+        />
+      )}
+      {status &&
+        (isStatusOk ? (
+          <Notice tone="ok">{status}</Notice>
+        ) : (
+          <Notice tone="err" role="alert">
+            {status}
+          </Notice>
+        ))}
     </div>
   );
 }
@@ -126,10 +167,14 @@ export default function Combos({ apiBase }: { apiBase: string }) {
     ReadonlySet<string>
   >(() => new Set(seedCombos(cacheKey)?.cataloguedComboIds ?? []));
   const [loading, setLoading] = useState(() => !seedCombos(cacheKey));
+  const [fetching, setFetching] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [statusOk, setStatusOk] = useState(false);
   const [adding, setAdding] = useState(false);
   const hasCacheRef = useRef(Boolean(seedCombos(cacheKey)));
+  const loadGenerationRef = useRef(0);
+  const inFlightRef = useRef(0);
 
   const notify = (msg: string, ok: boolean) => {
     setStatus(msg);
@@ -147,27 +192,62 @@ export default function Combos({ apiBase }: { apiBase: string }) {
   }, [status, statusOk]);
 
   const fetchAll = useCallback(
-    async (opts?: { notifyOnFail?: boolean }) => {
+    async (opts?: { isNotifyOnFail?: boolean }) => {
       // Soft refresh: keep last-good workspace painted while revalidating.
+      const generation = ++loadGenerationRef.current;
+      inFlightRef.current += 1;
+      setFetching(true);
       if (!hasCacheRef.current) setLoading(true);
       try {
-        const [combosRes, configRes, modelsRes] = await Promise.all([
-          fetch(`${apiBase}/api/combos`),
-          fetch(`${apiBase}/api/config`),
-          fetch(`${apiBase}/api/models`),
-        ]);
-        if (!combosRes.ok || !configRes.ok || !modelsRes.ok) {
-          throw new Error("combo workspace load failed");
+        const [combosResult, configResult, modelsResult] =
+          await Promise.allSettled([
+            fetchComboEndpoint<unknown>(`${apiBase}/api/combos`, "/api/combos"),
+            fetchComboEndpoint<ConfigDto>(
+              `${apiBase}/api/config`,
+              "/api/config",
+            ),
+            fetchComboEndpoint<unknown>(`${apiBase}/api/models`, "/api/models"),
+          ]);
+        if (generation !== loadGenerationRef.current) return;
+        const failures = [combosResult, configResult, modelsResult]
+          .filter((r): r is PromiseRejectedResult => r.status === "rejected")
+          .map((r) => extractErrorMessage(r.reason))
+          .filter((msg) => msg.length > 0);
+        if (failures.length > 0) {
+          throw new Error(failures.join("; "));
         }
-        const combosJson = await combosRes.json();
-        const configJson = (await configRes.json()) as ConfigDto;
+        const combosJson = (combosResult as PromiseFulfilledResult<unknown>)
+          .value;
+        if (!combosJson || typeof combosJson !== "object") {
+          throw new Error("/api/combos: empty response");
+        }
+        const configValue = (
+          configResult as PromiseFulfilledResult<ConfigDto | undefined>
+        ).value;
+        if (
+          !configValue ||
+          typeof configValue !== "object" ||
+          Array.isArray(configValue)
+        ) {
+          throw new Error("/api/config: empty response");
+        }
+        const configJson = configValue as ConfigDto;
         // /api/models returns a bare array (not { models: [...] }).
-        const modelsRaw = (await modelsRes.json()) as unknown;
+        const modelsRaw = (modelsResult as PromiseFulfilledResult<unknown>)
+          .value;
+        if (
+          !Array.isArray(modelsRaw) &&
+          !(
+            modelsRaw &&
+            typeof modelsRaw === "object" &&
+            Array.isArray((modelsRaw as { models?: unknown }).models)
+          )
+        ) {
+          throw new Error("/api/models: empty response");
+        }
         const modelRows = Array.isArray(modelsRaw)
           ? modelsRaw
-          : Array.isArray((modelsRaw as { models?: unknown })?.models)
-            ? (modelsRaw as { models: unknown[] }).models
-            : [];
+          : (modelsRaw as { models: unknown[] }).models;
 
         const nextCombos = parseComboList(combosJson);
         setCombos(nextCombos);
@@ -238,6 +318,7 @@ export default function Combos({ apiBase }: { apiBase: string }) {
         }
 
         setModels(fromApi);
+        setLoadError(null);
         hasCacheRef.current = true;
         writeSessionListCache(cacheKey, {
           combos: nextCombos,
@@ -245,11 +326,17 @@ export default function Combos({ apiBase }: { apiBase: string }) {
           models: fromApi,
           cataloguedComboIds: [...catalogued],
         } satisfies CachedCombosPage);
-      } catch {
-        if (!hasCacheRef.current || opts?.notifyOnFail)
-          notify(t("cws.loadFailed"), false);
+      } catch (error) {
+        if (generation !== loadGenerationRef.current) return;
+        if (!hasCacheRef.current || opts?.isNotifyOnFail) {
+          setLoadError(extractErrorMessage(error, t("cws.loadFailed")));
+        }
       } finally {
-        setLoading(false);
+        inFlightRef.current = Math.max(0, inFlightRef.current - 1);
+        if (inFlightRef.current === 0) {
+          setLoading(false);
+          setFetching(false);
+        }
       }
     },
     [apiBase, cacheKey, t],
@@ -347,10 +434,18 @@ export default function Combos({ apiBase }: { apiBase: string }) {
   // Cold start only — cached empty lists paint the workspace immediately. `loading`
   // already encodes that: it initializes to !seedCombos(cacheKey) and a refresh only
   // sets it when the cache is empty, so reading the ref during render was redundant.
-  if (loading) {
+  if (loading && (!loadError || fetching)) {
     return (
       <CombosWorkspaceShell>
-        <CombosWorkspaceBanner status={status} ok={statusOk} />
+        <CombosWorkspaceBanner
+          status={status}
+          isStatusOk={statusOk}
+          loadError={loadError}
+          isRetrying={fetching}
+          onRetry={() => {
+            void fetchAll({ isNotifyOnFail: true });
+          }}
+        />
         <CombosWorkspaceLoadingStatus
           status={status}
           loadingLabel={t("cws.loading")}
@@ -361,7 +456,15 @@ export default function Combos({ apiBase }: { apiBase: string }) {
 
   return (
     <CombosWorkspaceShell>
-      <CombosWorkspaceBanner status={status} ok={statusOk} />
+      <CombosWorkspaceBanner
+        status={status}
+        isStatusOk={statusOk}
+        loadError={loadError}
+        isRetrying={fetching}
+        onRetry={() => {
+          void fetchAll({ isNotifyOnFail: true });
+        }}
+      />
       <CombosWorkspaceBody>
         <ComboWorkspace
           combos={combos}
@@ -370,7 +473,7 @@ export default function Combos({ apiBase }: { apiBase: string }) {
           cataloguedComboIds={cataloguedComboIds}
           loading={loading}
           onRefresh={() => {
-            void fetchAll({ notifyOnFail: true });
+            void fetchAll({ isNotifyOnFail: true });
           }}
           onSave={saveCombo}
           onRemove={removeCombo}

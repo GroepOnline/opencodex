@@ -112,7 +112,7 @@ export function resolveMutationErrorMessage(
   if (isInsufficientRoleError(error)) {
     return formatInsufficientRoleMessage(error.requiredRole, error.role, t);
   }
-  return fallback;
+  return extractErrorMessage(error, fallback);
 }
 
 /**
@@ -178,12 +178,53 @@ function errorMessageFromBody(
   return fallback;
 }
 
+function defaultHttpFallback(
+  res: Pick<Response, "status" | "statusText">,
+): string {
+  const statusText =
+    typeof res.statusText === "string" ? res.statusText.trim() : "";
+  return statusText ? `HTTP ${res.status} ${statusText}` : `HTTP ${res.status}`;
+}
+
+const SECRET_PATTERNS: RegExp[] = [
+  /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi,
+  /\bocx_[A-Za-z0-9_-]{4,}/g,
+  /\bsk-[A-Za-z0-9_-]{8,}/g,
+];
+
+/**
+ * Extract a concise, user-safe diagnostic line from a thrown error or string.
+ * Strips raw multiline stack traces and redacts obvious credential tokens.
+ */
+export function extractErrorMessage(error: unknown, fallback = ""): string {
+  const raw =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "";
+  const firstLine =
+    raw
+      .split(/\r\n|[\n\r\u2028\u2029]/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) ?? "";
+  if (!firstLine) return fallback;
+  let sanitized = firstLine;
+  for (const pattern of SECRET_PATTERNS) {
+    sanitized = sanitized.replace(pattern, "[redacted]");
+  }
+  const trimmed = sanitized.trim();
+  if (!trimmed) return fallback;
+  return trimmed.length > 240 ? `${trimmed.slice(0, 237)}...` : trimmed;
+}
+
 export async function readJsonOrThrow<T>(
   res: Response,
-  fallbackMessage = `HTTP ${res.status}`,
+  fallbackMessage?: string,
 ): Promise<T | undefined> {
   if (!res.ok) {
-    let message = fallbackMessage;
+    const resolvedFallback = fallbackMessage ?? defaultHttpFallback(res);
+    let message = resolvedFallback;
     let roleError: InsufficientRoleError | null = null;
     try {
       const errBody = (await res.json()) as {
@@ -195,13 +236,13 @@ export async function readJsonOrThrow<T>(
       };
       roleError = parseInsufficientRoleBody(res.status, errBody);
       if (!roleError) {
-        message = errorMessageFromBody(errBody, fallbackMessage);
+        message = errorMessageFromBody(errBody, resolvedFallback);
       }
     } catch {
       // non-JSON error bodies keep the fallback message
     }
     if (roleError) throw roleError;
-    throw new Error(message);
+    throw new Error(extractErrorMessage(message, resolvedFallback));
   }
   return readJsonBody<T>(res);
 }

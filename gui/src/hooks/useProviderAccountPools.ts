@@ -174,8 +174,7 @@ export function useProviderAccountPools(deps: {
       const uniqueProviders = [...new Set(providers)];
       const entries = await Promise.all(
         uniqueProviders.map(async (name) => {
-          const generation =
-            (keyRequestGenerationRef.current[name] ?? 0) + 1;
+          const generation = (keyRequestGenerationRef.current[name] ?? 0) + 1;
           keyRequestGenerationRef.current[name] = generation;
           const data = (await fetch(
             `${apiBase}/api/providers/keys?name=${encodeURIComponent(name)}`,

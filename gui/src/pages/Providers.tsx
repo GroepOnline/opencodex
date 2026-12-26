@@ -17,12 +17,14 @@ import {
   OpenAiEnableError,
 } from "../provider-payload";
 import { oauthTosRisk } from "../oauth-tos-risk";
-import { Notice } from "../ui";
 import { IconPlus } from "../icons";
 import { useT } from "../i18n/shared";
 import { useRoleGate } from "../role-context";
 import { PageHeader } from "../components/primitives/page-header";
-import { Spinner } from "../components/primitives/spinner";
+import {
+  ProvidersBootFallback,
+  ProvidersStatusBanner,
+} from "./providers-boot-fallback";
 import { formatProviderDisplayName } from "../provider-icons";
 import { useProviderAccountPools } from "../hooks/useProviderAccountPools";
 import { useCodexAccountPool } from "../hooks/useCodexAccountPool";
@@ -65,6 +67,8 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   const [adding, setAdding] = useState(false);
   const [status, setStatus] = useState("");
   const [statusOk, setStatusOk] = useState(false);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [configFetching, setConfigFetching] = useState(false);
   const [oauthProviders, setOauthProviders] = useState<string[]>([]);
   const [oauthStatus, setOauthStatus] = useState<
     Record<string, import("./providers-shared").OAuthStatus>
@@ -142,6 +146,8 @@ export default function Providers({ apiBase }: { apiBase: string }) {
     setOauthStatus,
     setAvailability,
     notify,
+    onConfigError: setConfigError,
+    onConfigLoadingChange: setConfigFetching,
     configCacheKey,
   });
   // Workspace shell owns /api/provider-quotas. Mutations bump this so quotaRefreshKey
@@ -321,27 +327,12 @@ export default function Providers({ apiBase }: { apiBase: string }) {
 
   if (!config) {
     return (
-      <div className="providers-page ocx-page-root">
-        <ProvidersPageHeader />
-        {status ? (
-          <Notice tone="err">{status}</Notice>
-        ) : (
-          <div
-            className="providers-workspace providers-workspace--boot"
-            aria-busy="true"
-          >
-            <div
-              className="providers-workspace-rail providers-workspace-rail--boot"
-              aria-hidden="true"
-            />
-            <div className="providers-workspace-main">
-              <p className="muted">
-                <Spinner /> {t("prov.loadingConfig")}
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
+      <ProvidersBootFallback
+        header={<ProvidersPageHeader />}
+        errorDetail={configError ?? (status || null)}
+        isRetrying={configFetching}
+        onRetry={() => void fetchConfig()}
+      />
     );
   }
 
@@ -420,7 +411,15 @@ export default function Providers({ apiBase }: { apiBase: string }) {
           </button>
         }
       />
-      {status && <Notice tone={statusOk ? "ok" : "err"}>{status}</Notice>}
+      <ProvidersStatusBanner
+        configError={configError}
+        isConfigFetching={configFetching}
+        onRetry={() => {
+          void fetchConfig();
+        }}
+        status={status}
+        isStatusOk={statusOk}
+      />
       <ProviderWorkspaceShell
         onRemoveProvider={removeProvider}
         providers={config.providers as Record<string, WorkspaceProvider>}
