@@ -135,9 +135,10 @@ export default function ProviderSettings({
     let cancelled = false;
     const providerId = item.name;
     const savedBaseUrl = item.baseUrl;
-    fetch(`${apiBase}/api/provider-presets`)
-      .then((r) => readJsonIfOk<{ providers?: CatalogPreset[] }>(r))
-      .then((d) => {
+    const loadPresets = async () => {
+      try {
+        const r = await fetch(`${apiBase}/api/provider-presets`);
+        const d = await readJsonIfOk<{ providers?: CatalogPreset[] }>(r);
         if (cancelled) return;
         if (!d) {
           baseUrlChoicesRef.current = undefined;
@@ -151,13 +152,14 @@ export default function ProviderSettings({
         setBaseUrlChoices(choices);
         setChoicesStatus("ready");
         setEndpointChoice(matchChoiceId(choices, savedBaseUrl));
-      })
-      .catch(() => {
+      } catch {
         if (cancelled) return;
         baseUrlChoicesRef.current = undefined;
         setBaseUrlChoices(undefined);
         setChoicesStatus("error");
-      });
+      }
+    };
+    void loadPresets();
     return () => {
       cancelled = true;
     };
