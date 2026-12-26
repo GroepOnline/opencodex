@@ -8,6 +8,7 @@
  * in memory and dispatch via log, PostHog, and signed SSRF-checked webhooks.
  */
 import { getConfigDir } from "../config";
+import { ApiKeySpendLedger } from "./api-key-budgets";
 import { estimateCostEur } from "./pricing";
 import {
   readUsageEntriesSince,
@@ -24,61 +25,30 @@ import {
   getServerPosthog,
   TELEMETRY_EVENTS,
 } from "../telemetry/posthog-server";
+import type { OcxApiKeyEntry } from "../api-key-types";
 import type { OcxUsage } from "../types";
-
-export type BudgetEnforcementMode = "alert" | "block";
-
-export interface BudgetConfig {
-  tokenDaily?: number;
-  tokenWeekly?: number;
-  costDailyEur?: number;
-  alertActions?: Array<"log" | "posthog" | "webhook">;
-  webhookUrl?: string;
-  webhookSecret?: string;
-  enforcementMode?: BudgetEnforcementMode;
-}
-
-export interface SanitizedBudgetConfig {
-  tokenDaily?: number;
-  tokenWeekly?: number;
-  costDailyEur?: number;
-  alertActions: Array<"log" | "posthog" | "webhook">;
-  webhookUrl?: string;
-  hasWebhookSecret: boolean;
-  enforcementMode: BudgetEnforcementMode;
-}
-
-export type BudgetAlertType = "token-daily" | "token-weekly" | "cost-daily";
-
-export interface BudgetAlert {
-  type: BudgetAlertType;
-  threshold: number;
-  actual: number;
-  message: string;
-}
-
-export interface BudgetBlockDecision {
-  type: BudgetAlertType;
-  threshold: number;
-  actual: number;
-  retryAfterSec: number;
-  message: string;
-}
-
-export interface UsageSummary {
-  todayTokens: number;
-  weekTokens: number;
-  todayCostEur: number;
-  limits: { tokenDaily?: number; tokenWeekly?: number; costDailyEur?: number };
-}
-
-export interface BudgetStatus extends UsageSummary {
-  dayStart: number;
-  weekStart: number;
-  enforcementMode: BudgetEnforcementMode;
-  exceeded: BudgetAlertType[];
-  config: SanitizedBudgetConfig;
-}
+import type {
+  BudgetAlert,
+  BudgetAlertType,
+  BudgetBlockDecision,
+  BudgetBlockType,
+  BudgetConfig,
+  BudgetEnforcementMode,
+  BudgetStatus,
+  SanitizedBudgetConfig,
+  UsageSummary,
+} from "./budget-types";
+export type {
+  BudgetAlert,
+  BudgetAlertType,
+  BudgetBlockDecision,
+  BudgetBlockType,
+  BudgetConfig,
+  BudgetEnforcementMode,
+  BudgetStatus,
+  SanitizedBudgetConfig,
+  UsageSummary,
+};
 
 interface WindowCounters {
   dayStart: number;
@@ -146,6 +116,7 @@ export class BudgetTracker {
   private state: WindowCounters;
   private config: BudgetConfig;
   private readonly configDir: string;
+  private readonly keySpend = new ApiKeySpendLedger();
   /** Already-fired alerts (dedupe within a window so we don't spam). */
   private readonly fired = new Set<string>();
   private readonly webhookDispatcher: BudgetWebhookDispatcher;
@@ -184,14 +155,24 @@ export class BudgetTracker {
       weekTokens: 0,
     };
 
-    const entries = readUsageEntriesSince(weekStart);
+    this.keySpend.clear();
+    const entries = readUsageEntriesSince(0);
     for (const entry of entries) {
-      if (entry.timestamp < weekStart || !entry.usage) continue;
+      if (!entry.usage) continue;
       const inputTokens = Math.max(0, entry.usage.inputTokens ?? 0);
       const outputTokens = Math.max(0, entry.usage.outputTokens ?? 0);
       const tokens = inputTokens + outputTokens;
       if (tokens <= 0) continue;
 
+      this.keySpend.record(
+        entry.apiKeyId,
+        entry.provider,
+        entry.model,
+        inputTokens,
+        outputTokens,
+      );
+
+      if (entry.timestamp < weekStart) continue;
       counters.weekTokens += tokens;
       if (entry.timestamp >= dayStart) {
         counters.todayTokens += tokens;
@@ -265,6 +246,7 @@ export class BudgetTracker {
     provider: string,
     model: string | undefined,
     usage: OcxUsage | undefined,
+    apiKeyId?: string,
   ): BudgetAlert[] {
     if (!usage) return [];
     const inputTokens = Math.max(0, usage.inputTokens ?? 0);
@@ -273,12 +255,24 @@ export class BudgetTracker {
     if (tokens <= 0) return [];
     const cost = estimateCostEur(provider, model, inputTokens, outputTokens);
 
+    this.keySpend.record(apiKeyId, provider, model, inputTokens, outputTokens);
+
     this.rollWindows();
     this.state.todayTokens += tokens;
     this.state.weekTokens += tokens;
     this.state.todayCostEur += cost;
 
     return this.checkThresholds();
+  }
+
+  getApiKeySpendUsd(apiKeyId: string): number {
+    return this.keySpend.getSpendUsd(apiKeyId);
+  }
+
+  checkApiKeyBudget(
+    apiKey: Pick<OcxApiKeyEntry, "id" | "budgetUsd">,
+  ): BudgetBlockDecision | null {
+    return this.keySpend.checkBudget(apiKey);
   }
 
   /**
@@ -504,6 +498,7 @@ function handleUsageAppendForBudget(observation: UsageAppendObservation): void {
     observation.provider ?? "unknown",
     observation.model,
     observation.usage,
+    observation.apiKeyId,
   );
 }
 
