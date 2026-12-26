@@ -3,56 +3,80 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "3af1cf3afdc7325ebf74c14fc288488f22636c82",
-  "headSha": "94fdf468e64d17d6bdb3de1735850d0b933c2a74",
-  "treeSha": "dad20fab2bf45cd1b2c977bf2410a28a3025eab9",
+  "headSha": "c1539524ff4a768e63fd9585523840e51661f7ee",
+  "treeSha": "84cf2e5f4baef89a1933f58150619dbec1f7229b",
   "changedFiles": [
     {
-      "path": "gui/src/components/provider-workspace/ProviderWorkspaceShell.tsx",
+      "path": ".cursor/environment.json",
       "status": "modified",
-      "sha256": "4ae10b2080852c9b314576e477062dacb776e250e792a8513541f052d6e3045b",
-      "sizeBytes": 30106
+      "sha256": "2aae287d8833d0b400d33619f4c6a2e9eec9b474e1482777d7d9197f1771211b",
+      "sizeBytes": 1172
     },
     {
-      "path": "gui/src/components/storage-workspace/auto-cleanup-policy-panel.tsx",
+      "path": ".devcontainer/post-create.sh",
       "status": "modified",
-      "sha256": "1e7c0d5a391d6ee233ff58e5b62d35bde013f60eceaca7bc36e506783026ab8c",
-      "sizeBytes": 25171
+      "sha256": "8e70489067173e7af09bb6547c0e15a2dfa45ad5fc56376fd86b7a1be6a81548",
+      "sizeBytes": 344
     },
     {
-      "path": "gui/src/features/usage/components/UsageBudgetsPanel.tsx",
+      "path": ".github/workflows/ci.yml",
       "status": "modified",
-      "sha256": "b5b7bd6a3bc2c3b24af0ff482c39e60d02cb61d3706a69143dfea22f36b26e10",
-      "sizeBytes": 23424
+      "sha256": "30bae5c9f35b855a9bf9d2e09bc4aed4cdfc213f2e960455dc68a08f01bfe0bb",
+      "sizeBytes": 18658
     },
     {
-      "path": "gui/src/icons.tsx",
+      "path": ".github/workflows/release.yml",
       "status": "modified",
-      "sha256": "392e78337919c26207dfcef7b4fca7d75e4d31df35d5e607133f82bb8ccd3478",
-      "sizeBytes": 8979
+      "sha256": "11633590e7312095b2ddf8bcd4312866ef84812407061bb746551b24569da4ea",
+      "sizeBytes": 47178
     },
     {
-      "path": "gui/src/styles-storage-workspace.css",
+      "path": "AGENTS.md",
       "status": "modified",
-      "sha256": "ff29e0702f89fff2b6590fffe470bfd77eb44916a063aa5af860e70a2894880e",
-      "sizeBytes": 14701
+      "sha256": "d23471827a78ece45fd524fb69dc1b29013935a7fb184c532389a76f52ccbe12",
+      "sizeBytes": 13113
     },
     {
-      "path": "gui/src/styles.css",
+      "path": "package.json",
       "status": "modified",
-      "sha256": "f4313862d15b217556b7694faf02cf132fca76c2dc5eccfb16a570032e48e16a",
-      "sizeBytes": 114344
+      "sha256": "27110818fefc8ea84df7ad80337687c7cce1f5a0dbfa20c8badec901c7f9a2f6",
+      "sizeBytes": 4425
     },
     {
-      "path": "gui/src/ui.tsx",
-      "status": "modified",
-      "sha256": "b9b69bbc6bc55aca4be5ad267c46b23cc40bd4a6ae209f1700c4493edc09a166",
-      "sizeBytes": 11653
-    },
-    {
-      "path": "gui/tests/form-labels-icons-a11y.test.tsx",
+      "path": "scripts/check-changed-format.ts",
       "status": "added",
-      "sha256": "0b8d009d61b711b050032405d19b36df3933191329e7b222d9ca832bccf030ba",
-      "sizeBytes": 11758
+      "sha256": "d02859941c286236665a72e7ec921112e9de2517afaaaf6222e6ae74f20f10cd",
+      "sizeBytes": 6298
+    },
+    {
+      "path": "scripts/verify-gate.sh",
+      "status": "modified",
+      "sha256": "2c5bba9e1823d492d8408bfc410a6af61f3daa41ca0a9343905c211976de7c8d",
+      "sizeBytes": 4299
+    },
+    {
+      "path": "tests/ci-workflows.test.ts",
+      "status": "modified",
+      "sha256": "05af36f452390acb4a0c6f21ca95696100e2976b1b1b1559aa092ba25146c807",
+      "sizeBytes": 195602
+    },
+    {
+      "path": "tests/hooks-setup-docs.test.ts",
+      "status": "modified",
+      "sha256": "55b2cde99644db23d827f8d2b59cce013907d68da8daf083fbe2f248099580fd",
+      "sizeBytes": 8151
+    },
+    {
+      "path": "tests/local-dev-contract.test.ts",
+      "status": "modified",
+      "sha256": "2dba8b9b6eb4d156ee8d472782f5fbd9bbd6406a486dd98bb3f8365f3619c3b0",
+      "sizeBytes": 14731
+    },
+    {
+      "path": "tests/root-quality-gates.test.ts",
+      "status": "modified",
+      "sha256": "e0b233ed499f90fb887a2e355078a4b7f48148f2049e4518e70762208708edf7",
+      "sizeBytes": 16429
     }
   ],
   "proofArtifacts": [
@@ -67,6 +91,12 @@
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
