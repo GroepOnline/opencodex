@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n/shared";
-import { IconRefresh, IconHardDrive, IconAlert } from "../icons";
+import { IconRefresh, IconHardDrive } from "../icons";
+import { extractErrorMessage, readJsonOrThrow } from "../fetch-json";
 import StorageWorkspace, {
   type StorageReport,
 } from "../components/storage-workspace/StorageWorkspace";
@@ -15,6 +16,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "../components/primitives/empty";
+import { LoadErrorState } from "../components/primitives/load-error-state";
 import { Timestamp } from "../components/primitives/timestamp";
 import { Spinner } from "../components/primitives/spinner";
 import type { TrashEntry } from "../components/storage-workspace/storage-types";
@@ -26,6 +28,7 @@ export default function Storage({ apiBase }: { apiBase: string }) {
   const cachedReport = readSessionListCache<StorageReport>(storageCacheKey);
   const [data, setData] = useState<StorageReport | null>(() => cachedReport);
   const [loading, setLoading] = useState(() => !cachedReport);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [scanStatus, setScanStatus] = useState<string | null>(null);
   const [trashReloadToken, setTrashReloadToken] = useState(0);
   // Stamp trash awareness with apiBase so a base change invalidates without an effect.
@@ -44,22 +47,29 @@ export default function Storage({ apiBase }: { apiBase: string }) {
       setLoading(true);
       try {
         const res = await fetch(`${apiBase}/api/storage`, { signal });
-        if (!res.ok) throw new Error("fetch failed");
-        const json = (await res.json()) as StorageReport;
+        const json = await readJsonOrThrow<StorageReport>(res);
+        if (!json) throw new Error(t("storage.error"));
         if (signal?.aborted || generation !== loadGenerationRef.current) return;
-        setData(json);
-        hasReportRef.current = true;
-        writeSessionListCache(storageCacheKey, json);
+        if (json.error !== undefined) {
+          if (!hasReportRef.current) setData(json);
+          setLoadError(extractErrorMessage(json.error, t("storage.error")));
+        } else {
+          setData(json);
+          setLoadError(null);
+          hasReportRef.current = true;
+          writeSessionListCache(storageCacheKey, json);
+        }
         return json;
-      } catch {
+      } catch (error) {
         if (signal?.aborted || generation !== loadGenerationRef.current) return;
+        setLoadError(extractErrorMessage(error, t("storage.error")));
         if (!hasReportRef.current) setData(null);
         return null;
       } finally {
         if (generation === loadGenerationRef.current) setLoading(false);
       }
     },
-    [apiBase, storageCacheKey],
+    [apiBase, storageCacheKey, t],
   );
 
   useEffect(() => {
@@ -77,6 +87,7 @@ export default function Storage({ apiBase }: { apiBase: string }) {
   const refreshAll = useCallback(async () => {
     setScanStatus(null);
     const report = await fetchStorage();
+    if (report === undefined) return;
     setTrashReloadToken((n) => n + 1);
     setScanStatus(
       report && report.error === undefined
@@ -94,7 +105,11 @@ export default function Storage({ apiBase }: { apiBase: string }) {
 
   const trashSettled = trashInfo.apiBase === apiBase && trashInfo.settled;
   const trashHasEntries = trashInfo.apiBase === apiBase && trashInfo.hasEntries;
-  const failed = !loading && (!data || data.error !== undefined);
+  const failed =
+    (!data && (loadError !== null || !loading)) ||
+    (data !== null && data.error !== undefined);
+  const softRefreshFailed =
+    Boolean(data) && data!.error === undefined && loadError !== null;
   const empty =
     !loading &&
     !failed &&
@@ -155,7 +170,19 @@ export default function Storage({ apiBase }: { apiBase: string }) {
         </p>
       )}
 
-      {loading && !data ? (
+      {softRefreshFailed && (
+        <LoadErrorState
+          variant="inline"
+          title={t("storage.error")}
+          detail={loadError}
+          isRetrying={loading}
+          onRetry={() => {
+            void refreshAll();
+          }}
+        />
+      )}
+
+      {loading && !data && !loadError ? (
         <Empty className="storage-empty-panel">
           <EmptyHeader>
             <EmptyMedia>
@@ -165,14 +192,15 @@ export default function Storage({ apiBase }: { apiBase: string }) {
           </EmptyHeader>
         </Empty>
       ) : failed ? (
-        <Empty className="storage-empty-panel">
-          <EmptyHeader>
-            <EmptyMedia>
-              <IconAlert size={24} aria-hidden />
-            </EmptyMedia>
-            <EmptyTitle>{t("storage.error")}</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
+        <LoadErrorState
+          className="storage-empty-panel"
+          title={t("storage.error")}
+          detail={data?.error ?? loadError}
+          isRetrying={loading}
+          onRetry={() => {
+            void refreshAll();
+          }}
+        />
       ) : empty ? (
         <Empty className="storage-empty-panel">
           <EmptyHeader>

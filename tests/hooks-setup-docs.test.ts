@@ -1,6 +1,16 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  chmodSync,
+  copyFileSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { PREPUSH_TIMEOUT_MS, prePushFailureMessage } from "../scripts/pre-push";
 
 const repoRoot = join(import.meta.dirname, "..");
@@ -11,7 +21,9 @@ test("husky hook wiring and verify:gate are committed and documented", () => {
   ) as {
     scripts: Record<string, string>;
   };
-  expect(pkg.scripts.prepare).toBe("husky || true");
+  expect(pkg.scripts.prepare).toBe(
+    `bun -e "const fs=require('node:fs'),cp=require('node:child_process');if(!fs.existsSync('.git'))process.exit(0);const r=cp.spawnSync('husky',{stdio:'inherit',shell:process.platform==='win32'});if(r.error){console.error(r.error.message);process.exit(1);}process.exit(r.status??1);"`,
+  );
   expect(pkg.scripts["verify:domain-proof"]).toBe(
     "bun scripts/domain-proof.ts",
   );
@@ -113,4 +125,107 @@ test("pre-push enforces fail-closed timeout and error reporting", () => {
   expect(prePushScript).toContain("prePushFailureMessage(result.error)");
   expect(prePushScript).toContain("orphaned child processes");
   expect(prePushScript).not.toContain("OCX_RUN_LOCAL_PREPUSH");
+});
+
+test("prepare script skips cleanly outside git repos and fails closed when husky fails inside a git repo", () => {
+  const pkg = JSON.parse(
+    readFileSync(join(repoRoot, "package.json"), "utf8"),
+  ) as { scripts: Record<string, string> };
+  const prepareCmd = pkg.scripts.prepare!;
+  const noGitDir = mkdtempSync(join(tmpdir(), "ocx-prepare-no-git-"));
+  const gitDir = mkdtempSync(join(tmpdir(), "ocx-prepare-git-"));
+  try {
+    const isWindows = process.platform === "win32";
+    const baseEnv = isWindows
+      ? {
+          SystemRoot: process.env.SystemRoot ?? "C:\\Windows",
+          COMSPEC: process.env.COMSPEC ?? "C:\\Windows\\System32\\cmd.exe",
+        }
+      : {};
+    const systemPath = isWindows
+      ? `${process.env.SystemRoot ?? "C:\\Windows"}\\System32`
+      : "/usr/bin:/bin";
+
+    const shellArgs = isWindows
+      ? ["cmd", "/d", "/s", "/c", prepareCmd]
+      : ["/bin/sh", "-c", prepareCmd];
+
+    const bunBinDir = join(repoRoot, "node_modules/.bin");
+    const outsideGit = Bun.spawnSync(shellArgs, {
+      cwd: noGitDir,
+      env: {
+        ...process.env,
+        PATH: `${bunBinDir}${delimiter}${process.env.PATH ?? ""}`,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(outsideGit.exitCode).toBe(0);
+
+    mkdirSync(join(gitDir, ".git"));
+    // Create an isolated bin dir containing only the running bun binary
+    // (excluding husky) so `bun` is guaranteed to run and `husky` spawn fails inside a git dir.
+    const bunOnlyBinDir = join(gitDir, "bun-only-bin");
+    mkdirSync(bunOnlyBinDir);
+    const bunLink = join(bunOnlyBinDir, isWindows ? "bun.exe" : "bun");
+    if (isWindows) {
+      copyFileSync(process.execPath, bunLink);
+    } else {
+      symlinkSync(process.execPath, bunLink);
+    }
+    const insideGitMissingHusky = Bun.spawnSync(shellArgs, {
+      cwd: gitDir,
+      env: {
+        ...baseEnv,
+        // Keep host system directories out of PATH so a globally installed
+        // husky cannot satisfy this negative test.
+        PATH: isWindows
+          ? `${bunOnlyBinDir}${delimiter}${systemPath}`
+          : bunOnlyBinDir,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(insideGitMissingHusky.exitCode).not.toBe(0);
+    expect(insideGitMissingHusky.stderr.toString()).toMatch(
+      /husky|ENOENT|not recognized|not found/i,
+    );
+
+    // A failing husky binary must propagate its exact non-zero exit status and stderr.
+    const stubBinDir = join(gitDir, "stub-bin");
+    mkdirSync(stubBinDir);
+    if (isWindows) {
+      writeFileSync(
+        join(stubBinDir, "husky.cmd"),
+        "@echo off\r\necho stub-husky-failed 1>&2\r\nexit /b 42\r\n",
+        "utf8",
+      );
+    } else {
+      const stubHusky = join(stubBinDir, "husky");
+      writeFileSync(
+        stubHusky,
+        "#!/bin/sh\necho 'stub-husky-failed' >&2\nexit 42\n",
+        "utf8",
+      );
+      chmodSync(stubHusky, 0o755);
+    }
+    const insideGitFailingHusky = Bun.spawnSync(shellArgs, {
+      cwd: gitDir,
+      env: {
+        ...baseEnv,
+        PATH: isWindows
+          ? `${stubBinDir}${delimiter}${bunOnlyBinDir}${delimiter}${systemPath}`
+          : `${stubBinDir}${delimiter}${bunOnlyBinDir}`,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(insideGitFailingHusky.exitCode).toBe(42);
+    expect(insideGitFailingHusky.stderr.toString()).toContain(
+      "stub-husky-failed",
+    );
+  } finally {
+    rmSync(noGitDir, { recursive: true, force: true });
+    rmSync(gitDir, { recursive: true, force: true });
+  }
 });

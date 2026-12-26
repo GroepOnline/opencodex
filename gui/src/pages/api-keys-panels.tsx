@@ -1,5 +1,7 @@
 import { IconCheck, IconPlus, IconX } from "../icons";
 import { useI18n } from "../i18n/shared";
+import { useRoleGate } from "../role-context";
+import { Timestamp } from "../components/primitives/timestamp";
 import {
   externalModelId,
   gatewayInboundProtocols,
@@ -12,9 +14,208 @@ import {
   type ModelTestState,
 } from "./api-keys-utils";
 import { DataList, DataRow } from "../components/primitives/data-list";
-import { Timestamp } from "../components/primitives/timestamp";
+import { LoadErrorState } from "../components/primitives/load-error-state";
 import { ApiKeyCreatePolicyFields } from "./api-keys-policy-fields";
 import { CopyableExample, EndpointUrl } from "./api-keys-copy-helpers";
+
+export function ApiKeysManagePanel({
+  keys,
+  status,
+  newName,
+  newPolicy,
+  newKey,
+  confirmDelete,
+  localeTag,
+  showKeyList = true,
+  onNewNameChange,
+  onNewPolicyChange,
+  onCreate,
+  onDismissNewKey,
+  onCopyKey,
+  onConfirmDelete,
+  onCancelDelete,
+  onDelete,
+}: {
+  keys: ApiKeyEntry[];
+  status: {
+    isKeysLoading?: boolean;
+    keysLoadFailed: boolean;
+    creating: boolean;
+    copied: boolean;
+  };
+  newName: string;
+  newPolicy?: ApiKeyPolicyDraft;
+  newKey: string | null;
+  confirmDelete: string | null;
+  localeTag?: string;
+  /** When false, only generate / reveal-new-key UI is shown (workspace rail owns the list). */
+  showKeyList?: boolean;
+  onNewNameChange: (value: string) => void;
+  onNewPolicyChange?: (draft: ApiKeyPolicyDraft) => void;
+  onCreate: () => void;
+  onDismissNewKey: () => void;
+  onCopyKey: () => void;
+  onConfirmDelete: (id: string) => void;
+  onCancelDelete: () => void;
+  onDelete: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  const ownerGate = useRoleGate("owner");
+  const isKeysLoading = status.isKeysLoading ?? false;
+  const hasKeysLoadFailed = status.keysLoadFailed;
+  const isCreating = status.creating;
+  const isCopied = status.copied;
+
+  return (
+    <>
+      {newKey && (
+        <div className="panel api-panel panel-accent api-newkey-panel">
+          <h3 className="panel-title">{t("api.newKeyTitle")}</h3>
+          <p className="muted small">{t("api.newKeyNote")}</p>
+          <div className="api-form-row">
+            <code
+              className="api-code"
+              style={{ flex: 1, wordBreak: "break-all" }}
+            >
+              {newKey}
+            </code>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={onCopyKey}
+            >
+              {isCopied ? (
+                <>
+                  <IconCheck /> {t("api.copied")}
+                </>
+              ) : (
+                t("api.copy")
+              )}
+            </button>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            style={{ alignSelf: "flex-start" }}
+            onClick={onDismissNewKey}
+          >
+            {t("api.dismiss")}
+          </button>
+        </div>
+      )}
+
+      <div className="panel api-panel api-generate-panel">
+        <h3 className="panel-title">{t("api.generateTitle")}</h3>
+        <div className="api-form-row">
+          <input
+            id="api-key-name"
+            type="text"
+            placeholder={t("api.keyNamePlaceholder")}
+            aria-label={t("api.keyNamePlaceholder")}
+            value={newName}
+            disabled={ownerGate.disabled}
+            title={ownerGate.reason}
+            onChange={(e) => onNewNameChange(e.target.value)}
+            className="input"
+          />
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onCreate}
+            disabled={isCreating || ownerGate.disabled}
+            title={ownerGate.reason}
+          >
+            <IconPlus /> {isCreating ? t("api.generating") : t("api.generate")}
+          </button>
+        </div>
+        {!ownerGate.allowed && ownerGate.reason && (
+          <p className="role-gate-hint">{ownerGate.reason}</p>
+        )}
+        {newPolicy && onNewPolicyChange && (
+          <ApiKeyCreatePolicyFields
+            policy={newPolicy}
+            onChange={onNewPolicyChange}
+            disabled={ownerGate.disabled}
+          />
+        )}
+      </div>
+
+      {showKeyList && (
+        <div
+          className="panel api-panel"
+          style={{ marginTop: "1rem" }}
+          aria-busy={isKeysLoading}
+        >
+          <h3 className="panel-title">
+            {isKeysLoading
+              ? t("api.activeKeysLoading")
+              : t("api.activeKeys", { count: keys.length })}
+          </h3>
+          {isKeysLoading ? (
+            <div
+              className="api-active-keys-skeleton"
+              role="status"
+              aria-label={t("common.loading")}
+            />
+          ) : keys.length > 0 ? (
+            <ul className="api-key-cards ocx-reveal-list">
+              {keys.map((k) => (
+                <li key={k.id} className="api-key-card">
+                  <div className="api-key-card__main">
+                    <span className="api-key-card__name">{k.name}</span>
+                    <code className="api-key-card__prefix">{k.prefix}</code>
+                  </div>
+                  <span className="api-key-card__meta">
+                    <Timestamp
+                      value={new Date(k.createdAt)}
+                      locale={localeTag ?? "en-US"}
+                      options={{ dateStyle: "medium", timeStyle: "short" }}
+                    />
+                  </span>
+                  <span className="api-key-card__actions">
+                    {confirmDelete === k.id ? (
+                      <span className="api-actions">
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={() => onDelete(k.id)}
+                        >
+                          {t("api.confirm")}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          onClick={onCancelDelete}
+                        >
+                          {t("common.cancel")}
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        aria-label={t("api.deleteAria")}
+                        disabled={ownerGate.disabled}
+                        title={ownerGate.reason}
+                        onClick={() => onConfirmDelete(k.id)}
+                      >
+                        <IconX />
+                      </button>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : hasKeysLoadFailed ? (
+            <p className="muted">{t("api.keysLoadFailed")}</p>
+          ) : (
+            <p className="muted">{t("api.noKeys")}</p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
 
 export function ApiKeysEndpointsPanel({
   endpoints,
@@ -61,196 +262,13 @@ export function ApiKeysEndpointsPanel({
   );
 }
 
-export function ApiKeysManagePanel({
-  keys,
-  keysLoading = false,
-  keysLoadFailed,
-  newName,
-  newPolicy,
-  creating,
-  newKey,
-  copied,
-  confirmDelete,
-  localeTag,
-  showKeyList = true,
-  onNewNameChange,
-  onNewPolicyChange,
-  onCreate,
-  onDismissNewKey,
-  onCopyKey,
-  onConfirmDelete,
-  onCancelDelete,
-  onDelete,
-}: {
-  keys: ApiKeyEntry[];
-  keysLoading?: boolean;
-  keysLoadFailed: boolean;
-  newName: string;
-  newPolicy?: ApiKeyPolicyDraft;
-  creating: boolean;
-  newKey: string | null;
-  copied: boolean;
-  confirmDelete: string | null;
-  localeTag?: string;
-  /** When false, only generate / reveal-new-key UI is shown (workspace rail owns the list). */
-  showKeyList?: boolean;
-  onNewNameChange: (value: string) => void;
-  onNewPolicyChange?: (draft: ApiKeyPolicyDraft) => void;
-  onCreate: () => void;
-  onDismissNewKey: () => void;
-  onCopyKey: () => void;
-  onConfirmDelete: (id: string) => void;
-  onCancelDelete: () => void;
-  onDelete: (id: string) => void;
-}) {
-  const { t } = useI18n();
-
-  return (
-    <>
-      {newKey && (
-        <div className="panel api-panel panel-accent api-newkey-panel">
-          <h3 className="panel-title">{t("api.newKeyTitle")}</h3>
-          <p className="muted small">{t("api.newKeyNote")}</p>
-          <div className="api-form-row">
-            <code
-              className="api-code"
-              style={{ flex: 1, wordBreak: "break-all" }}
-            >
-              {newKey}
-            </code>
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              onClick={onCopyKey}
-            >
-              {copied ? (
-                <>
-                  <IconCheck /> {t("api.copied")}
-                </>
-              ) : (
-                t("api.copy")
-              )}
-            </button>
-          </div>
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost"
-            style={{ alignSelf: "flex-start" }}
-            onClick={onDismissNewKey}
-          >
-            {t("api.dismiss")}
-          </button>
-        </div>
-      )}
-
-      <div className="panel api-panel api-generate-panel">
-        <h3 className="panel-title">{t("api.generateTitle")}</h3>
-        <div className="api-form-row">
-          <input
-            id="api-key-name"
-            type="text"
-            placeholder={t("api.keyNamePlaceholder")}
-            aria-label={t("api.keyNamePlaceholder")}
-            value={newName}
-            onChange={(e) => onNewNameChange(e.target.value)}
-            className="input"
-          />
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={onCreate}
-            disabled={creating}
-          >
-            <IconPlus /> {creating ? t("api.generating") : t("api.generate")}
-          </button>
-        </div>
-        {newPolicy && onNewPolicyChange && (
-          <ApiKeyCreatePolicyFields
-            policy={newPolicy}
-            onChange={onNewPolicyChange}
-          />
-        )}
-      </div>
-
-      {showKeyList && (
-        <div
-          className="panel api-panel"
-          style={{ marginTop: "1rem" }}
-          aria-busy={keysLoading}
-        >
-          <h3 className="panel-title">
-            {keysLoading
-              ? t("api.activeKeysLoading")
-              : t("api.activeKeys", { count: keys.length })}
-          </h3>
-          {keysLoading ? (
-            <div
-              className="api-active-keys-skeleton"
-              role="status"
-              aria-label={t("common.loading")}
-            />
-          ) : keys.length > 0 ? (
-            <ul className="api-key-cards ocx-reveal-list">
-              {keys.map((k) => (
-                <li key={k.id} className="api-key-card">
-                  <div className="api-key-card__main">
-                    <span className="api-key-card__name">{k.name}</span>
-                    <code className="api-key-card__prefix">{k.prefix}</code>
-                  </div>
-                  <span className="api-key-card__meta">
-                    <Timestamp
-                      value={new Date(k.createdAt)}
-                      locale={localeTag ?? "en-US"}
-                      options={{ dateStyle: "medium", timeStyle: "short" }}
-                    />
-                  </span>
-                  <span className="api-key-card__actions">
-                    {confirmDelete === k.id ? (
-                      <span className="api-actions">
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-danger"
-                          onClick={() => onDelete(k.id)}
-                        >
-                          {t("api.confirm")}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-ghost"
-                          onClick={onCancelDelete}
-                        >
-                          {t("common.cancel")}
-                        </button>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        aria-label={t("api.deleteAria")}
-                        onClick={() => onConfirmDelete(k.id)}
-                      >
-                        <IconX />
-                      </button>
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : keysLoadFailed ? (
-            <p className="muted">{t("api.keysLoadFailed")}</p>
-          ) : (
-            <p className="muted">{t("api.noKeys")}</p>
-          )}
-        </div>
-      )}
-    </>
-  );
-}
-
 export function ApiKeysModelsPanel({
   filteredModels,
   modelsLoading,
   modelsLoadFailed,
+  modelsLoadError,
+  isModelsRetrying = false,
+  onRetryModels,
   modelQuery,
   copiedModelId,
   modelTests,
@@ -264,6 +282,9 @@ export function ApiKeysModelsPanel({
   filteredModels: ExternalModelRow[];
   modelsLoading: boolean;
   modelsLoadFailed: boolean;
+  modelsLoadError?: string | null;
+  isModelsRetrying?: boolean;
+  onRetryModels?: () => void;
   modelQuery: string;
   copiedModelId: string | null;
   modelTests: Record<string, { state: ModelTestState; detail?: string }>;
@@ -292,18 +313,25 @@ export function ApiKeysModelsPanel({
         placeholder={t("api.modelsSearch")}
         aria-label={t("api.modelsSearch")}
       />
-      {modelsLoading ? (
+      {modelsLoadFailed && (
+        <LoadErrorState
+          variant="inline"
+          title={t("api.modelsLoadFailed")}
+          detail={modelsLoadError}
+          isRetrying={isModelsRetrying}
+          onRetry={onRetryModels}
+        />
+      )}
+      {modelsLoading && !modelsLoadFailed ? (
         <p className="muted small" style={{ marginTop: "0.75rem" }}>
           {t("api.modelsLoading")}
         </p>
-      ) : modelsLoadFailed ? (
-        <p className="muted small" style={{ marginTop: "0.75rem" }}>
-          {t("api.modelsLoadFailed")}
-        </p>
       ) : filteredModels.length === 0 ? (
-        <p className="muted small" style={{ marginTop: "0.75rem" }}>
-          {t("api.modelsEmpty")}
-        </p>
+        !modelsLoadFailed && (
+          <p className="muted small" style={{ marginTop: "0.75rem" }}>
+            {t("api.modelsEmpty")}
+          </p>
+        )
       ) : (
         <div className="api-models-scroll">
           <table className="tbl">
@@ -387,12 +415,13 @@ export function ApiKeysModelsPanel({
 
 export function ApiKeysUsagePanel({
   endpoints,
-  claudeCodeEnabled,
+  isClaudeCodeEnabled,
 }: {
   endpoints: ApiEndpointInfo;
-  claudeCodeEnabled: boolean;
+  isClaudeCodeEnabled: boolean;
 }) {
   const { t } = useI18n();
+  const claudeCodeEnabled = isClaudeCodeEnabled;
   const sampleInput = JSON.stringify(t("api.usageSampleInput"));
 
   const chatExample = `curl ${endpoints.chatCompletions} \\

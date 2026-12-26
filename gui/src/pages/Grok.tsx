@@ -8,8 +8,9 @@ import {
 } from "react";
 import { Notice, Switch } from "../ui";
 import { IconBoxes, IconChevron } from "../icons";
-import { useT, type TKey } from "../i18n/shared";
+import { useT, type TFn, type TKey } from "../i18n/shared";
 import { readJsonOrThrow } from "../fetch-json";
+import { useRoleGate } from "../role-context";
 import {
   readSessionListCache,
   writeSessionListCache,
@@ -34,8 +35,6 @@ import {
 } from "../components/primitives/collapsible-group";
 import { makeCollapseStore, toggleInSet } from "./collapse-store";
 import { grokGroupView, type GrokCandidate } from "./grok-groups";
-
-type TFn = (key: TKey, vars?: Record<string, string | number>) => string;
 
 interface GrokStatusModel {
   alias: string;
@@ -216,6 +215,7 @@ function GrokModelRow({
  */
 export default function Grok({ apiBase }: { apiBase: string }) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   const cacheKey = `ocx.grok.status.v1:${apiBase}`;
   const cached = readSessionListCache<GrokStatus>(cacheKey);
   const [status, setStatus] = useState<GrokStatus | null>(() => cached);
@@ -335,19 +335,11 @@ export default function Grok({ apiBase }: { apiBase: string }) {
         });
         // Apply errors use `{ message, skippedReason }` (not always `error`); preserve that
         // actionable copy for orphan-marker repair and policy skips.
-        if (!applied.ok) {
-          const failed = (await applied.json().catch(() => ({}))) as {
-            message?: string;
-            error?: string;
-          };
-          throw new Error(
-            failed.message ?? failed.error ?? t("grok.applyFailed"),
-          );
-        }
-        const payload = (await applied.json().catch(() => ({}))) as {
-          message?: string;
-          skippedReason?: string;
-        };
+        const payload =
+          (await readJsonOrThrow<{ message?: string; skippedReason?: string }>(
+            applied,
+            t("grok.applyFailed"),
+          )) ?? {};
         // A policy skip is not success theatre: the Grok config did NOT change
         // (non-loopback bind, or no ~/.grok), so say that instead of "applied".
         if (payload.skippedReason) {
@@ -414,7 +406,8 @@ export default function Grok({ apiBase }: { apiBase: string }) {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={!dirty || pending !== null}
+              disabled={!dirty || pending !== null || ownerGate.disabled}
+              title={ownerGate.reason}
               onClick={() => void save(true)}
             >
               {pending === "apply"
@@ -440,7 +433,8 @@ export default function Grok({ apiBase }: { apiBase: string }) {
           <button
             type="button"
             className="btn btn-ghost"
-            disabled={!dirty || pending !== null}
+            disabled={!dirty || pending !== null || ownerGate.disabled}
+            title={ownerGate.reason}
             onClick={() => void save(false)}
           >
             {pending === "save" ? t("grok.saving") : t("common.save")}
@@ -448,7 +442,8 @@ export default function Grok({ apiBase }: { apiBase: string }) {
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!dirty || pending !== null}
+            disabled={!dirty || pending !== null || ownerGate.disabled}
+            title={ownerGate.reason}
             onClick={() => void save(true)}
           >
             {pending === "apply"
@@ -490,71 +485,73 @@ export default function Grok({ apiBase }: { apiBase: string }) {
 
       {status && status.candidates.length > 0 && (
         <div className="ocx-reveal-list">
-        <CollapsibleGroupStack>
-          <GrokCollapseToolbar
-            disabled={pending !== null}
-            collapseLabel={t("models.collapseAll")}
-            expandLabel={t("models.expandAll")}
-            onCollapseAll={() => setAllCollapsed(true)}
-            onExpandAll={() => setAllCollapsed(false)}
-          />
-          {GROUPS.map((group) => {
-            const view = grokGroupView(
-              status.candidates,
-              aliasById,
-              excluded,
-              group.id,
-            );
-            if (view.total === 0) return null;
-            const isCollapsed = collapsed.has(group.id);
-            return (
-              <CollapsibleGroup
-                key={group.id}
-                collapsed={isCollapsed}
-                labelledBy={`grok-group-${group.id}`}
-              >
-                <CollapsibleGroupHead collapsed={isCollapsed}>
-                  <CollapsibleGroupToggle
-                    titleId={`grok-group-${group.id}`}
-                    controls={`grok-group-body-${group.id}`}
-                    expanded={!isCollapsed}
-                    onClick={() => toggleGroup(group.id)}
-                  >
-                    <IconChevron
-                      className="ocx-chevron"
-                      width={15}
-                      height={15}
-                      aria-hidden="true"
-                    />
-                    <CollapsibleGroupName>{t(group.tkey)}</CollapsibleGroupName>
-                    <CollapsibleGroupCount>
-                      {t("grok.enabledCount", {
-                        on: view.enabled,
-                        total: view.total,
-                      })}
-                    </CollapsibleGroupCount>
-                  </CollapsibleGroupToggle>
-                </CollapsibleGroupHead>
-                {!isCollapsed && (
-                  <GrokModelList id={`grok-group-body-${group.id}`}>
-                    {view.rows.map((model) => (
-                      <GrokModelRow
-                        key={model.id}
-                        id={model.id}
-                        alias={model.alias}
-                        enabled={model.enabled}
-                        context={formatContext(model.contextWindow, t)}
-                        disabled={pending !== null}
-                        toggleLabel={t("grok.toggleModel", { id: model.id })}
-                        onToggle={() => toggleModel(model.id, !model.enabled)}
+          <CollapsibleGroupStack>
+            <GrokCollapseToolbar
+              disabled={pending !== null}
+              collapseLabel={t("models.collapseAll")}
+              expandLabel={t("models.expandAll")}
+              onCollapseAll={() => setAllCollapsed(true)}
+              onExpandAll={() => setAllCollapsed(false)}
+            />
+            {GROUPS.map((group) => {
+              const view = grokGroupView(
+                status.candidates,
+                aliasById,
+                excluded,
+                group.id,
+              );
+              if (view.total === 0) return null;
+              const isCollapsed = collapsed.has(group.id);
+              return (
+                <CollapsibleGroup
+                  key={group.id}
+                  collapsed={isCollapsed}
+                  labelledBy={`grok-group-${group.id}`}
+                >
+                  <CollapsibleGroupHead collapsed={isCollapsed}>
+                    <CollapsibleGroupToggle
+                      titleId={`grok-group-${group.id}`}
+                      controls={`grok-group-body-${group.id}`}
+                      expanded={!isCollapsed}
+                      onClick={() => toggleGroup(group.id)}
+                    >
+                      <IconChevron
+                        className="ocx-chevron"
+                        width={15}
+                        height={15}
+                        aria-hidden="true"
                       />
-                    ))}
-                  </GrokModelList>
-                )}
-              </CollapsibleGroup>
-            );
-          })}
-        </CollapsibleGroupStack>
+                      <CollapsibleGroupName>
+                        {t(group.tkey)}
+                      </CollapsibleGroupName>
+                      <CollapsibleGroupCount>
+                        {t("grok.enabledCount", {
+                          on: view.enabled,
+                          total: view.total,
+                        })}
+                      </CollapsibleGroupCount>
+                    </CollapsibleGroupToggle>
+                  </CollapsibleGroupHead>
+                  {!isCollapsed && (
+                    <GrokModelList id={`grok-group-body-${group.id}`}>
+                      {view.rows.map((model) => (
+                        <GrokModelRow
+                          key={model.id}
+                          id={model.id}
+                          alias={model.alias}
+                          enabled={model.enabled}
+                          context={formatContext(model.contextWindow, t)}
+                          disabled={pending !== null}
+                          toggleLabel={t("grok.toggleModel", { id: model.id })}
+                          onToggle={() => toggleModel(model.id, !model.enabled)}
+                        />
+                      ))}
+                    </GrokModelList>
+                  )}
+                </CollapsibleGroup>
+              );
+            })}
+          </CollapsibleGroupStack>
         </div>
       )}
     </GrokPage>

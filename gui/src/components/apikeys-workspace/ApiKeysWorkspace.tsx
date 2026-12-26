@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { IconChevron, IconTrash } from "../../icons";
 import { useT } from "../../i18n/shared";
+import { useRoleGate } from "../../role-context";
 import type { ExternalModelRow } from "../../api-access-models";
 import {
   formatCreatedDate,
@@ -26,8 +27,11 @@ import {
 
 export interface ApiKeysWorkspaceProps {
   keys: ApiKeyEntry[];
-  keysLoading: boolean;
+  isKeysLoading: boolean;
   keysLoadFailed: boolean;
+  keysLoadError?: string | null;
+  isKeysRetrying?: boolean;
+  onRetryKeys?: () => void;
   endpoints: ApiEndpointInfo;
   claudeCodeEnabled: boolean;
   localeTag?: string;
@@ -39,6 +43,9 @@ export interface ApiKeysWorkspaceProps {
   filteredModels: ExternalModelRow[];
   modelsLoading: boolean;
   modelsLoadFailed: boolean;
+  modelsLoadError?: string | null;
+  isModelsRetrying?: boolean;
+  onRetryModels?: () => void;
   modelQuery: string;
   copiedModelId: string | null;
   modelTests: Record<string, { state: ModelTestState; detail?: string }>;
@@ -61,8 +68,11 @@ export interface ApiKeysWorkspaceProps {
 
 export default function ApiKeysWorkspace({
   keys,
-  keysLoading,
+  isKeysLoading,
   keysLoadFailed,
+  keysLoadError,
+  isKeysRetrying = false,
+  onRetryKeys,
   endpoints,
   claudeCodeEnabled,
   localeTag,
@@ -74,6 +84,9 @@ export default function ApiKeysWorkspace({
   filteredModels,
   modelsLoading,
   modelsLoadFailed,
+  modelsLoadError,
+  isModelsRetrying = false,
+  onRetryModels,
   modelQuery,
   copiedModelId,
   modelTests,
@@ -91,6 +104,7 @@ export default function ApiKeysWorkspace({
   protocolLabel,
 }: ApiKeysWorkspaceProps) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** Armed after a short delay so a double-click / retained focus cannot confirm immediately. */
@@ -137,7 +151,7 @@ export default function ApiKeysWorkspace({
         <aside className="apikeys-workspace-rail" aria-label={t("api.title")}>
           <div className="apikeys-workspace-rail-header">
             <span className="apikeys-workspace-rail-title">
-              {keysLoading
+              {isKeysLoading
                 ? t("api.activeKeysLoading")
                 : t("api.activeKeys", { count: keys.length })}
             </span>
@@ -153,16 +167,36 @@ export default function ApiKeysWorkspace({
                 {t("api.workspace.overview")}
               </span>
             </button>
-            {keysLoading ? (
+            {isKeysLoading ? (
               <span className="apikeys-workspace-rail-empty">
                 {t("common.loading")}
               </span>
             ) : keys.length === 0 ? (
-              <span className="apikeys-workspace-rail-empty">
-                {keysLoadFailed
-                  ? t("api.keysLoadFailed")
-                  : t("api.workspace.noKeysHint")}
-              </span>
+              keysLoadFailed ? (
+                <div className="apikeys-workspace-rail-empty" role="alert">
+                  <span>{t("api.keysLoadFailed")}</span>
+                  {keysLoadError &&
+                    keysLoadError !== t("api.keysLoadFailed") && (
+                      <span className="apikeys-workspace-rail-meta">
+                        {keysLoadError}
+                      </span>
+                    )}
+                  {onRetryKeys && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={isKeysRetrying}
+                      onClick={onRetryKeys}
+                    >
+                      {t("common.retry")}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <span className="apikeys-workspace-rail-empty">
+                  {t("api.workspace.noKeysHint")}
+                </span>
+              )
             ) : (
               keys.map((k) => (
                 <button
@@ -230,6 +264,8 @@ export default function ApiKeysWorkspace({
                         key="request-delete"
                         type="button"
                         className="btn btn-danger btn-sm"
+                        disabled={ownerGate.disabled}
+                        title={ownerGate.reason}
                         onClick={handleRequestDelete}
                         aria-label={t("api.deleteAria")}
                       >
@@ -238,6 +274,9 @@ export default function ApiKeysWorkspace({
                     )}
                   </span>
                 </div>
+                {!ownerGate.allowed && ownerGate.reason && (
+                  <p className="role-gate-hint">{ownerGate.reason}</p>
+                )}
                 {confirmDelete && (
                   <p className="muted awi-delete-hint">
                     {t("api.workspace.deleteConfirm")}
@@ -336,13 +375,15 @@ export default function ApiKeysWorkspace({
               <div className="awi-overview-left">
                 <ApiKeysManagePanel
                   keys={keys}
-                  keysLoading={keysLoading}
-                  keysLoadFailed={keysLoadFailed}
+                  status={{
+                    isKeysLoading,
+                    keysLoadFailed,
+                    creating,
+                    copied,
+                  }}
                   newName={newName}
                   newPolicy={newPolicy}
-                  creating={creating}
                   newKey={newKey}
-                  copied={copied}
                   confirmDelete={null}
                   localeTag={localeTag}
                   showKeyList={false}
@@ -361,7 +402,7 @@ export default function ApiKeysWorkspace({
                 />
                 <ApiKeysUsagePanel
                   endpoints={endpoints}
-                  claudeCodeEnabled={claudeCodeEnabled}
+                  isClaudeCodeEnabled={claudeCodeEnabled}
                 />
               </div>
               <div className="awi-overview-right">
@@ -369,6 +410,9 @@ export default function ApiKeysWorkspace({
                   filteredModels={filteredModels}
                   modelsLoading={modelsLoading}
                   modelsLoadFailed={modelsLoadFailed}
+                  modelsLoadError={modelsLoadError}
+                  isModelsRetrying={isModelsRetrying}
+                  onRetryModels={onRetryModels}
                   modelQuery={modelQuery}
                   copiedModelId={copiedModelId}
                   modelTests={modelTests}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useT } from "../../i18n/shared";
+import { useRoleGate } from "../../role-context";
 import {
   buildPolicyPayload,
   policyDraftFromKey,
@@ -19,6 +20,7 @@ export function KeyPolicyEditor({
   ) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   const [prevEntryId, setPrevEntryId] = useState(entry.id);
   const [draft, setDraft] = useState<ApiKeyPolicyDraft>(() =>
     policyDraftFromKey(entry),
@@ -74,6 +76,8 @@ export function KeyPolicyEditor({
             aria-label={t("api.policy.allowedModels")}
             placeholder={t("api.policy.allowedModelsPlaceholder")}
             value={draft.allowedModels}
+            disabled={ownerGate.disabled}
+            title={ownerGate.reason}
             onChange={(e) =>
               setDraft((prev) => ({ ...prev, allowedModels: e.target.value }))
             }
@@ -89,6 +93,8 @@ export function KeyPolicyEditor({
             aria-label={t("api.policy.budgetUsd")}
             placeholder={t("api.policy.budgetPlaceholder")}
             value={draft.budgetUsd}
+            disabled={ownerGate.disabled}
+            title={ownerGate.reason}
             onChange={(e) =>
               setDraft((prev) => ({ ...prev, budgetUsd: e.target.value }))
             }
@@ -104,6 +110,8 @@ export function KeyPolicyEditor({
             aria-label={t("api.policy.rpmLimit")}
             placeholder={t("api.policy.rpmPlaceholder")}
             value={draft.rpmLimit}
+            disabled={ownerGate.disabled}
+            title={ownerGate.reason}
             onChange={(e) =>
               setDraft((prev) => ({ ...prev, rpmLimit: e.target.value }))
             }
@@ -117,6 +125,8 @@ export function KeyPolicyEditor({
             aria-label={t("api.policy.expiresAt")}
             placeholder={t("api.policy.expiresPlaceholder")}
             value={draft.expiresAt}
+            disabled={ownerGate.disabled}
+            title={ownerGate.reason}
             onChange={(e) =>
               setDraft((prev) => ({ ...prev, expiresAt: e.target.value }))
             }
@@ -128,13 +138,17 @@ export function KeyPolicyEditor({
         <button
           type="button"
           className="btn btn-primary btn-sm"
-          disabled={saving}
+          disabled={saving || ownerGate.disabled}
+          title={ownerGate.reason}
           onClick={() => {
             void handleSave();
           }}
         >
           {saving ? t("api.policy.saving") : t("api.policy.save")}
         </button>
+        {!ownerGate.allowed && ownerGate.reason && (
+          <p className="role-gate-hint">{ownerGate.reason}</p>
+        )}
         {feedback && (
           <span
             className={`small awi-policy-feedback awi-policy-feedback--${feedback.tone}`}

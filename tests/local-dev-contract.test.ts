@@ -224,11 +224,25 @@ describe("local/dev complete path", () => {
     expect(await readRepo(".devcontainer/Dockerfile")).toMatch(
       pinnedVersion("BUN_VERSION="),
     );
-    expect(await readRepo(".cursor/environment.json")).toMatch(
-      pinnedVersion("bun-v"),
-    );
-    expect(await readRepo(".devcontainer/post-create.sh")).toContain(
-      "bun install --frozen-lockfile",
+    const cursorEnvRaw = await readRepo(".cursor/environment.json");
+    expect(cursorEnvRaw).toMatch(pinnedVersion("bun-v"));
+    const cursorEnv = JSON.parse(cursorEnvRaw) as { install: string };
+    const cursorInstallLines = cursorEnv.install
+      .split(/\r?\n/)
+      .map((line) => line.trim());
+    expect(cursorInstallLines).toContain("set -euo pipefail");
+    expect(cursorInstallLines).toContain("bun run setup:hooks");
+
+    const postCreate = await readRepo(".devcontainer/post-create.sh");
+    const postCreateLines = postCreate
+      .split(/\r?\n/)
+      .map((line) => line.trim());
+    expect(postCreateLines).toContain("set -euo pipefail");
+    expect(postCreateLines).toContain("bun install --frozen-lockfile");
+    expect(postCreateLines).toContain("bun run setup:hooks");
+    expect(postCreateLines.indexOf("cp .env.example .env")).toBeGreaterThan(-1);
+    expect(postCreateLines.indexOf("cp .env.example .env")).toBeLessThan(
+      postCreateLines.indexOf("bun run setup:hooks"),
     );
   });
 

@@ -4,9 +4,11 @@ import type { ApiKeyPolicyDraft } from "./api-keys-utils";
 export function ApiKeyCreatePolicyFields({
   policy,
   onChange,
+  disabled = false,
 }: {
   policy: ApiKeyPolicyDraft;
   onChange: (next: ApiKeyPolicyDraft) => void;
+  disabled?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -23,6 +25,7 @@ export function ApiKeyCreatePolicyFields({
             className="input"
             placeholder={t("api.policy.allowedModelsPlaceholder")}
             value={policy.allowedModels}
+            disabled={disabled}
             onChange={(e) =>
               onChange({ ...policy, allowedModels: e.target.value })
             }
@@ -38,6 +41,7 @@ export function ApiKeyCreatePolicyFields({
             className="input"
             placeholder={t("api.policy.budgetPlaceholder")}
             value={policy.budgetUsd}
+            disabled={disabled}
             onChange={(e) => onChange({ ...policy, budgetUsd: e.target.value })}
           />
         </label>
@@ -51,6 +55,7 @@ export function ApiKeyCreatePolicyFields({
             className="input"
             placeholder={t("api.policy.rpmPlaceholder")}
             value={policy.rpmLimit}
+            disabled={disabled}
             onChange={(e) => onChange({ ...policy, rpmLimit: e.target.value })}
           />
         </label>
@@ -62,6 +67,7 @@ export function ApiKeyCreatePolicyFields({
             className="input"
             placeholder={t("api.policy.expiresPlaceholder")}
             value={policy.expiresAt}
+            disabled={disabled}
             onChange={(e) => onChange({ ...policy, expiresAt: e.target.value })}
           />
         </label>

@@ -17,11 +17,14 @@ import {
   OpenAiEnableError,
 } from "../provider-payload";
 import { oauthTosRisk } from "../oauth-tos-risk";
-import { Notice } from "../ui";
 import { IconPlus } from "../icons";
 import { useT } from "../i18n/shared";
+import { useRoleGate } from "../role-context";
 import { PageHeader } from "../components/primitives/page-header";
-import { Spinner } from "../components/primitives/spinner";
+import {
+  ProvidersBootFallback,
+  ProvidersStatusBanner,
+} from "./providers-boot-fallback";
 import { formatProviderDisplayName } from "../provider-icons";
 import { useProviderAccountPools } from "../hooks/useProviderAccountPools";
 import { useCodexAccountPool } from "../hooks/useCodexAccountPool";
@@ -39,6 +42,7 @@ import { ProvidersPageModals } from "./providers-page-modals";
 import {
   buildAccountLoginStatus,
   buildAddModalAccountRows,
+  buildPeerProviders,
 } from "./providers-page-utils";
 
 function ProvidersPageHeader({ actions }: { actions?: ReactNode }) {
@@ -55,6 +59,7 @@ function ProvidersPageHeader({ actions }: { actions?: ReactNode }) {
 
 export default function Providers({ apiBase }: { apiBase: string }) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   const configCacheKey = `ocx.providers.config.v1:${apiBase}`;
   const [config, setConfig] = useState<ProvidersConfig | null>(() =>
     readSessionListCache<ProvidersConfig>(configCacheKey),
@@ -62,6 +67,8 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   const [adding, setAdding] = useState(false);
   const [status, setStatus] = useState("");
   const [statusOk, setStatusOk] = useState(false);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [configFetching, setConfigFetching] = useState(false);
   const [oauthProviders, setOauthProviders] = useState<string[]>([]);
   const [oauthStatus, setOauthStatus] = useState<
     Record<string, import("./providers-shared").OAuthStatus>
@@ -139,6 +146,8 @@ export default function Providers({ apiBase }: { apiBase: string }) {
     setOauthStatus,
     setAvailability,
     notify,
+    onConfigError: setConfigError,
+    onConfigLoadingChange: setConfigFetching,
     configCacheKey,
   });
   // Workspace shell owns /api/provider-quotas. Mutations bump this so quotaRefreshKey
@@ -200,7 +209,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   const {
     accountSets,
     accountLoadStates,
-    switchingAccount,
+    switchingAccounts,
     keyPools,
     fetchAccountSets,
     switchAccount,
@@ -318,27 +327,12 @@ export default function Providers({ apiBase }: { apiBase: string }) {
 
   if (!config) {
     return (
-      <div className="providers-page ocx-page-root">
-        <ProvidersPageHeader />
-        {status ? (
-          <Notice tone="err">{status}</Notice>
-        ) : (
-          <div
-            className="providers-workspace providers-workspace--boot"
-            aria-busy="true"
-          >
-            <div
-              className="providers-workspace-rail providers-workspace-rail--boot"
-              aria-hidden="true"
-            />
-            <div className="providers-workspace-main">
-              <p className="muted">
-                <Spinner /> {t("prov.loadingConfig")}
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
+      <ProvidersBootFallback
+        header={<ProvidersPageHeader />}
+        errorDetail={configError ?? (status || null)}
+        isRetrying={configFetching}
+        onRetry={() => void fetchConfig()}
+      />
     );
   }
 
@@ -394,6 +388,13 @@ export default function Providers({ apiBase }: { apiBase: string }) {
     }
   };
 
+  const refreshAllProviders = () => {
+    void fetchConfig();
+    void fetchOauth();
+    void fetchProviderQuotas();
+    bumpModelsRefresh();
+  };
+
   return (
     <div className="providers-page ocx-page-root">
       <ProvidersPageHeader
@@ -401,6 +402,8 @@ export default function Providers({ apiBase }: { apiBase: string }) {
           <button
             type="button"
             className="btn btn-primary"
+            disabled={!ownerGate.allowed}
+            title={ownerGate.reason}
             onClick={() => setAdding(true)}
           >
             <IconPlus />
@@ -408,7 +411,15 @@ export default function Providers({ apiBase }: { apiBase: string }) {
           </button>
         }
       />
-      {status && <Notice tone={statusOk ? "ok" : "err"}>{status}</Notice>}
+      <ProvidersStatusBanner
+        configError={configError}
+        isConfigFetching={configFetching}
+        onRetry={() => {
+          void fetchConfig();
+        }}
+        status={status}
+        isStatusOk={statusOk}
+      />
       <ProviderWorkspaceShell
         onRemoveProvider={removeProvider}
         providers={config.providers as Record<string, WorkspaceProvider>}
@@ -448,14 +459,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
               modelUsage={data.modelUsage}
               quotaReport={data.quotaReport}
               availableModels={data.availableModels}
-              peerProviders={Object.entries(config.providers).map(
-                ([name, p]) => ({
-                  name,
-                  disabled: p.disabled,
-                  models: p.models,
-                  defaultModel: p.defaultModel,
-                }),
-              )}
+              peerProviders={buildPeerProviders(config)}
               hasLiveModels={data.hasLiveModels}
               selectedModels={data.selectedModels}
               modelsLoading={data.modelsLoading}
@@ -475,11 +479,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
                 accountLoadStates[item.name] ??
                 (item.authMode === "oauth" ? "idle" : "ready")
               }
-              switchingAccountId={
-                switchingAccount?.provider === item.name
-                  ? switchingAccount.accountId
-                  : null
-              }
+              switchingAccountId={switchingAccounts[item.name] ?? null}
               busyProvider={busy}
               loginHint={loginInfo}
               authHandlers={{
@@ -534,18 +534,11 @@ export default function Providers({ apiBase }: { apiBase: string }) {
           setAdding(false);
           setAddIntent(null);
           notify(t("prov.added", { name, cmd: "ocx sync" }), true);
-          fetchConfig();
-          fetchOauth();
-          fetchProviderQuotas();
-          bumpModelsRefresh();
+          refreshAllProviders();
         }}
         onAccountLogin={onAccountLogin}
-        onAccountCancelLogin={(provider) => {
-          void cancelLoginOAuth(provider);
-        }}
-        onAccountLogout={(provider) => {
-          void logoutOAuth(provider);
-        }}
+        onAccountCancelLogin={(provider) => void cancelLoginOAuth(provider)}
+        onAccountLogout={(provider) => void logoutOAuth(provider)}
         onOpenAdd={fetchOauth}
         onCloseCodexLogin={() => setCodexLoginOpen(false)}
         onCodexAdded={() => {
@@ -557,22 +550,15 @@ export default function Providers({ apiBase }: { apiBase: string }) {
             }),
             true,
           );
-          void fetchConfig();
-          void fetchOauth();
-          void fetchProviderQuotas();
-          bumpModelsRefresh();
+          refreshAllProviders();
         }}
         onCancelRemove={() => setRemoveConfirmName(null)}
-        onConfirmRemove={() => {
-          void confirmRemoveProvider(removeConfirmName);
-        }}
+        onConfirmRemove={() => void confirmRemoveProvider(removeConfirmName)}
         onCancelJsonLeave={() => {
           if (!jsonSaving) setJsonLeaveOpen(false);
         }}
         onDiscardJson={discardJsonEditor}
-        onSaveJson={() => {
-          void saveConfig();
-        }}
+        onSaveJson={() => void saveConfig()}
         onCancelOauthTos={() => setOauthTosPending(null)}
         onContinueOauthTos={() => {
           const pending = oauthTosPending;
