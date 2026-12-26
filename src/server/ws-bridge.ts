@@ -40,6 +40,8 @@ export interface WsData {
   kind?: "responses" | "live-sideband";
   /** Idempotent WebSocket concurrency release handle; called on every close path. */
   rateLimitRelease?: () => void;
+  /** Per-turn rate-limit admission callback charged on each Responses WebSocket turn. */
+  chargeTurnRateLimit?: () => Response | null;
   liveUpstream?: WebSocket;
   liveUpstreamUrl?: string;
   liveUpstreamHeaders?: Record<string, string>;

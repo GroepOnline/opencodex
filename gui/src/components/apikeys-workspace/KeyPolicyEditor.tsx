@@ -19,6 +19,7 @@ export function KeyPolicyEditor({
   ) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const t = useT();
+  const [prevEntryId, setPrevEntryId] = useState(entry.id);
   const [draft, setDraft] = useState<ApiKeyPolicyDraft>(() =>
     policyDraftFromKey(entry),
   );
@@ -27,6 +28,12 @@ export function KeyPolicyEditor({
     tone: "ok" | "err";
     text: string;
   } | null>(null);
+
+  if (prevEntryId !== entry.id) {
+    setPrevEntryId(entry.id);
+    setDraft(policyDraftFromKey(entry));
+    setFeedback(null);
+  }
 
   const handleSave = async () => {
     const built = buildPolicyPayload(draft, true);

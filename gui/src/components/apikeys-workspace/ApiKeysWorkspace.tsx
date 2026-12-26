@@ -99,6 +99,7 @@ export default function ApiKeysWorkspace({
   const selected = selectedId
     ? (keys.find((k) => k.id === selectedId) ?? null)
     : null;
+  const activeSelectedId = selected ? selected.id : null;
 
   const clearDeleteConfirm = () => {
     setConfirmDelete(false);
@@ -144,9 +145,9 @@ export default function ApiKeysWorkspace({
           <div className="apikeys-workspace-rail-list ocx-reveal-list">
             <button
               type="button"
-              className={`apikeys-workspace-rail-row${selectedId === null ? " apikeys-workspace-rail-row--selected" : ""}`}
+              className={`apikeys-workspace-rail-row${activeSelectedId === null ? " apikeys-workspace-rail-row--selected" : ""}`}
               onClick={showOverview}
-              aria-current={selectedId === null ? "page" : undefined}
+              aria-current={activeSelectedId === null ? "page" : undefined}
             >
               <span className="apikeys-workspace-rail-name">
                 {t("api.workspace.overview")}

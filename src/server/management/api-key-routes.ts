@@ -101,7 +101,12 @@ export async function handleApiKeyRoutes(
 
   if (url.pathname.startsWith("/api/keys/") && req.method === "PATCH") {
     const rawId = url.pathname.slice("/api/keys/".length);
-    const id = rawId ? decodeURIComponent(rawId) : "";
+    let id = "";
+    try {
+      id = rawId ? decodeURIComponent(rawId) : "";
+    } catch {
+      return jsonResponse({ error: "Invalid API key id" }, 400, req, config);
+    }
     if (!id || id.includes("/")) {
       return jsonResponse({ error: "API key not found" }, 404, req, config);
     }
@@ -149,7 +154,12 @@ export async function handleApiKeyRoutes(
     if (!body.id) {
       return jsonResponse({ error: "id required" }, 400, req, config);
     }
-    config.apiKeys = (config.apiKeys ?? []).filter((k) => k.id !== body.id);
+    const existingKeys = config.apiKeys ?? [];
+    const nextKeys = existingKeys.filter((k) => k.id !== body.id);
+    if (nextKeys.length === existingKeys.length) {
+      return jsonResponse({ error: "API key not found" }, 404, req, config);
+    }
+    config.apiKeys = nextKeys;
     saveConfigPreservingClaudeCode(config);
     return jsonResponse({ success: true }, 200, req, config);
   }

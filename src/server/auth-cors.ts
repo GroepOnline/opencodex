@@ -11,6 +11,7 @@ import {
   providerHeadersConfigError,
   reasoningSummaryDeliveryRecordConfigError,
 } from "../config";
+import { canonicalJsonString } from "../lib/canonical-json";
 import { providerDestinationConfigError } from "../lib/destination-policy";
 import { stringifyHttpJson } from "../lib/http-json";
 import {
@@ -635,26 +636,6 @@ export function copyIfDefined<K extends keyof OcxProviderConfig>(
   if (value !== undefined) out[key as string] = value as unknown;
 }
 
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
-  }
-  if (value && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    return `{${Object.keys(record)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-export function safeConfigRevision(config: OcxConfig): string {
-  return createHash("sha256")
-    .update(canonicalJson(safeConfigDTO(config, false)))
-    .digest("hex");
-}
-
 export function safeConfigDTO(
   config: OcxConfig,
   includeRevision = true,
@@ -731,7 +712,7 @@ export function safeConfigDTO(
   };
   if (includeRevision) {
     dto.configRevision = createHash("sha256")
-      .update(canonicalJson(dto))
+      .update(canonicalJsonString(dto))
       .digest("hex");
   }
   return dto;

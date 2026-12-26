@@ -27,7 +27,13 @@ function parsePolicyFlags(
   if (modelsRaw !== undefined) {
     const trimmed = modelsRaw.trim();
     if (trimmed.toLowerCase() === "none") {
-      if (allowClear) payload.allowedModels = null;
+      if (!allowClear) {
+        throw new CliUsageError(
+          "--models none is only supported with `ocx access key update`",
+          USAGE,
+        );
+      }
+      payload.allowedModels = null;
     } else if (allowClear && trimmed === "") {
       payload.allowedModels = null;
     } else {
@@ -45,7 +51,13 @@ function parsePolicyFlags(
   if (expiresRaw !== undefined) {
     const trimmed = expiresRaw.trim();
     if (trimmed.toLowerCase() === "none") {
-      if (allowClear) payload.expiresAt = null;
+      if (!allowClear) {
+        throw new CliUsageError(
+          "--expires-at none is only supported with `ocx access key update`",
+          USAGE,
+        );
+      }
+      payload.expiresAt = null;
     } else if (allowClear && trimmed === "") {
       payload.expiresAt = null;
     } else {
@@ -127,7 +139,7 @@ async function key(argv: string[], deps: RuntimeApiDeps): Promise<void> {
       deps,
     );
     const keys = Array.isArray(result.keys)
-      ? (result.keys as Array<Record<string, unknown>>)
+      ? (result.keys as Record<string, unknown>[])
       : [];
     printData(
       result,
@@ -239,7 +251,7 @@ async function models(argv: string[], deps: RuntimeApiDeps): Promise<void> {
     deps,
   );
   const rows = Array.isArray(result.data)
-    ? (result.data as Array<Record<string, unknown>>)
+    ? (result.data as Record<string, unknown>[])
     : [];
   printData(
     result,

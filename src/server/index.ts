@@ -17,7 +17,8 @@ import {
 } from "../providers/cap-cooldown";
 import { beginTrace, runWithTrace } from "../trace/capture";
 import type { OcxConfig } from "../types";
-import { isModelAllowedForApiKey } from "./api-key-policy";
+import { getBudgetTracker } from "../usage/budgets";
+import { isApiKeyExpired, isModelAllowedForApiKey } from "./api-key-policy";
 import { effectiveBindHostname, jsonResponse, withCors } from "./auth-cors";
 import {
   admitDataPlaneRequest,
@@ -218,6 +219,82 @@ async function handleLiveSidebandWsUpgrade(
   // Data-plane guard: unknown /v1/* paths are handled in bootstrap/routes.ts.
 }
 
+function evaluateResponsesWsTurnPolicy(
+  ws: ServerWebSocket<WsData>,
+  config: OcxConfig,
+  requestedModel: string,
+): {
+  status: number;
+  error: { type: string; code: string; message: string };
+} | null {
+  const boundKey = ws.data.apiKey;
+  let liveKey = boundKey;
+  if (boundKey && config.apiKeys) {
+    const matched = config.apiKeys.find((k) => k.id === boundKey.id);
+    if (!matched) {
+      return {
+        status: 401,
+        error: {
+          type: "authentication_error",
+          code: "invalid_api_key",
+          message: "API key is no longer active",
+        },
+      };
+    }
+    liveKey = matched;
+  }
+  if (liveKey && isApiKeyExpired(liveKey)) {
+    return {
+      status: 401,
+      error: {
+        type: "authentication_error",
+        code: "api_key_expired",
+        message: "API key has expired",
+      },
+    };
+  }
+  if (
+    requestedModel &&
+    liveKey &&
+    !isModelAllowedForApiKey(liveKey, requestedModel)
+  ) {
+    return {
+      status: 403,
+      error: {
+        type: "permission_error",
+        code: "model_not_allowed",
+        message: `Model '${requestedModel}' is not allowed for this API key`,
+      },
+    };
+  }
+  const tracker = getBudgetTracker(config.budgets);
+  const budgetDeny =
+    tracker.checkEnforcement() ??
+    (liveKey ? tracker.checkApiKeyBudget(liveKey) : null);
+  if (budgetDeny) {
+    return {
+      status: 429,
+      error: {
+        type: "rate_limit_error",
+        code: "budget_exceeded",
+        message: budgetDeny.message,
+      },
+    };
+  }
+  const rateDeny = ws.data.chargeTurnRateLimit?.();
+  if (rateDeny) {
+    return {
+      status: 429,
+      error: {
+        type: "rate_limit_error",
+        code: "rate_limit_exceeded",
+        message: "Rate limit exceeded",
+      },
+    };
+  }
+  return null;
+}
+
 async function runResponsesWsTurn(args: {
   ws: ServerWebSocket<WsData>;
   config: OcxConfig;
@@ -249,19 +326,16 @@ async function runResponsesWsTurn(args: {
   };
   const requestedWsModel =
     typeof payload.model === "string" ? payload.model.trim() : "";
-  if (
-    requestedWsModel &&
-    ws.data.apiKey &&
-    !isModelAllowedForApiKey(ws.data.apiKey, requestedWsModel)
-  ) {
-    finalizeLog(403);
+  const turnPolicyDeny = evaluateResponsesWsTurnPolicy(
+    ws,
+    config,
+    requestedWsModel,
+  );
+  if (turnPolicyDeny) {
+    finalizeLog(turnPolicyDeny.status);
     sendJsonFrame(
       ws,
-      buildWsErrorFrame(403, {
-        type: "permission_error",
-        code: "model_not_allowed",
-        message: `Model '${requestedWsModel}' is not allowed for this API key`,
-      }),
+      buildWsErrorFrame(turnPolicyDeny.status, turnPolicyDeny.error),
     );
     unregisterTurn(turnAbort);
     if (ws.data.cancel === cancelTurn) ws.data.cancel = undefined;

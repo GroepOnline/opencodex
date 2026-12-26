@@ -92,6 +92,8 @@ export function handleResponsesWsUpgrade(
         clientAttribution: captureClientAttribution(req, requestServer),
         ...(apiKey ? { apiKey } : {}),
         rateLimitRelease: wsReservation.release,
+        chargeTurnRateLimit: () =>
+          admission.gate("responses-websocket", req, requestServer).commit(),
       },
     })
   ) {
