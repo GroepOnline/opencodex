@@ -298,7 +298,8 @@ function fixture(options: FixtureOptions = {}) {
         expect(q.get("event")).toBe("pull_request");
         expect(q.get("head_sha")).toBe(state.topic);
         expect(q.get("branch")).toBe(
-          state.pr?.head && (state.pr.head as { ref: string }).ref,
+          (state.pr?.head && (state.pr.head as { ref: string }).ref) as
+            string | null,
         );
         const configured = options.nativeCi ?? ["success"];
         const value =
