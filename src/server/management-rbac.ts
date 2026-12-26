@@ -279,6 +279,11 @@ const PARAMETERIZED_ROUTE_POLICIES: readonly {
     pattern: /^\/api\/custom-models\/[^/]+$/,
     role: "owner",
   },
+  {
+    method: "PATCH",
+    pattern: /^\/api\/keys\/[^/]+$/,
+    role: "owner",
+  },
 ];
 
 /**
