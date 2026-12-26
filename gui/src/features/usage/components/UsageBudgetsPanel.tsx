@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import type { TFn } from "../../../i18n/shared";
 import { IconAlert } from "../../../icons";
 import { Notice } from "../../../ui";
@@ -120,9 +120,8 @@ export default function UsageBudgetsPanel({
   const [isBlockConfirmed, setIsBlockConfirmed] = useState(false);
   const [wasBlockConfirmationRequired, setWasBlockConfirmationRequired] =
     useState(false);
-
   const titleId = "usage-budgets-title";
-
+  const webhookSecretId = useId();
   if (isLoading && !status) {
     return (
       <Panel titleId={titleId} style={{ marginTop: 16 }}>
@@ -138,7 +137,7 @@ export default function UsageBudgetsPanel({
         <PanelHeader titleId={titleId} title={t("usage.budgets.title")} />
         <div className="notice notice-err budget-inline-notice" role="status">
           <span className="budget-inline-notice__content">
-            <IconAlert />
+            <IconAlert aria-hidden="true" />
             <span>{error ?? t("usage.budgets.loadError")}</span>
           </span>
           <button
@@ -276,7 +275,7 @@ export default function UsageBudgetsPanel({
           style={{ marginBottom: 14 }}
         >
           <span className="budget-inline-notice__content">
-            <IconAlert />
+            <IconAlert aria-hidden="true" />
             <span>{error}</span>
           </span>
           <button
@@ -402,8 +401,8 @@ export default function UsageBudgetsPanel({
             ) : null}
           </div>
 
-          <div className="budget-field">
-            <span>{t("usage.budgets.alertActions")}</span>
+          <fieldset className="budget-field">
+            <legend>{t("usage.budgets.alertActions")}</legend>
             <div className="budget-actions-group">
               {(["log", "posthog", "webhook"] as const).map((action) => (
                 <label key={action} className="budget-checkbox">
@@ -422,7 +421,7 @@ export default function UsageBudgetsPanel({
                 </label>
               ))}
             </div>
-          </div>
+          </fieldset>
         </div>
 
         <div className="budget-webhook-grid">
@@ -435,15 +434,16 @@ export default function UsageBudgetsPanel({
               placeholder="https://hooks.example.com/budget"
             />
           </label>
-          <label className="budget-field">
-            <span>
+          <div className="budget-field">
+            <label htmlFor={webhookSecretId}>
               {t("usage.budgets.webhookSecret")}
               {hasStoredSecret ? (
                 <span className="muted"> ({t("usage.budgets.secretSet")})</span>
               ) : null}
-            </span>
+            </label>
             <div className="budget-secret-row">
               <input
+                id={webhookSecretId}
                 type="password"
                 value={form.webhookSecret}
                 onChange={(e) =>
@@ -471,13 +471,13 @@ export default function UsageBudgetsPanel({
                 </button>
               ) : null}
             </div>
-          </label>
+          </div>
         </div>
 
         {showWebhookAlertWarning ? (
           <div className="notice-warn budget-inline-notice" role="status">
             <span className="budget-inline-notice__content">
-              <IconAlert />
+              <IconAlert aria-hidden="true" />
               <span>{t("usage.budgets.webhookActionWarning")}</span>
             </span>
             <button
@@ -535,7 +535,7 @@ export default function UsageBudgetsPanel({
         {deliveriesError ? (
           <div className="notice notice-err budget-inline-notice" role="status">
             <span className="budget-inline-notice__content">
-              <IconAlert />
+              <IconAlert aria-hidden="true" />
               <span>{deliveriesError}</span>
             </span>
             <button
