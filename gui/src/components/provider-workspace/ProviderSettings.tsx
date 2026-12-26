@@ -95,7 +95,7 @@ export default function ProviderSettings({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [baseUrlChoices, setBaseUrlChoices] =
     useState<CatalogPreset["baseUrlChoices"]>();
-  const baseUrlChoicesRef = useRef<CatalogPreset["baseUrlChoices"]>();
+  const baseUrlChoicesRef = useRef<CatalogPreset["baseUrlChoices"]>(undefined);
   const [choicesStatus, setChoicesStatus] = useState<ChoicesStatus>(
     apiBase ? "loading" : "idle",
   );
