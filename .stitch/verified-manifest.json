@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "3af1cf3afdc7325ebf74c14fc288488f22636c82",
-  "headSha": "b698df9a193ffdd9f18cd75706536bc4266c7053",
-  "treeSha": "173134af28fd3565ff70331c436afb8af6546456",
+  "baseSha": "32076fcbfd46b43181303e1498fd88e5ffa726fd",
+  "headSha": "97d7bbb181a6cec6ea74812cfa8931e4588b3644",
+  "treeSha": "47032b696658eeab4f273b026e5b8b6d7243b06d",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/access-vs-authentik.md",
@@ -99,8 +99,8 @@
     {
       "path": "gui/src/styles.css",
       "status": "modified",
-      "sha256": "2eb35b5572f323b4d38b9c292fd3220b3bd581ee5567d7c2b1254ccad32e2b6e",
-      "sizeBytes": 114807
+      "sha256": "4ae72b004d235a85520aa92817a761a022ac173162f4211c90b62b94964e3a78",
+      "sizeBytes": 114960
     },
     {
       "path": "gui/src/styles/workspace-orbit.css",
