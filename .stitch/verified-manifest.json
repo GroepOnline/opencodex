@@ -2,14 +2,14 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "daab33b784076dcc454bd8fd7a2a61629c793c82",
-  "headSha": "c833524148b707903a6a623c342bdc981763b864",
-  "treeSha": "ca2b751ebe0ac0e311746f5ec59a56aa5a1f2d8b",
+  "baseSha": "3af1cf3afdc7325ebf74c14fc288488f22636c82",
+  "headSha": "4c7e2c1d5f9b9544f02415aad49981796011e907",
+  "treeSha": "2f337e4e2da4f9a4a84017a4c0c8bb332eaa1e29",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "51af80b72aad1074bdb66b10fd02c8378cc534a7bb5a0a0b049cf8813323df49",
+      "sha256": "e925454971f1c85b956fcc09860413d5f596853366bd7b177590d7a27f2a1dfa",
       "sizeBytes": 7732
     },
     {
@@ -57,8 +57,14 @@
     {
       "path": "gui/src/components/apikeys-workspace/ApiKeysWorkspace.tsx",
       "status": "modified",
-      "sha256": "7f648277aca554f2246b837d3447b44fee37f27688e709c941535a6ead4b37a5",
-      "sizeBytes": 11111
+      "sha256": "465de716a42ed79779ad42be14f1c8221756d54609b0df8b0843ec91ae0c1ac8",
+      "sizeBytes": 14506
+    },
+    {
+      "path": "gui/src/components/apikeys-workspace/KeyPolicyEditor.tsx",
+      "status": "modified",
+      "sha256": "35a27b4b2b8006f9cc3791f56425061c84b8afde0dfde6df11e0e49ce266f4ff",
+      "sizeBytes": 5087
     },
     {
       "path": "gui/src/components/codex-account-pool-cards.tsx",
@@ -285,8 +291,8 @@
     {
       "path": "gui/src/i18n/en.ts",
       "status": "modified",
-      "sha256": "ecb509f95b44cb05c7a72b75a0a76ecaaf540dee8bb3e1fc41c68af77600578b",
-      "sizeBytes": 120207
+      "sha256": "b45256fe8e3b0d18d18d8a8d2c76c728c4d8aa42bc5dc805528d3ed7a23ed9c2",
+      "sizeBytes": 121262
     },
     {
       "path": "gui/src/i18n/nl.ts",
@@ -314,21 +320,27 @@
     },
     {
       "path": "gui/src/pages/api-keys-copy-helpers.tsx",
-      "status": "added",
-      "sha256": "1c800132884e6550927e5fd0eb0b2416dbefb8a55d63d1836599e26dbcc6c454",
-      "sizeBytes": 4451
+      "status": "modified",
+      "sha256": "153e19f647fc9f13b9f43b7ba3a278be7d175945c199a02d257ebe7ea2290944",
+      "sizeBytes": 5186
     },
     {
       "path": "gui/src/pages/api-keys-panels.tsx",
       "status": "modified",
-      "sha256": "1cc8a7553e70a7879c57398515e1152e615485f9ab45a88c940dbafa68bf1af5",
-      "sizeBytes": 14960
+      "sha256": "002fb05094dfcf2e971ef8469b17417e719b04c10717d83fa5e71917db3ac4b4",
+      "sizeBytes": 15399
+    },
+    {
+      "path": "gui/src/pages/api-keys-policy-fields.tsx",
+      "status": "modified",
+      "sha256": "f8cfdf3d833ade800c55e643a88c3c8f49a81e2f4fa78db908fe996917429a12",
+      "sizeBytes": 2596
     },
     {
       "path": "gui/src/pages/ApiKeys.tsx",
       "status": "modified",
-      "sha256": "36914fd9a96d6e295b1863637bf4a9fd3b9edeb4d83fe4a5f2fcd5ecbd83c112",
-      "sizeBytes": 13287
+      "sha256": "d454cf4834fb7a573498469b6796cea6371c00868ff55269ce7f66bf89419a52",
+      "sizeBytes": 14508
     },
     {
       "path": "gui/src/pages/claude-desktop-types.ts",
