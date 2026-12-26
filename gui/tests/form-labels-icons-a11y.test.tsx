@@ -14,6 +14,8 @@ import { seedDicts } from "./helpers/locales";
 
 await seedDicts();
 
+const noop = () => undefined;
+
 function BudgetHarness({ apiBase }: { apiBase: string }) {
   const { t, locale } = useI18n();
   return <UsageBudgetsPanel apiBase={apiBase} locale={locale} t={t} />;
@@ -26,7 +28,7 @@ function StoragePolicyHarness({ apiBase }: { apiBase: string }) {
       apiBase={apiBase}
       locale={locale}
       t={t}
-      onDone={() => {}}
+      onDone={noop}
     />
   );
 }
@@ -285,15 +287,15 @@ describe("form labels, checkbox groups, and icon attributes", () => {
               apiBase="http://127.0.0.1:10100"
               providers={providers}
               selectedName="openai"
-              onSelect={() => {}}
-              onAddProvider={() => {}}
+              onSelect={noop}
+              onAddProvider={noop}
             />
             <ProviderWorkspaceShell
               apiBase="http://127.0.0.1:10100"
               providers={providers}
               selectedName="openai"
-              onSelect={() => {}}
-              onAddProvider={() => {}}
+              onSelect={noop}
+              onAddProvider={noop}
             />
           </div>
         </LanguageProvider>,
