@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { IconAlert, IconRefresh } from "../icons";
+import { IconRefresh } from "../icons";
+import { extractErrorMessage, readJsonOrThrow } from "../fetch-json";
 import { type TFn, useI18n } from "../i18n/shared";
 import {
   readSessionListCache,
@@ -15,6 +16,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "../components/primitives/empty";
+import { LoadErrorState } from "../components/primitives/load-error-state";
 import { Spinner } from "../components/primitives/spinner";
 import {
   StartupDetailsSection,
@@ -130,6 +132,7 @@ export default function Startup({ apiBase }: { apiBase: string }) {
   const [failed, setFailed] = useState(() =>
     Boolean(cached?.data?.diagnosticStale),
   );
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [tray, setTray] = useState<TrayStatusData | null>(
     () => cached?.tray ?? null,
@@ -181,14 +184,15 @@ export default function Startup({ apiBase }: { apiBase: string }) {
           .catch(() => null);
 
         const res = await fetch(`${apiBase}/api/startup-health`, { signal });
-        if (!res.ok) throw new Error("fetch failed");
-        const next = (await res.json()) as StartupHealthData;
+        const next = await readJsonOrThrow<StartupHealthData>(res);
+        if (!next) throw new Error(t("startup.error"));
         if (signal?.aborted || generation !== loadGenerationRef.current) return;
 
         // Paint hero/details/recovery as soon as health arrives.
         setData(next);
         paintedRef.current = true;
         setFailed(next.diagnosticStale);
+        setLoadError(null);
         setLoading(false);
 
         const trayPromise = loadStartupTray(apiBase, next.platform, signal);
@@ -234,9 +238,10 @@ export default function Startup({ apiBase }: { apiBase: string }) {
             tray: nextTray,
           } satisfies StartupPageCache);
         }
-      } catch {
+      } catch (error) {
         if (signal?.aborted || generation !== loadGenerationRef.current) return;
         setFailed(true);
+        setLoadError(extractErrorMessage(error, t("startup.error")));
         if (!keepSecondary) {
           setTray(null);
           setTrayError(true);
@@ -380,7 +385,7 @@ export default function Startup({ apiBase }: { apiBase: string }) {
         }
       />
 
-      {loading && !data ? (
+      {loading && !data && !failed ? (
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -390,16 +395,27 @@ export default function Startup({ apiBase }: { apiBase: string }) {
           </EmptyHeader>
         </Empty>
       ) : failed && !data ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <IconAlert aria-hidden />
-            </EmptyMedia>
-            <EmptyTitle>{t("startup.error")}</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
+        <LoadErrorState
+          title={t("startup.error")}
+          detail={loadError}
+          isRetrying={loading}
+          onRetry={() => {
+            void refresh();
+          }}
+        />
       ) : data ? (
         <>
+          {failed && loadError && (
+            <LoadErrorState
+              variant="inline"
+              title={t("startup.error")}
+              detail={loadError}
+              isRetrying={loading}
+              onRetry={() => {
+                void refresh();
+              }}
+            />
+          )}
           {(runtimeNoticePending || runtimeNoticeDistinct) && (
             <div
               className={`startup-runtime-notice-slot${runtimeNoticePending && !runtimeNoticeDistinct ? " startup-runtime-notice-slot--pending" : ""}`}

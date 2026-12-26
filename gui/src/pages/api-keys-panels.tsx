@@ -12,6 +12,7 @@ import {
   type ModelTestState,
 } from "./api-keys-utils";
 import { DataList, DataRow } from "../components/primitives/data-list";
+import { LoadErrorState } from "../components/primitives/load-error-state";
 import { Timestamp } from "../components/primitives/timestamp";
 import { ApiKeyCreatePolicyFields } from "./api-keys-policy-fields";
 import { CopyableExample, EndpointUrl } from "./api-keys-copy-helpers";
@@ -247,10 +248,78 @@ export function ApiKeysManagePanel({
   );
 }
 
+export function ApiKeysUsagePanel({
+  endpoints,
+  isClaudeCodeEnabled,
+}: {
+  endpoints: ApiEndpointInfo;
+  isClaudeCodeEnabled: boolean;
+}) {
+  const { t } = useI18n();
+  const claudeCodeEnabled = isClaudeCodeEnabled;
+  const sampleInput = JSON.stringify(t("api.usageSampleInput"));
+
+  const chatExample = `curl ${endpoints.chatCompletions} \\
+  -H "x-opencodex-api-key: ocx_YOUR_KEY_HERE" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "gpt-5.4",
+    "messages": [{"role": "user", "content": ${sampleInput}}]
+  }'`;
+
+  const responsesExample = `curl ${endpoints.responses} \\
+  -H "x-opencodex-api-key: ocx_YOUR_KEY_HERE" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "gpt-5.4",
+    "input": ${sampleInput}
+  }'`;
+
+  const messagesExample = `curl ${endpoints.messages} \\
+  -H "x-opencodex-api-key: ocx_YOUR_KEY_HERE" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "claude-sonnet-4-6",
+    "max_tokens": 64,
+    "messages": [{"role": "user", "content": ${sampleInput}}]
+  }'`;
+
+  return (
+    <details className="awi-usage-fold">
+      <summary>{t("api.workspace.usageExamples")}</summary>
+      <div className="awi-usage-fold-body">
+        <div className="awi-usage-example">
+          <h4 className="awi-usage-example-title">{t("api.usageChatTitle")}</h4>
+          <CopyableExample text={chatExample} />
+        </div>
+
+        <div className="awi-usage-example">
+          <h4 className="awi-usage-example-title">
+            {t("api.usageResponsesTitle")}
+          </h4>
+          <CopyableExample text={responsesExample} />
+        </div>
+
+        {claudeCodeEnabled && (
+          <div className="awi-usage-example">
+            <h4 className="awi-usage-example-title">
+              {t("api.usageMessagesTitle")}
+            </h4>
+            <CopyableExample text={messagesExample} />
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}
+
 export function ApiKeysModelsPanel({
   filteredModels,
   modelsLoading,
   modelsLoadFailed,
+  modelsLoadError,
+  isModelsRetrying = false,
+  onRetryModels,
   modelQuery,
   copiedModelId,
   modelTests,
@@ -264,6 +333,9 @@ export function ApiKeysModelsPanel({
   filteredModels: ExternalModelRow[];
   modelsLoading: boolean;
   modelsLoadFailed: boolean;
+  modelsLoadError?: string | null;
+  isModelsRetrying?: boolean;
+  onRetryModels?: () => void;
   modelQuery: string;
   copiedModelId: string | null;
   modelTests: Record<string, { state: ModelTestState; detail?: string }>;
@@ -292,18 +364,25 @@ export function ApiKeysModelsPanel({
         placeholder={t("api.modelsSearch")}
         aria-label={t("api.modelsSearch")}
       />
-      {modelsLoading ? (
+      {modelsLoadFailed && (
+        <LoadErrorState
+          variant="inline"
+          title={t("api.modelsLoadFailed")}
+          detail={modelsLoadError}
+          isRetrying={isModelsRetrying}
+          onRetry={onRetryModels}
+        />
+      )}
+      {modelsLoading && !modelsLoadFailed ? (
         <p className="muted small" style={{ marginTop: "0.75rem" }}>
           {t("api.modelsLoading")}
         </p>
-      ) : modelsLoadFailed ? (
-        <p className="muted small" style={{ marginTop: "0.75rem" }}>
-          {t("api.modelsLoadFailed")}
-        </p>
       ) : filteredModels.length === 0 ? (
-        <p className="muted small" style={{ marginTop: "0.75rem" }}>
-          {t("api.modelsEmpty")}
-        </p>
+        !modelsLoadFailed && (
+          <p className="muted small" style={{ marginTop: "0.75rem" }}>
+            {t("api.modelsEmpty")}
+          </p>
+        )
       ) : (
         <div className="api-models-scroll">
           <table className="tbl">
@@ -382,69 +461,5 @@ export function ApiKeysModelsPanel({
         </div>
       )}
     </div>
-  );
-}
-
-export function ApiKeysUsagePanel({
-  endpoints,
-  claudeCodeEnabled,
-}: {
-  endpoints: ApiEndpointInfo;
-  claudeCodeEnabled: boolean;
-}) {
-  const { t } = useI18n();
-  const sampleInput = JSON.stringify(t("api.usageSampleInput"));
-
-  const chatExample = `curl ${endpoints.chatCompletions} \\
-  -H "x-opencodex-api-key: ocx_YOUR_KEY_HERE" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "model": "gpt-5.4",
-    "messages": [{"role": "user", "content": ${sampleInput}}]
-  }'`;
-
-  const responsesExample = `curl ${endpoints.responses} \\
-  -H "x-opencodex-api-key: ocx_YOUR_KEY_HERE" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "model": "gpt-5.4",
-    "input": ${sampleInput}
-  }'`;
-
-  const messagesExample = `curl ${endpoints.messages} \\
-  -H "x-opencodex-api-key: ocx_YOUR_KEY_HERE" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "model": "claude-sonnet-4-6",
-    "max_tokens": 64,
-    "messages": [{"role": "user", "content": ${sampleInput}}]
-  }'`;
-
-  return (
-    <details className="awi-usage-fold">
-      <summary>{t("api.workspace.usageExamples")}</summary>
-      <div className="awi-usage-fold-body">
-        <div className="awi-usage-example">
-          <h4 className="awi-usage-example-title">{t("api.usageChatTitle")}</h4>
-          <CopyableExample text={chatExample} />
-        </div>
-
-        <div className="awi-usage-example">
-          <h4 className="awi-usage-example-title">
-            {t("api.usageResponsesTitle")}
-          </h4>
-          <CopyableExample text={responsesExample} />
-        </div>
-
-        {claudeCodeEnabled && (
-          <div className="awi-usage-example">
-            <h4 className="awi-usage-example-title">
-              {t("api.usageMessagesTitle")}
-            </h4>
-            <CopyableExample text={messagesExample} />
-          </div>
-        )}
-      </div>
-    </details>
   );
 }

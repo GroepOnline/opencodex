@@ -1,3 +1,9 @@
+import {
+  externalModelFromAdminRow,
+  type ExternalModelRow,
+} from "../api-access-models";
+import { extractErrorMessage, readJsonOrThrow } from "../fetch-json";
+
 export interface ApiKeyEntry {
   id: string;
   name: string;
@@ -150,4 +156,23 @@ export function deriveApiEndpoints(endpoint: string): ApiEndpointInfo {
 
 export function formatCreatedDate(iso: string, localeTag?: string): string {
   return new Date(iso).toLocaleDateString(localeTag);
+}
+
+/** Management catalog fallback: session-authenticated, filtered to callable rows. */
+export async function fetchAdminModelRows(
+  apiBase: string,
+): Promise<{ rows: ExternalModelRow[] | null; error: string | null }> {
+  try {
+    const res = await fetch(`${apiBase}/api/models`);
+    const data = await readJsonOrThrow<unknown>(res);
+    if (!Array.isArray(data)) return { rows: null, error: null };
+    return {
+      rows: data
+        .map((row) => externalModelFromAdminRow(row))
+        .filter((row): row is ExternalModelRow => row !== null),
+      error: null,
+    };
+  } catch (error) {
+    return { rows: null, error: extractErrorMessage(error) || null };
+  }
 }
