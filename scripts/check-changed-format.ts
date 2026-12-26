@@ -140,7 +140,31 @@ export function getChangedFiles(repoRoot: string, baseRef: string): string[] {
       `format-check: git diff failed for ${baseCommit}${detail ? `: ${detail}` : ""}`,
     );
   }
-  return parseNullSeparatedFileList(diff.stdout ?? "");
+  const untracked = spawnSync(
+    "git",
+    ["ls-files", "-z", "--others", "--exclude-standard"],
+    {
+      cwd: repoRoot,
+      encoding: "utf8",
+    },
+  );
+  if (untracked.error) {
+    throw new Error(
+      `format-check: failed to run git ls-files: ${untracked.error.message}`,
+    );
+  }
+  if (untracked.status !== 0) {
+    const detail = (untracked.stderr ?? "").trim();
+    throw new Error(
+      `format-check: git ls-files failed${detail ? `: ${detail}` : ""}`,
+    );
+  }
+  return [
+    ...new Set([
+      ...parseNullSeparatedFileList(diff.stdout ?? ""),
+      ...parseNullSeparatedFileList(untracked.stdout ?? ""),
+    ]),
+  ];
 }
 
 if (import.meta.main) {

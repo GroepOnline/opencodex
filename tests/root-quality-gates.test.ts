@@ -342,10 +342,16 @@ describe("root quality gates contract", () => {
         "export const a = 2;\n",
         "utf8",
       );
+      writeFileSync(
+        join(gitRepoDir, "untracked.ts"),
+        "export const d = 4;\n",
+        "utf8",
+      );
       expect(getChangedFiles(gitRepoDir, "main").sort()).toEqual([
         "base.ts",
         "committed.ts",
         "staged.ts",
+        "untracked.ts",
       ]);
 
       const scriptPath = join(repoRoot, "scripts/check-changed-format.ts");

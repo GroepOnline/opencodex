@@ -148,7 +148,7 @@ test("prepare script skips cleanly outside git repos and fails closed when husky
 
     const shellArgs = isWindows
       ? ["cmd", "/d", "/s", "/c", prepareCmd]
-      : ["sh", "-c", prepareCmd];
+      : ["/bin/sh", "-c", prepareCmd];
 
     const bunBinDir = join(repoRoot, "node_modules/.bin");
     const outsideGit = Bun.spawnSync(shellArgs, {
@@ -177,7 +177,11 @@ test("prepare script skips cleanly outside git repos and fails closed when husky
       cwd: gitDir,
       env: {
         ...baseEnv,
-        PATH: `${bunOnlyBinDir}${delimiter}${systemPath}`,
+        // Keep host system directories out of PATH so a globally installed
+        // husky cannot satisfy this negative test.
+        PATH: isWindows
+          ? `${bunOnlyBinDir}${delimiter}${systemPath}`
+          : bunOnlyBinDir,
       },
       stdout: "pipe",
       stderr: "pipe",
@@ -209,7 +213,9 @@ test("prepare script skips cleanly outside git repos and fails closed when husky
       cwd: gitDir,
       env: {
         ...baseEnv,
-        PATH: `${stubBinDir}${delimiter}${bunOnlyBinDir}${delimiter}${systemPath}`,
+        PATH: isWindows
+          ? `${stubBinDir}${delimiter}${bunOnlyBinDir}${delimiter}${systemPath}`
+          : `${stubBinDir}${delimiter}${bunOnlyBinDir}`,
       },
       stdout: "pipe",
       stderr: "pipe",
