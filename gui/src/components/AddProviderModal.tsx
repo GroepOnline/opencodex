@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer } from "react";
+import { readResponseErrorMessage } from "../fetch-json";
 import { IconX } from "../icons";
 import { useT } from "../i18n/shared";
 import { useKeyedClientResource } from "../client-resource";
@@ -226,10 +227,13 @@ export default function AddProviderModal({
         body: JSON.stringify(postBody),
       });
       if (!res.ok) {
-        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        const message = await readResponseErrorMessage(
+          res,
+          t("modal.failedStatus", { status: res.status }),
+        );
         dispatch({
           type: "set-error",
-          error: d.error || t("modal.failedStatus", { status: res.status }),
+          error: message,
         });
         return;
       }

@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconRefresh } from "../icons";
-import { extractErrorMessage, readJsonOrThrow } from "../fetch-json";
-import { type TFn, useI18n } from "../i18n/shared";
+import {
+  extractErrorMessage,
+  formatInsufficientRoleMessage,
+  parseInsufficientRoleBody,
+  readJsonOrThrow,
+} from "../fetch-json";
+import { useI18n } from "../i18n/shared";
 import {
   readSessionListCache,
   writeSessionListCache,
@@ -30,82 +35,13 @@ import {
   type StartupInstallAction,
   type TrayStatusData,
 } from "./startup-shared";
-
-type CodexRuntimeSettings = {
-  version?: string | null;
-  newerAvailable?: { path?: string; version?: string | null } | null;
-  catalogClamp?: {
-    active?: boolean;
-    removedEfforts?: string[];
-    runtimeVersion?: string | null;
-  };
-};
-
-type StartupPageCache = {
-  data: StartupHealthData;
-  warning: string | null;
-  fix: string | null;
-  tray: TrayStatusData | null;
-};
-
-const STARTUP_PAGE_CACHE_PREFIX = "ocx.startup.page.v1:";
-
-function shellChain(commands: string[], platform: string | undefined): string {
-  // Windows PowerShell 5.x rejects bash `&&`; `;` works in PowerShell and cmd.
-  const sep = platform === "win32" ? "; " : " && ";
-  return commands.join(sep);
-}
-
-function deriveCodexRuntimeNotice(
-  runtime: CodexRuntimeSettings | undefined,
-  t: TFn,
-  platform?: string,
-): { warning: string | null; fix: string | null } {
-  if (!runtime) return { warning: null, fix: null };
-  const clampActive = Boolean(runtime.catalogClamp?.active);
-  const newer = Boolean(runtime.newerAvailable);
-  const version =
-    (clampActive ? runtime.catalogClamp?.runtimeVersion : runtime.version) ??
-    runtime.version ??
-    "unknown";
-  const efforts = (runtime.catalogClamp?.removedEfforts ?? []).join(", ");
-  const doctorSync = shellChain(
-    ["ocx doctor --fix-codex-runtime", "ocx sync"],
-    platform,
-  );
-  if (clampActive) {
-    return {
-      warning: efforts
-        ? t("startup.codexRuntime.clampHiddenWithEfforts", { version, efforts })
-        : t("startup.codexRuntime.clampHidden", { version }),
-      fix: newer ? doctorSync : "ocx sync",
-    };
-  }
-  if (newer) {
-    return {
-      warning: t("startup.codexRuntime.olderBinary", { version }),
-      fix: doctorSync,
-    };
-  }
-  return { warning: null, fix: null };
-}
-
-async function loadStartupTray(
-  apiBase: string,
-  platform: string,
-  signal?: AbortSignal,
-) {
-  if (platform !== "win32") return { tray: null, error: false };
-  try {
-    const response = await fetch(`${apiBase}/api/windows-tray`, { signal });
-    if (!response.ok) throw new Error("tray status failed");
-    const tray: unknown = await response.json();
-    if (!isTrayStatusData(tray)) throw new Error("invalid tray status");
-    return { tray, error: false };
-  } catch {
-    return { tray: null, error: true };
-  }
-}
+import {
+  deriveCodexRuntimeNotice,
+  loadStartupTray,
+  STARTUP_PAGE_CACHE_PREFIX,
+  type CodexRuntimeSettings,
+  type StartupPageCache,
+} from "./startup-runtime";
 
 export default function Startup({ apiBase }: { apiBase: string }) {
   const { t } = useI18n();
@@ -302,9 +238,11 @@ export default function Startup({ apiBase }: { apiBase: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
-      if (!res.ok) throw new Error("tray action failed");
-      const body = (await res.json()) as { status: TrayStatusData };
-      if (!isTrayStatusData(body.status))
+      const body = await readJsonOrThrow<{ status: TrayStatusData }>(
+        res,
+        "tray action failed",
+      );
+      if (!body || !isTrayStatusData(body.status))
         throw new Error("invalid tray action status");
       setTray(body.status);
       setTrayError(false);
@@ -332,6 +270,16 @@ export default function Startup({ apiBase }: { apiBase: string }) {
         const body = (await res.json().catch(() => null)) as {
           error?: unknown;
         } | null;
+        const roleErr = parseInsufficientRoleBody(res.status, body);
+        if (roleErr) {
+          throw new Error(
+            formatInsufficientRoleMessage(
+              roleErr.requiredRole,
+              roleErr.role,
+              t,
+            ),
+          );
+        }
         throw new Error(
           typeof body?.error === "string"
             ? body.error
@@ -475,9 +423,9 @@ export default function Startup({ apiBase }: { apiBase: string }) {
           {data.platform === "win32" && (
             <StartupTraySection
               tray={tray}
-              trayLoading={trayLoading}
-              trayError={trayError}
-              trayBusy={trayBusy}
+              isTrayLoading={trayLoading}
+              hasTrayError={trayError}
+              isTrayBusy={trayBusy}
               onTrayAction={(action) => {
                 void runTrayAction(action);
               }}

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { Notice } from "../ui";
 import { useI18n, useT, LOCALES } from "../i18n/shared";
+import { useRoleGate } from "../role-context";
 import { extractErrorMessage, readJsonOrThrow } from "../fetch-json";
 import {
   readSessionListCache,
@@ -48,6 +49,7 @@ function seedClaudeCode(cacheKey: string): CachedClaudeCode | null {
 export default function ClaudeCode({ apiBase }: { apiBase: string }) {
   const t = useT();
   const { locale } = useI18n();
+  const ownerGate = useRoleGate("owner");
   const localeTag = LOCALES.find((l) => l.code === locale)?.htmlLang ?? "en";
   const cacheKey = `ocx.claude-code.v1:${apiBase}`;
   const [state, setState] = useState<ClaudeCodeState | null>(
@@ -286,6 +288,8 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
             <button
               type="button"
               className="btn btn-primary btn-sm"
+              disabled={ownerGate.disabled}
+              title={ownerGate.reason}
               onClick={() => {
                 void save();
               }}
@@ -296,6 +300,9 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
         }
       />
       <PageSubtitle>{t("claude.subtitle")}</PageSubtitle>
+      {!ownerGate.allowed && ownerGate.reason && (
+        <p className="role-gate-hint">{ownerGate.reason}</p>
+      )}
       {loadError && (
         <LoadErrorState
           variant="inline"

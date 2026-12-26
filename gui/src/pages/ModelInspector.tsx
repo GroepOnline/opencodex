@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useT } from "../i18n/shared";
+import { RoleGate, useRoleGate } from "../role-context";
 import { IconCheck, IconChevron, IconServer, IconBoxes } from "../icons";
 import { Button } from "../components/primitives/button";
 import { Badge } from "../components/primitives/badge";
@@ -167,6 +168,8 @@ export default function ModelInspector({
   group?: ProviderModelGroup<ModelRow>;
 }) {
   const t = useT();
+  const operatorGate = useRoleGate("operator");
+  const ownerGate = useRoleGate("owner");
   const idCopy = useCopyFeedback<string>();
   const copyOutcome = model ? idCopy.outcomeFor(model.namespaced) : null;
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -236,9 +239,10 @@ export default function ModelInspector({
                 id="model-inspector-visibility"
                 checked={visible}
                 onCheckedChange={onToggle}
-                disabled={busy}
+                disabled={busy || !operatorGate.allowed}
                 aria-label={t("models.workspace.changeVisibility")}
                 aria-describedby="model-inspector-visibility-hint"
+                title={operatorGate.reason ?? undefined}
               />
             </Field>
           </FieldGroup>
@@ -256,24 +260,30 @@ export default function ModelInspector({
             </AccordionItem>
           </Accordion>
           {model.custom && model.customId ? (
-            <InspectorActions className="model-inspector-actions">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={onEdit}
-              >
-                {t("models.customEdit")}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={busy}
-                onClick={onDelete}
-              >
-                {t("models.customDelete")}
-              </Button>
-            </InspectorActions>
+            <RoleGate requiredRole="owner">
+              <InspectorActions className="model-inspector-actions">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy || !ownerGate.allowed}
+                  aria-disabled={!ownerGate.allowed || undefined}
+                  title={ownerGate.reason ?? undefined}
+                  onClick={onEdit}
+                >
+                  {t("models.customEdit")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={busy || !ownerGate.allowed}
+                  aria-disabled={!ownerGate.allowed || undefined}
+                  title={ownerGate.reason ?? undefined}
+                  onClick={onDelete}
+                >
+                  {t("models.customDelete")}
+                </Button>
+              </InspectorActions>
+            </RoleGate>
           ) : null}
         </>
       ) : (

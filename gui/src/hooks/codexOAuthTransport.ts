@@ -1,5 +1,5 @@
 import type { TFn } from "../i18n/shared";
-import { readJsonIfOk } from "../fetch-json";
+import { readJsonIfOk, readResponseErrorMessage } from "../fetch-json";
 import type {
   OAuthLoginTransport,
   OAuthStatusResponse,
@@ -147,17 +147,7 @@ export function createCodexOAuthTransport(t: TFn): OAuthLoginTransport {
       }
 
       if (!resp.ok) {
-        const errBody = (await resp.json().catch(() => ({}))) as {
-          error?: unknown;
-          message?: unknown;
-        };
-        const msg =
-          typeof errBody.error === "string" && errBody.error
-            ? errBody.error
-            : typeof errBody.message === "string" && errBody.message
-              ? errBody.message
-              : "";
-        return { ok: false, error: msg };
+        return { ok: false, error: await readResponseErrorMessage(resp, "") };
       }
 
       const data = (await resp
@@ -244,15 +234,12 @@ export function createCodexOAuthTransport(t: TFn): OAuthLoginTransport {
           body: JSON.stringify({ flowId, input }),
         });
         if (!res.ok) {
-          const data = (await res.json().catch(() => ({}))) as {
-            error?: string;
-          };
           return {
             ok: false,
-            error:
-              (typeof data.error === "string" && data.error.trim()) ||
-              res.statusText ||
-              t("codexAuth.loginFailed"),
+            error: await readResponseErrorMessage(
+              res,
+              res.statusText || t("codexAuth.loginFailed"),
+            ),
           };
         }
         return { ok: true };

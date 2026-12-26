@@ -11,7 +11,9 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { formatCountdown } from "./format-countdown";
+import { readJsonOrThrow, resolveMutationErrorMessage } from "./fetch-json";
 import { useI18n } from "./i18n/shared";
+import { useRoleGate } from "./role-context";
 import { StatStrip, StatStripItem } from "./components/primitives/stat-strip";
 
 /** Slow poll — CF edge used to 1015 at 100/min on /api/*; keep headroom for other tabs. */
@@ -65,9 +67,11 @@ export function ResponseCachePanel({
   onCleared?: () => void;
 }) {
   const { locale, t } = useI18n();
+  const clearGate = useRoleGate("operator");
   const [view, setView] = useState<ResponseCacheView | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -94,17 +98,20 @@ export function ResponseCachePanel({
 
   const clear = async () => {
     setBusy(true);
+    setClearError(null);
     try {
       const cleared = await fetch(`${apiBase}/api/response-cache/clear`, {
         method: "POST",
       });
-      if (!cleared.ok) throw new Error(String(cleared.status));
+      await readJsonOrThrow(cleared, t("ops.cacheClearFailed"));
       const res = await fetch(`${apiBase}/api/response-cache`);
       if (!res.ok) throw new Error(String(res.status));
       setView((await res.json()) as ResponseCacheView);
       onCleared?.();
-    } catch {
-      /* keep last-good */
+    } catch (err) {
+      setClearError(
+        resolveMutationErrorMessage(err, t("ops.cacheClearFailed"), t),
+      );
     } finally {
       setBusy(false);
     }
@@ -184,11 +191,26 @@ export function ResponseCachePanel({
           className="btn btn-ghost btn-sm"
           style={{ marginLeft: "auto" }}
           onClick={() => void clear()}
-          disabled={busy}
+          disabled={busy || clearGate.disabled}
+          title={clearGate.reason}
         >
           {busy ? t("ops.clearing") : t("ops.cacheClear")}
         </button>
       </div>
+      {!clearGate.allowed && clearGate.reason && (
+        <p className="role-gate-hint" style={{ marginTop: 4 }}>
+          {clearGate.reason}
+        </p>
+      )}
+      {clearError && (
+        <p
+          role="alert"
+          className="text-caption"
+          style={{ color: "var(--red)", marginTop: 4 }}
+        >
+          {clearError}
+        </p>
+      )}
     </div>
   );
 }

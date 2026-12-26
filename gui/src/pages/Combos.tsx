@@ -17,7 +17,12 @@ import {
   readSessionListCache,
   writeSessionListCache,
 } from "../session-list-cache";
-import { extractErrorMessage, readJsonOrThrow } from "../fetch-json";
+import {
+  extractErrorMessage,
+  formatInsufficientRoleMessage,
+  parseInsufficientRoleBody,
+  readJsonOrThrow,
+} from "../fetch-json";
 import { LoadErrorState } from "../components/primitives/load-error-state";
 import { Notice } from "../ui";
 import { useT } from "../i18n/shared";
@@ -358,6 +363,16 @@ export default function Combos({ apiBase }: { apiBase: string }) {
       const data = res.ok
         ? ((await res.json()) as unknown)
         : ((await res.json().catch(() => null)) as unknown);
+      const roleErr = parseInsufficientRoleBody(res.status, data);
+      if (roleErr) {
+        const err = formatInsufficientRoleMessage(
+          roleErr.requiredRole,
+          roleErr.role,
+          t,
+        );
+        notify(err, false);
+        return { ok: false as const, error: err };
+      }
       const serverError = responseError(data);
       if (!res.ok || serverError || !responseSucceeded(data)) {
         const err = serverError || t("cws.saveFailed");
@@ -390,6 +405,16 @@ export default function Combos({ apiBase }: { apiBase: string }) {
       const data = res.ok
         ? ((await res.json()) as unknown)
         : ((await res.json().catch(() => null)) as unknown);
+      const roleErr = parseInsufficientRoleBody(res.status, data);
+      if (roleErr) {
+        const err = formatInsufficientRoleMessage(
+          roleErr.requiredRole,
+          roleErr.role,
+          t,
+        );
+        notify(err, false);
+        return { ok: false as const, error: err };
+      }
       const serverError = responseError(data);
       if (!res.ok || serverError || !responseSucceeded(data)) {
         const err = serverError || t("cws.removeFailed");

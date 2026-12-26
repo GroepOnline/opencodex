@@ -1,6 +1,9 @@
 import type { Ref } from "react";
 import type { Route, View } from "../../app-routing";
-import type { SessionIdentitySource } from "../../session-identity";
+import type {
+  ManagementRole,
+  SessionIdentitySource,
+} from "../../session-identity";
 import WorkspaceNavigation from "../../components/WorkspaceNavigation";
 import { VIEW_TABS } from "../navigation";
 import Brand from "./Brand";
@@ -16,6 +19,7 @@ export default function ProductHeader({
   proxyOnline,
   identityEmail,
   identitySource,
+  identityRole = null,
   sessionExpired = false,
   signInHref,
   settingsTriggerRef,
@@ -27,6 +31,7 @@ export default function ProductHeader({
   proxyOnline: boolean | null;
   identityEmail: string | null;
   identitySource?: SessionIdentitySource;
+  identityRole?: ManagementRole | null;
   sessionExpired?: boolean;
   signInHref?: string;
   settingsTriggerRef: Ref<HTMLButtonElement>;
@@ -44,6 +49,7 @@ export default function ProductHeader({
         <SessionIdentity
           email={identityEmail}
           source={identitySource}
+          role={identityRole}
           expired={sessionExpired}
           signInHref={signInHref}
         />

@@ -120,7 +120,7 @@ describe("workspace account integration seam", () => {
       /accountLoadState=\{\s*accountLoadStates\[item\.name\]/,
     );
     expect(source).toMatch(
-      /switchingAccountId=\{\s*switchingAccount\?\.provider === item\.name/,
+      /switchingAccountId=\{\s*switchingAccounts\[item\.name\]/,
     );
     expect(source).toMatch(
       /onRetryAccounts: async \(provider\) => \{\s*await fetchAccountSets\(\[provider\]\);\s*\}/,

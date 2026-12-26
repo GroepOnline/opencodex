@@ -1,5 +1,10 @@
 import { useCallback, useRef, useState } from "react";
+import {
+  formatInsufficientRoleMessage,
+  parseInsufficientRoleBody,
+} from "../../fetch-json";
 import type { Locale, TFn } from "../../i18n/shared";
+import { useRoleGate } from "../../role-context";
 import { formatBytes } from "../../format-bytes";
 import { PRESETS, localizedCatch } from "./storage-cleanup-policy";
 import type { CleanupPreview, CleanupResult } from "./storage-types";
@@ -16,6 +21,8 @@ export function ArchivedCleanupPanel({
   t: TFn;
   onDone: () => void;
 }) {
+  const previewGate = useRoleGate("operator");
+  const cleanupGate = useRoleGate("owner");
   const [percent, setPercent] = useState(25);
   const [preview, setPreview] = useState<CleanupPreview | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -82,6 +89,16 @@ export function ArchivedCleanupPanel({
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: string };
+        const roleErr = parseInsufficientRoleBody(res.status, json);
+        if (roleErr) {
+          throw new Error(
+            formatInsufficientRoleMessage(
+              roleErr.requiredRole,
+              roleErr.role,
+              t,
+            ),
+          );
+        }
         throw new Error(
           mapCleanupError(json.error, t("storage.cleanup.previewFailed")),
         );
@@ -112,6 +129,16 @@ export function ArchivedCleanupPanel({
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as CleanupResult;
+        const roleErr = parseInsufficientRoleBody(res.status, json);
+        if (roleErr) {
+          throw new Error(
+            formatInsufficientRoleMessage(
+              roleErr.requiredRole,
+              roleErr.role,
+              t,
+            ),
+          );
+        }
         if (json.error === "stale_preview") {
           // Digest can never succeed again — send the user back to Preview.
           closeConfirm(true);
@@ -191,12 +218,16 @@ export function ArchivedCleanupPanel({
         <button
           type="button"
           className="btn btn-sm"
-          disabled={busy}
+          disabled={busy || previewGate.disabled}
+          title={previewGate.reason}
           onClick={() => void runPreview()}
         >
           {t("storage.cleanup.preview")}
         </button>
       </div>
+      {!previewGate.allowed && previewGate.reason && (
+        <p className="role-gate-hint">{previewGate.reason}</p>
+      )}
 
       {status && <p className="muted storage-manual-panel__status">{status}</p>}
       {error && !confirmOpen && (
@@ -285,7 +316,8 @@ export function ArchivedCleanupPanel({
             <button
               type="button"
               className={permanent ? "btn btn-danger" : "btn"}
-              disabled={busy || preview.count === 0}
+              disabled={busy || preview.count === 0 || cleanupGate.disabled}
+              title={cleanupGate.reason}
               onClick={() => void runCleanup()}
             >
               {permanent
@@ -293,6 +325,11 @@ export function ArchivedCleanupPanel({
                 : t("storage.cleanup.confirmQuarantine")}
             </button>
           </StorageConfirmActions>
+          {!cleanupGate.allowed && cleanupGate.reason && (
+            <p className="role-gate-hint" style={{ marginTop: 8 }}>
+              {cleanupGate.reason}
+            </p>
+          )}
         </StorageConfirmDialog>
       )}
     </section>

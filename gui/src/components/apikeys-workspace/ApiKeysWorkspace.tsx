@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { IconChevron, IconTrash } from "../../icons";
 import { useT } from "../../i18n/shared";
+import { useRoleGate } from "../../role-context";
 import type { ExternalModelRow } from "../../api-access-models";
 import {
   formatCreatedDate,
@@ -26,7 +27,7 @@ import {
 
 export interface ApiKeysWorkspaceProps {
   keys: ApiKeyEntry[];
-  keysLoading: boolean;
+  isKeysLoading: boolean;
   keysLoadFailed: boolean;
   keysLoadError?: string | null;
   isKeysRetrying?: boolean;
@@ -67,7 +68,7 @@ export interface ApiKeysWorkspaceProps {
 
 export default function ApiKeysWorkspace({
   keys,
-  keysLoading,
+  isKeysLoading,
   keysLoadFailed,
   keysLoadError,
   isKeysRetrying = false,
@@ -103,6 +104,7 @@ export default function ApiKeysWorkspace({
   protocolLabel,
 }: ApiKeysWorkspaceProps) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** Armed after a short delay so a double-click / retained focus cannot confirm immediately. */
@@ -149,7 +151,7 @@ export default function ApiKeysWorkspace({
         <aside className="apikeys-workspace-rail" aria-label={t("api.title")}>
           <div className="apikeys-workspace-rail-header">
             <span className="apikeys-workspace-rail-title">
-              {keysLoading
+              {isKeysLoading
                 ? t("api.activeKeysLoading")
                 : t("api.activeKeys", { count: keys.length })}
             </span>
@@ -165,7 +167,7 @@ export default function ApiKeysWorkspace({
                 {t("api.workspace.overview")}
               </span>
             </button>
-            {keysLoading ? (
+            {isKeysLoading ? (
               <span className="apikeys-workspace-rail-empty">
                 {t("common.loading")}
               </span>
@@ -262,6 +264,8 @@ export default function ApiKeysWorkspace({
                         key="request-delete"
                         type="button"
                         className="btn btn-danger btn-sm"
+                        disabled={ownerGate.disabled}
+                        title={ownerGate.reason}
                         onClick={handleRequestDelete}
                         aria-label={t("api.deleteAria")}
                       >
@@ -270,6 +274,9 @@ export default function ApiKeysWorkspace({
                     )}
                   </span>
                 </div>
+                {!ownerGate.allowed && ownerGate.reason && (
+                  <p className="role-gate-hint">{ownerGate.reason}</p>
+                )}
                 {confirmDelete && (
                   <p className="muted awi-delete-hint">
                     {t("api.workspace.deleteConfirm")}
@@ -368,13 +375,15 @@ export default function ApiKeysWorkspace({
               <div className="awi-overview-left">
                 <ApiKeysManagePanel
                   keys={keys}
-                  keysLoading={keysLoading}
-                  keysLoadFailed={keysLoadFailed}
+                  status={{
+                    isKeysLoading,
+                    keysLoadFailed,
+                    creating,
+                    copied,
+                  }}
                   newName={newName}
                   newPolicy={newPolicy}
-                  creating={creating}
                   newKey={newKey}
-                  copied={copied}
                   confirmDelete={null}
                   localeTag={localeTag}
                   showKeyList={false}

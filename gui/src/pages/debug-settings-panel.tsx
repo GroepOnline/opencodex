@@ -1,4 +1,5 @@
 import { useI18n } from "../i18n/shared";
+import { useRoleGate } from "../role-context";
 import { PageHeader, PageSubtitle } from "../components/primitives/page-header";
 import { IconRefresh } from "../icons";
 import { Switch } from "../ui";
@@ -24,6 +25,7 @@ export function DebugSettingsPanel({
   onStreamChange: (stream: LogStream) => void;
 }) {
   const { t } = useI18n();
+  const operatorGate = useRoleGate("operator");
 
   return (
     <div className="card debug-settings-card">
@@ -32,10 +34,14 @@ export function DebugSettingsPanel({
           {(["debug", "usage", "injection", "claude"] as const).map((flag) => {
             const checked = isDebugFlagEnabled(debug, flag);
             return (
-              <div key={flag} className="debug-flag">
+              <div
+                key={flag}
+                className="debug-flag"
+                title={operatorGate.reason}
+              >
                 <Switch
                   on={checked}
-                  disabled={debugBusy}
+                  disabled={debugBusy || operatorGate.disabled}
                   label={t(`debug.${flag}`)}
                   onClick={() => onSetFlag(flag, !checked)}
                 />
@@ -47,12 +53,16 @@ export function DebugSettingsPanel({
         <button
           type="button"
           className="btn btn-ghost btn-sm"
-          disabled={debugBusy}
+          disabled={debugBusy || operatorGate.disabled}
+          title={operatorGate.reason}
           onClick={onReset}
         >
           {t("debug.reset")}
         </button>
       </div>
+      {!operatorGate.allowed && operatorGate.reason && (
+        <p className="role-gate-hint">{operatorGate.reason}</p>
+      )}
 
       {(debug.enabled || debug.usage || debug.injection) && (
         <div className="debug-stream-row">

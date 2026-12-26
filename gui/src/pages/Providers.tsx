@@ -19,6 +19,7 @@ import {
 import { oauthTosRisk } from "../oauth-tos-risk";
 import { IconPlus } from "../icons";
 import { useT } from "../i18n/shared";
+import { useRoleGate } from "../role-context";
 import { PageHeader } from "../components/primitives/page-header";
 import {
   ProvidersBootFallback,
@@ -41,6 +42,7 @@ import { ProvidersPageModals } from "./providers-page-modals";
 import {
   buildAccountLoginStatus,
   buildAddModalAccountRows,
+  buildPeerProviders,
 } from "./providers-page-utils";
 
 function ProvidersPageHeader({ actions }: { actions?: ReactNode }) {
@@ -57,6 +59,7 @@ function ProvidersPageHeader({ actions }: { actions?: ReactNode }) {
 
 export default function Providers({ apiBase }: { apiBase: string }) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   const configCacheKey = `ocx.providers.config.v1:${apiBase}`;
   const [config, setConfig] = useState<ProvidersConfig | null>(() =>
     readSessionListCache<ProvidersConfig>(configCacheKey),
@@ -206,7 +209,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   const {
     accountSets,
     accountLoadStates,
-    switchingAccount,
+    switchingAccounts,
     keyPools,
     fetchAccountSets,
     switchAccount,
@@ -385,6 +388,13 @@ export default function Providers({ apiBase }: { apiBase: string }) {
     }
   };
 
+  const refreshAllProviders = () => {
+    void fetchConfig();
+    void fetchOauth();
+    void fetchProviderQuotas();
+    bumpModelsRefresh();
+  };
+
   return (
     <div className="providers-page ocx-page-root">
       <ProvidersPageHeader
@@ -392,6 +402,8 @@ export default function Providers({ apiBase }: { apiBase: string }) {
           <button
             type="button"
             className="btn btn-primary"
+            disabled={!ownerGate.allowed}
+            title={ownerGate.reason}
             onClick={() => setAdding(true)}
           >
             <IconPlus />
@@ -447,14 +459,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
               modelUsage={data.modelUsage}
               quotaReport={data.quotaReport}
               availableModels={data.availableModels}
-              peerProviders={Object.entries(config.providers).map(
-                ([name, p]) => ({
-                  name,
-                  disabled: p.disabled,
-                  models: p.models,
-                  defaultModel: p.defaultModel,
-                }),
-              )}
+              peerProviders={buildPeerProviders(config)}
               hasLiveModels={data.hasLiveModels}
               selectedModels={data.selectedModels}
               modelsLoading={data.modelsLoading}
@@ -474,11 +479,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
                 accountLoadStates[item.name] ??
                 (item.authMode === "oauth" ? "idle" : "ready")
               }
-              switchingAccountId={
-                switchingAccount?.provider === item.name
-                  ? switchingAccount.accountId
-                  : null
-              }
+              switchingAccountId={switchingAccounts[item.name] ?? null}
               busyProvider={busy}
               loginHint={loginInfo}
               authHandlers={{
@@ -533,18 +534,11 @@ export default function Providers({ apiBase }: { apiBase: string }) {
           setAdding(false);
           setAddIntent(null);
           notify(t("prov.added", { name, cmd: "ocx sync" }), true);
-          fetchConfig();
-          fetchOauth();
-          fetchProviderQuotas();
-          bumpModelsRefresh();
+          refreshAllProviders();
         }}
         onAccountLogin={onAccountLogin}
-        onAccountCancelLogin={(provider) => {
-          void cancelLoginOAuth(provider);
-        }}
-        onAccountLogout={(provider) => {
-          void logoutOAuth(provider);
-        }}
+        onAccountCancelLogin={(provider) => void cancelLoginOAuth(provider)}
+        onAccountLogout={(provider) => void logoutOAuth(provider)}
         onOpenAdd={fetchOauth}
         onCloseCodexLogin={() => setCodexLoginOpen(false)}
         onCodexAdded={() => {
@@ -556,22 +550,15 @@ export default function Providers({ apiBase }: { apiBase: string }) {
             }),
             true,
           );
-          void fetchConfig();
-          void fetchOauth();
-          void fetchProviderQuotas();
-          bumpModelsRefresh();
+          refreshAllProviders();
         }}
         onCancelRemove={() => setRemoveConfirmName(null)}
-        onConfirmRemove={() => {
-          void confirmRemoveProvider(removeConfirmName);
-        }}
+        onConfirmRemove={() => void confirmRemoveProvider(removeConfirmName)}
         onCancelJsonLeave={() => {
           if (!jsonSaving) setJsonLeaveOpen(false);
         }}
         onDiscardJson={discardJsonEditor}
-        onSaveJson={() => {
-          void saveConfig();
-        }}
+        onSaveJson={() => void saveConfig()}
         onCancelOauthTos={() => setOauthTosPending(null)}
         onContinueOauthTos={() => {
           const pending = oauthTosPending;

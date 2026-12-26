@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n, LOCALES } from "../i18n/shared";
 import { PageHeader, PageSubtitle } from "../components/primitives/page-header";
 import { LoadErrorState } from "../components/primitives/load-error-state";
-import { extractErrorMessage, readJsonOrThrow } from "../fetch-json";
+import {
+  extractErrorMessage,
+  readJsonOrThrow,
+  resolveMutationErrorMessage,
+} from "../fetch-json";
 import {
   classifyExternalModel,
   externalModelId,
@@ -25,7 +29,6 @@ import {
   type ApiKeyPolicyPayload,
   type ModelTestState,
 } from "./api-keys-utils";
-
 interface KeysResponse {
   keys?: ApiKeyEntry[];
   endpoint?: string;
@@ -280,7 +283,9 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
     } catch (error) {
       setActionError({
         title: t("api.createFailed"),
-        detail: extractErrorMessage(error) || undefined,
+        detail:
+          resolveMutationErrorMessage(error, t("api.createFailed"), t) ||
+          undefined,
       });
       return false;
     } finally {
@@ -304,7 +309,11 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
       void fetchKeys();
       return { ok: true };
     } catch (error) {
-      const message = extractErrorMessage(error, t("api.policy.updateFailed"));
+      const message = resolveMutationErrorMessage(
+        error,
+        t("api.policy.updateFailed"),
+        t,
+      );
       return { ok: false, error: message };
     }
   };
@@ -317,12 +326,14 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
       });
-      await readJsonOrThrow(res);
+      await readJsonOrThrow(res, t("api.deleteFailed"));
       void fetchKeys();
     } catch (error) {
       setActionError({
         title: t("api.deleteFailed"),
-        detail: extractErrorMessage(error) || undefined,
+        detail:
+          resolveMutationErrorMessage(error, t("api.deleteFailed"), t) ||
+          undefined,
       });
     }
   };
@@ -437,7 +448,7 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
 
       <ApiKeysWorkspace
         keys={keys}
-        keysLoading={keysLoading}
+        isKeysLoading={keysLoading}
         keysLoadFailed={keysLoadFailed}
         keysLoadError={keysLoadError}
         isKeysRetrying={keysFetching}

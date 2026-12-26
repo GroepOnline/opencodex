@@ -1,6 +1,7 @@
 import { useRef, useState, type RefObject } from "react";
 import { useT } from "../../../i18n/shared";
 import { IconPower } from "../../../icons";
+import { useRoleGate } from "../../../role-context";
 import { requestProxyStop } from "../../../stop-proxy";
 import {
   Modal,
@@ -78,6 +79,7 @@ function StopProxyDialog({
 
 export default function DangerZone() {
   const t = useT();
+  const stopGate = useRoleGate("owner");
   const [confirming, setConfirming] = useState(false);
   const [stopping, setStopping] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -107,10 +109,15 @@ export default function DangerZone() {
         <div className="danger-copy">
           <div className="danger-action">{t("danger.stopAction")}</div>
           <div className="muted">{t("danger.stopBody")}</div>
+          {!stopGate.allowed && stopGate.reason && (
+            <div className="role-gate-hint">{stopGate.reason}</div>
+          )}
         </div>
         <button
           type="button"
           className="btn btn-danger"
+          disabled={stopGate.disabled}
+          title={stopGate.reason}
           onClick={() => setConfirming(true)}
         >
           <IconPower size={13} aria-hidden /> {t("dash.stop")}

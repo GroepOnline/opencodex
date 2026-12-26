@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import {
+  formatInsufficientRoleMessage,
+  parseInsufficientRoleBody,
+} from "../fetch-json";
+import type { TFn } from "../i18n/shared";
 import { buildConfigMergePatch } from "./json-config-patch";
 
 function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
@@ -37,7 +42,7 @@ export function useJsonConfigEditor(deps: {
   fetchConfig: () => Promise<void>;
   fetchProviderQuotas: (refresh?: boolean) => Promise<void>;
   onSaved: () => void;
-  t: (key: string, values?: Record<string, string>) => string;
+  t: TFn;
 }) {
   const {
     apiBase,
@@ -108,7 +113,17 @@ export function useJsonConfigEditor(deps: {
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
-        notify(data.error || t("prov.saveFailed"), false);
+        const roleErr = parseInsufficientRoleBody(res.status, data);
+        notify(
+          roleErr
+            ? formatInsufficientRoleMessage(
+                roleErr.requiredRole,
+                roleErr.role,
+                t,
+              )
+            : data.error || t("prov.saveFailed"),
+          false,
+        );
         return false;
       }
       const updatedConfig = (await res

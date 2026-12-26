@@ -36,7 +36,12 @@ import { IconChevron, IconBoxes } from "../icons";
 import { useT } from "../i18n/shared";
 import type { TFn } from "../i18n/shared";
 import { type ComboItem, parseComboList } from "../combo-workspace-data";
-import { readJsonIfOk, readJsonOrThrow } from "../fetch-json";
+import {
+  readInsufficientRoleError,
+  readJsonIfOk,
+  readJsonOrThrow,
+  readResponseErrorMessage,
+} from "../fetch-json";
 import {
   readSessionListCache,
   writeSessionListCache,
@@ -79,32 +84,12 @@ import { ModelsModals } from "./models-modals";
 import ModelInspector from "./ModelInspector";
 import { refreshProviderModels } from "../provider-workspace/refresh-models";
 
-type CachedModelsPage = {
-  models: ModelRow[];
-  providers: ConfiguredProviderSummary[];
-  selectedModels: ProviderModelMap;
-  disabled: string[];
-  contextCaps: Record<string, number>;
-  contextCapValue: number;
-};
-
-function assertCatalogPayload<T>(payload: T | undefined): asserts payload is T {
-  if (payload === undefined) throw new Error("models payload missing");
-}
-
-function configuredContextCapValue(
-  capsData: ProviderContextCapsResponse,
-): number | undefined {
-  return typeof capsData.value === "number" &&
-    Number.isFinite(capsData.value) &&
-    capsData.value > 0
-    ? capsData.value
-    : typeof capsData.cap === "number" &&
-        Number.isFinite(capsData.cap) &&
-        capsData.cap > 0
-      ? capsData.cap
-      : undefined;
-}
+import {
+  assertCatalogPayload,
+  configuredContextCapValue,
+  selectedModelIsVisible,
+  type CachedModelsPage,
+} from "./models-helpers";
 
 export default function Models({ apiBase }: { apiBase: string }) {
   const t: TFn = useT();
@@ -163,7 +148,9 @@ export default function Models({ apiBase }: { apiBase: string }) {
   const [customFormModalities, setCustomFormModalities] = useState<string[]>([
     "text",
   ]);
-  const [customFormReasoningEfforts, setCustomFormReasoningEfforts] = useState<string[]>([]);
+  const [customFormReasoningEfforts, setCustomFormReasoningEfforts] = useState<
+    string[]
+  >([]);
   const [customSaving, setCustomSaving] = useState(false);
   const [customError, setCustomError] = useState("");
   const [selectedModelName, updateSelectedModelName] = useState<string | null>(
@@ -409,7 +396,7 @@ export default function Models({ apiBase }: { apiBase: string }) {
     setBusy(true);
     busyRef.current = true;
     setStatus("");
-    let errorKey: "models.saveFailed" | "models.networkError" | null = null;
+    let errorMessage: string | null = null;
     try {
       const response = await putModelVisibility(
         apiBase,
@@ -418,14 +405,18 @@ export default function Models({ apiBase }: { apiBase: string }) {
         targets,
         enabled,
       );
-      if (!response.ok) errorKey = "models.saveFailed";
+      if (!response.ok) {
+        errorMessage =
+          (await readInsufficientRoleError(response))?.message ??
+          t("models.saveFailed");
+      }
     } catch {
-      errorKey = "models.networkError";
+      errorMessage = t("models.networkError");
     } finally {
       const refreshed = await load(true);
-      if (errorKey) {
+      if (errorMessage) {
         setOk(false);
-        setStatus(t(errorKey));
+        setStatus(errorMessage);
       } else if (refreshed) {
         setOk(true);
         setStatus(t("models.applied"));
@@ -600,14 +591,25 @@ export default function Models({ apiBase }: { apiBase: string }) {
 
   const saveShadowCall = async (patch: Partial<ShadowCallData>) => {
     if (!shadowCall || shadowCallSaving) return;
+    const previous = shadowCall;
     setShadowCallSaving(true);
     setShadowCall({ ...shadowCall, ...patch });
+    setStatus("");
     try {
-      await fetch(`${apiBase}/api/shadow-call-settings`, {
+      const r = await fetch(`${apiBase}/api/shadow-call-settings`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });
+      if (!r.ok) {
+        setShadowCall(previous);
+        setOk(false);
+        setStatus(await readResponseErrorMessage(r, t("models.saveFailed")));
+      }
+    } catch {
+      setShadowCall(previous);
+      setOk(false);
+      setStatus(t("models.networkError"));
     } finally {
       setShadowCallSaving(false);
     }
@@ -803,7 +805,9 @@ export default function Models({ apiBase }: { apiBase: string }) {
         await load(true);
       } else {
         setOk(false);
-        setStatus(t("models.customSaveFailed"));
+        setStatus(
+          await readResponseErrorMessage(r, t("models.customSaveFailed")),
+        );
       }
     } catch {
       setOk(false);
@@ -997,7 +1001,9 @@ export default function Models({ apiBase }: { apiBase: string }) {
             displayName || undefined,
             contextWindow,
             customFormModalities.length > 0 ? customFormModalities : undefined,
-            customFormReasoningEfforts.length > 0 ? customFormReasoningEfforts : undefined,
+            customFormReasoningEfforts.length > 0
+              ? customFormReasoningEfforts
+              : undefined,
           );
         } else {
           void updateCustomModel(customModalId, {
@@ -1341,20 +1347,4 @@ function ModelsStatus({ status, ok }: { status: string; ok: boolean }) {
       )}
     </>
   );
-}
-
-function selectedModelIsVisible(
-  model: ModelRow | undefined,
-  selectedModels: ProviderModelMap,
-  disabled: Set<string>,
-): boolean {
-  return model
-    ? modelVisible(
-        selectedModels,
-        model.provider,
-        model.id,
-        model.native === true,
-        disabled.has(model.namespaced),
-      )
-    : false;
 }

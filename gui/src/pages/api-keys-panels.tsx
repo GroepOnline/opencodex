@@ -1,5 +1,7 @@
 import { IconCheck, IconPlus, IconX } from "../icons";
 import { useI18n } from "../i18n/shared";
+import { useRoleGate } from "../role-context";
+import { Timestamp } from "../components/primitives/timestamp";
 import {
   externalModelId,
   gatewayInboundProtocols,
@@ -13,64 +15,15 @@ import {
 } from "./api-keys-utils";
 import { DataList, DataRow } from "../components/primitives/data-list";
 import { LoadErrorState } from "../components/primitives/load-error-state";
-import { Timestamp } from "../components/primitives/timestamp";
 import { ApiKeyCreatePolicyFields } from "./api-keys-policy-fields";
 import { CopyableExample, EndpointUrl } from "./api-keys-copy-helpers";
 
-export function ApiKeysEndpointsPanel({
-  endpoints,
-  claudeCodeEnabled,
-}: {
-  endpoints: ApiEndpointInfo;
-  claudeCodeEnabled: boolean;
-}) {
-  const { t } = useI18n();
-  const rows: { label: string; url: string }[] = [
-    { label: t("api.baseUrl"), url: endpoints.baseUrl },
-    { label: t("api.responsesEndpoint"), url: endpoints.responses },
-    { label: t("api.chatCompletionsEndpoint"), url: endpoints.chatCompletions },
-    ...(claudeCodeEnabled
-      ? [{ label: t("api.messagesEndpoint"), url: endpoints.messages }]
-      : []),
-    { label: t("api.modelsEndpoint"), url: endpoints.models },
-  ];
-  return (
-    <div className="panel api-panel">
-      <h3 className="panel-title">{t("api.endpointsTitle")}</h3>
-      <DataList className="api-endpoints api-endpoints-dl">
-        {rows.map(({ label, url }) => (
-          <DataRow key={label} className="data-row">
-            <span className="data-row-label">{label}</span>
-            <EndpointUrl url={url} />
-          </DataRow>
-        ))}
-      </DataList>
-      <p className="muted small">{t("api.endpointNote")}</p>
-      <details className="awi-inline-fold">
-        <summary>{t("api.authTitle")}</summary>
-        <div className="awi-inline-fold-body">
-          <ul className="api-auth-list muted small">
-            <li>{t("api.authChatCompletions")}</li>
-            <li>{t("api.authResponses")}</li>
-            {claudeCodeEnabled && <li>{t("api.authMessages")}</li>}
-            <li>{t("api.authLoopback")}</li>
-          </ul>
-          <p className="muted small">{t("api.authBaseUrlNote")}</p>
-        </div>
-      </details>
-    </div>
-  );
-}
-
 export function ApiKeysManagePanel({
   keys,
-  keysLoading = false,
-  keysLoadFailed,
+  status,
   newName,
   newPolicy,
-  creating,
   newKey,
-  copied,
   confirmDelete,
   localeTag,
   showKeyList = true,
@@ -84,13 +37,15 @@ export function ApiKeysManagePanel({
   onDelete,
 }: {
   keys: ApiKeyEntry[];
-  keysLoading?: boolean;
-  keysLoadFailed: boolean;
+  status: {
+    isKeysLoading?: boolean;
+    keysLoadFailed: boolean;
+    creating: boolean;
+    copied: boolean;
+  };
   newName: string;
   newPolicy?: ApiKeyPolicyDraft;
-  creating: boolean;
   newKey: string | null;
-  copied: boolean;
   confirmDelete: string | null;
   localeTag?: string;
   /** When false, only generate / reveal-new-key UI is shown (workspace rail owns the list). */
@@ -105,6 +60,11 @@ export function ApiKeysManagePanel({
   onDelete: (id: string) => void;
 }) {
   const { t } = useI18n();
+  const ownerGate = useRoleGate("owner");
+  const isKeysLoading = status.isKeysLoading ?? false;
+  const hasKeysLoadFailed = status.keysLoadFailed;
+  const isCreating = status.creating;
+  const isCopied = status.copied;
 
   return (
     <>
@@ -124,7 +84,7 @@ export function ApiKeysManagePanel({
               className="btn btn-sm btn-ghost"
               onClick={onCopyKey}
             >
-              {copied ? (
+              {isCopied ? (
                 <>
                   <IconCheck /> {t("api.copied")}
                 </>
@@ -153,6 +113,8 @@ export function ApiKeysManagePanel({
             placeholder={t("api.keyNamePlaceholder")}
             aria-label={t("api.keyNamePlaceholder")}
             value={newName}
+            disabled={ownerGate.disabled}
+            title={ownerGate.reason}
             onChange={(e) => onNewNameChange(e.target.value)}
             className="input"
           />
@@ -160,15 +122,20 @@ export function ApiKeysManagePanel({
             type="button"
             className="btn btn-primary"
             onClick={onCreate}
-            disabled={creating}
+            disabled={isCreating || ownerGate.disabled}
+            title={ownerGate.reason}
           >
-            <IconPlus /> {creating ? t("api.generating") : t("api.generate")}
+            <IconPlus /> {isCreating ? t("api.generating") : t("api.generate")}
           </button>
         </div>
+        {!ownerGate.allowed && ownerGate.reason && (
+          <p className="role-gate-hint">{ownerGate.reason}</p>
+        )}
         {newPolicy && onNewPolicyChange && (
           <ApiKeyCreatePolicyFields
             policy={newPolicy}
             onChange={onNewPolicyChange}
+            disabled={ownerGate.disabled}
           />
         )}
       </div>
@@ -177,14 +144,14 @@ export function ApiKeysManagePanel({
         <div
           className="panel api-panel"
           style={{ marginTop: "1rem" }}
-          aria-busy={keysLoading}
+          aria-busy={isKeysLoading}
         >
           <h3 className="panel-title">
-            {keysLoading
+            {isKeysLoading
               ? t("api.activeKeysLoading")
               : t("api.activeKeys", { count: keys.length })}
           </h3>
-          {keysLoading ? (
+          {isKeysLoading ? (
             <div
               className="api-active-keys-skeleton"
               role="status"
@@ -228,6 +195,8 @@ export function ApiKeysManagePanel({
                         type="button"
                         className="btn btn-danger btn-sm"
                         aria-label={t("api.deleteAria")}
+                        disabled={ownerGate.disabled}
+                        title={ownerGate.reason}
                         onClick={() => onConfirmDelete(k.id)}
                       >
                         <IconX />
@@ -237,7 +206,7 @@ export function ApiKeysManagePanel({
                 </li>
               ))}
             </ul>
-          ) : keysLoadFailed ? (
+          ) : hasKeysLoadFailed ? (
             <p className="muted">{t("api.keysLoadFailed")}</p>
           ) : (
             <p className="muted">{t("api.noKeys")}</p>
@@ -248,68 +217,48 @@ export function ApiKeysManagePanel({
   );
 }
 
-export function ApiKeysUsagePanel({
+export function ApiKeysEndpointsPanel({
   endpoints,
-  isClaudeCodeEnabled,
+  claudeCodeEnabled,
 }: {
   endpoints: ApiEndpointInfo;
-  isClaudeCodeEnabled: boolean;
+  claudeCodeEnabled: boolean;
 }) {
   const { t } = useI18n();
-  const claudeCodeEnabled = isClaudeCodeEnabled;
-  const sampleInput = JSON.stringify(t("api.usageSampleInput"));
-
-  const chatExample = `curl ${endpoints.chatCompletions} \\
-  -H "x-opencodex-api-key: ocx_YOUR_KEY_HERE" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "model": "gpt-5.4",
-    "messages": [{"role": "user", "content": ${sampleInput}}]
-  }'`;
-
-  const responsesExample = `curl ${endpoints.responses} \\
-  -H "x-opencodex-api-key: ocx_YOUR_KEY_HERE" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "model": "gpt-5.4",
-    "input": ${sampleInput}
-  }'`;
-
-  const messagesExample = `curl ${endpoints.messages} \\
-  -H "x-opencodex-api-key: ocx_YOUR_KEY_HERE" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "model": "claude-sonnet-4-6",
-    "max_tokens": 64,
-    "messages": [{"role": "user", "content": ${sampleInput}}]
-  }'`;
-
+  const rows: { label: string; url: string }[] = [
+    { label: t("api.baseUrl"), url: endpoints.baseUrl },
+    { label: t("api.responsesEndpoint"), url: endpoints.responses },
+    { label: t("api.chatCompletionsEndpoint"), url: endpoints.chatCompletions },
+    ...(claudeCodeEnabled
+      ? [{ label: t("api.messagesEndpoint"), url: endpoints.messages }]
+      : []),
+    { label: t("api.modelsEndpoint"), url: endpoints.models },
+  ];
   return (
-    <details className="awi-usage-fold">
-      <summary>{t("api.workspace.usageExamples")}</summary>
-      <div className="awi-usage-fold-body">
-        <div className="awi-usage-example">
-          <h4 className="awi-usage-example-title">{t("api.usageChatTitle")}</h4>
-          <CopyableExample text={chatExample} />
+    <div className="panel api-panel">
+      <h3 className="panel-title">{t("api.endpointsTitle")}</h3>
+      <DataList className="api-endpoints api-endpoints-dl">
+        {rows.map(({ label, url }) => (
+          <DataRow key={label} className="data-row">
+            <span className="data-row-label">{label}</span>
+            <EndpointUrl url={url} />
+          </DataRow>
+        ))}
+      </DataList>
+      <p className="muted small">{t("api.endpointNote")}</p>
+      <details className="awi-inline-fold">
+        <summary>{t("api.authTitle")}</summary>
+        <div className="awi-inline-fold-body">
+          <ul className="api-auth-list muted small">
+            <li>{t("api.authChatCompletions")}</li>
+            <li>{t("api.authResponses")}</li>
+            {claudeCodeEnabled && <li>{t("api.authMessages")}</li>}
+            <li>{t("api.authLoopback")}</li>
+          </ul>
+          <p className="muted small">{t("api.authBaseUrlNote")}</p>
         </div>
-
-        <div className="awi-usage-example">
-          <h4 className="awi-usage-example-title">
-            {t("api.usageResponsesTitle")}
-          </h4>
-          <CopyableExample text={responsesExample} />
-        </div>
-
-        {claudeCodeEnabled && (
-          <div className="awi-usage-example">
-            <h4 className="awi-usage-example-title">
-              {t("api.usageMessagesTitle")}
-            </h4>
-            <CopyableExample text={messagesExample} />
-          </div>
-        )}
-      </div>
-    </details>
+      </details>
+    </div>
   );
 }
 
@@ -461,5 +410,70 @@ export function ApiKeysModelsPanel({
         </div>
       )}
     </div>
+  );
+}
+
+export function ApiKeysUsagePanel({
+  endpoints,
+  isClaudeCodeEnabled,
+}: {
+  endpoints: ApiEndpointInfo;
+  isClaudeCodeEnabled: boolean;
+}) {
+  const { t } = useI18n();
+  const claudeCodeEnabled = isClaudeCodeEnabled;
+  const sampleInput = JSON.stringify(t("api.usageSampleInput"));
+
+  const chatExample = `curl ${endpoints.chatCompletions} \\
+  -H "x-opencodex-api-key: ocx_YOUR_KEY_HERE" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "gpt-5.4",
+    "messages": [{"role": "user", "content": ${sampleInput}}]
+  }'`;
+
+  const responsesExample = `curl ${endpoints.responses} \\
+  -H "x-opencodex-api-key: ocx_YOUR_KEY_HERE" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "gpt-5.4",
+    "input": ${sampleInput}
+  }'`;
+
+  const messagesExample = `curl ${endpoints.messages} \\
+  -H "x-opencodex-api-key: ocx_YOUR_KEY_HERE" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "claude-sonnet-4-6",
+    "max_tokens": 64,
+    "messages": [{"role": "user", "content": ${sampleInput}}]
+  }'`;
+
+  return (
+    <details className="awi-usage-fold">
+      <summary>{t("api.workspace.usageExamples")}</summary>
+      <div className="awi-usage-fold-body">
+        <div className="awi-usage-example">
+          <h4 className="awi-usage-example-title">{t("api.usageChatTitle")}</h4>
+          <CopyableExample text={chatExample} />
+        </div>
+
+        <div className="awi-usage-example">
+          <h4 className="awi-usage-example-title">
+            {t("api.usageResponsesTitle")}
+          </h4>
+          <CopyableExample text={responsesExample} />
+        </div>
+
+        {claudeCodeEnabled && (
+          <div className="awi-usage-example">
+            <h4 className="awi-usage-example-title">
+              {t("api.usageMessagesTitle")}
+            </h4>
+            <CopyableExample text={messagesExample} />
+          </div>
+        )}
+      </div>
+    </details>
   );
 }

@@ -18,6 +18,7 @@ import { makeCollapseStore, toggleInSet } from "./collapse-store";
 import { IconBoxes, IconChevron } from "../icons";
 import { Notice } from "../ui";
 import { useI18n, type TFn, type TKey } from "../i18n/shared";
+import { useRoleGate } from "../role-context";
 import { readJsonIfOk, readJsonOrThrow } from "../fetch-json";
 import { createBoundedFetch } from "../bounded-fetch";
 import {
@@ -43,8 +44,14 @@ import {
   CollapsibleGroupToggle,
 } from "../components/primitives/collapsible-group";
 
-const FAMILIES = ["opus", "fable", "sonnet", "haiku"] as const;
-type Family = (typeof FAMILIES)[number];
+import {
+  FAMILIES,
+  type DesktopModel,
+  type DesktopProfile,
+  type DesktopResponse,
+  type DesktopStatus,
+  type Family,
+} from "./claude-desktop-types";
 
 /**
  * Family collapse lives under its own key: the Models page collapses PROVIDERS, and a
@@ -53,54 +60,6 @@ type Family = (typeof FAMILIES)[number];
 const FAMILY_COLLAPSE = makeCollapseStore(
   "ocx.claudeDesktop.collapsedFamilies.v2",
 );
-
-interface Assignment {
-  family: Family;
-  alias: string;
-}
-
-interface DesktopProfile {
-  version: 1;
-  assignments: Record<string, Assignment>;
-  defaults: Record<Family, string | null>;
-  /** Written by the apply route; mirrors OcxClaudeDesktopProfile so a round-trip keeps them. */
-  appliedFingerprint?: string;
-  appliedAt?: string;
-}
-
-interface DesktopModel {
-  route: string;
-  label: string;
-  available: boolean;
-  contextWindow?: number;
-  effortSupported?: boolean;
-  supports1m?: boolean;
-  assignment: Assignment;
-}
-
-interface DesktopStatus {
-  applied: boolean;
-  appliedAt: string | null;
-  stale: boolean;
-  /**
-   * Whether Desktop's _meta.json appliedId actually points at our profile.
-   * Desktop serves only that one, so false means it is ignoring us even when
-   * `applied` (our saved fingerprint) says otherwise. null = undeterminable.
-   */
-  activeProfile?: boolean | null;
-  health: {
-    lastRequestAt: string | null;
-    requestCount: number;
-    errorCount: number;
-  };
-}
-
-interface DesktopResponse {
-  profile: DesktopProfile;
-  models: DesktopModel[];
-  rendered: unknown[];
-  port: number;
-}
 
 type PendingAction = "save" | "apply" | "sync" | null;
 
@@ -271,6 +230,7 @@ export default function ClaudeDesktop({
   active?: boolean;
 }) {
   const { t, locale } = useI18n();
+  const ownerGate = useRoleGate("owner");
   const cacheKey = `ocx.claude-desktop.v1:${apiBase}`;
   const [data, setData] = useState<DesktopResponse | null>(
     () => seedDesktop(cacheKey).data,
@@ -659,7 +619,8 @@ export default function ClaudeDesktop({
         <button
           type="button"
           className="btn btn-ghost"
-          disabled={!dirty || pending !== null}
+          disabled={!dirty || pending !== null || ownerGate.disabled}
+          title={ownerGate.reason}
           onClick={() => void save(false)}
         >
           {pending === "save" ? t("claudeDesktop.saving") : t("common.save")}
@@ -681,7 +642,8 @@ export default function ClaudeDesktop({
         <button
           type="button"
           className="btn btn-primary"
-          disabled={pending !== null}
+          disabled={pending !== null || ownerGate.disabled}
+          title={ownerGate.reason}
           onClick={() => void save(true)}
         >
           {pending === "apply"
@@ -690,6 +652,9 @@ export default function ClaudeDesktop({
               ? t("claudeDesktop.saving")
               : t("claudeDesktop.saveApply")}
         </button>
+        {!ownerGate.allowed && ownerGate.reason && (
+          <span className="role-gate-hint">{ownerGate.reason}</span>
+        )}
       </ProfileBar>
 
       {data.models.length === 0 && (

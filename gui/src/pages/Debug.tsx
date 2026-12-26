@@ -10,6 +10,7 @@ import {
   setClientResourceData,
   useKeyedClientResource,
 } from "../client-resource";
+import { readJsonOrThrow, resolveMutationErrorMessage } from "../fetch-json";
 import { useI18n } from "../i18n/shared";
 import {
   readSessionListCache,
@@ -131,6 +132,7 @@ export default function Debug({
   const settingsCacheKey = `ocx.debug.settings.v1:${apiBase}`;
   const cachedSettings = readSessionListCache<DebugSettings>(settingsCacheKey);
   const [debugBusy, setDebugBusy] = useState(false);
+  const [mutationError, setMutationError] = useState<string | null>(null);
   const [stream, setStream] = useState<LogStream>("provider");
   const [entries, setEntries] = useState<
     import("./debug-shared").DebugLogEntry[]
@@ -320,6 +322,7 @@ export default function Debug({
   const runDebugMutation = async (body: Record<string, unknown>) => {
     const generation = ++mutationGenerationRef.current;
     setDebugBusy(true);
+    setMutationError(null);
     // Serialize PUTs so server writes follow user-action order. Latest-wins
     // response filtering alone cannot prevent out-of-order server state.
     const run = async () => {
@@ -329,13 +332,18 @@ export default function Debug({
           headers: { "content-type": "application/json" },
           body: JSON.stringify(body),
         });
-        if (!res.ok) return;
-        const next = (await res.json()) as DebugSettings;
-        if (generation !== mutationGenerationRef.current) return;
+        const next = await readJsonOrThrow<DebugSettings>(
+          res,
+          t("debug.settingsLoadError"),
+        );
+        if (!next || generation !== mutationGenerationRef.current) return;
         writeSessionListCache(settingsCacheKey, next);
         setClientResourceData(debugSettingsKey(apiBase), next);
-      } catch {
-        /* ignore */
+      } catch (err) {
+        if (generation !== mutationGenerationRef.current) return;
+        setMutationError(
+          resolveMutationErrorMessage(err, t("debug.settingsLoadError"), t),
+        );
       }
     };
     const previous = mutationQueueRef.current ?? Promise.resolve();
@@ -388,6 +396,15 @@ export default function Debug({
               retrying={debugPoll.loading}
               onRetry={() => debugPoll.refresh({ forceLoading: true })}
             />
+          )}
+          {mutationError && (
+            <p
+              role="alert"
+              className="text-caption"
+              style={{ color: "var(--red)" }}
+            >
+              {mutationError}
+            </p>
           )}
           <DebugSettingsPanel
             debug={debug}

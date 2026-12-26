@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  resolveCleanupRunError,
+  resolveCleanupSaveError,
+} from "./auto-cleanup-error";
 import type { Locale, TFn } from "../../i18n/shared";
+import { AutoCleanupActionsBar } from "./auto-cleanup-actions-bar";
+import { useRoleGate } from "../../role-context";
 import { formatBytes } from "../../format-bytes";
 import { NumberStepper } from "../NumberStepper";
 import { clampNumberDraft } from "../../clamp-draft";
@@ -26,6 +32,7 @@ export function AutoCleanupPolicyPanel({
   t: TFn;
   onDone: () => void;
 }) {
+  const ownerGate = useRoleGate("owner");
   const cacheKey = `ocx.storage.cleanup-policy.v1:${apiBase}`;
   const cached = readSessionListCache<CachedCleanupPolicy>(cacheKey);
   const hasCacheRef = useRef(Boolean(cached));
@@ -172,7 +179,7 @@ export function AutoCleanupPolicyPanel({
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        setError(t("storage.policy.saveFailed"));
+        setError(await resolveCleanupSaveError(res, t));
         return;
       }
       const json = (await res.json()) as {
@@ -219,7 +226,7 @@ export function AutoCleanupPolicyPanel({
       });
       if (signal.aborted) return;
       if (!saveRes.ok) {
-        setError(t("storage.policy.saveFailed"));
+        setError(await resolveCleanupSaveError(saveRes, t));
         return;
       }
       const saved = (await saveRes.json()) as {
@@ -255,11 +262,7 @@ export function AutoCleanupPolicyPanel({
         };
         if (signal.aborted) return;
         if (failed.policy) applyPolicy(failed.policy);
-        if (failed.error === "already_running") {
-          setError(t("storage.policy.alreadyRunning"));
-          return;
-        }
-        setError(t("storage.policy.runFailed"));
+        setError(resolveCleanupRunError(res.status, failed, t));
         return;
       }
       const startJson = (await res.json()) as {
@@ -394,10 +397,10 @@ export function AutoCleanupPolicyPanel({
           <button
             type="button"
             className={`toggle${policy.enabled ? " on" : ""}`}
-            disabled={saving || running}
+            disabled={saving || running || ownerGate.disabled}
             aria-pressed={policy.enabled}
             aria-label={t("storage.policy.enabled")}
-            title={t("storage.policy.enabledHint")}
+            title={ownerGate.reason ?? t("storage.policy.enabledHint")}
             onClick={() => void savePolicy({ enabled: !policy.enabled })}
           >
             <span className="toggle-knob" />
@@ -708,31 +711,15 @@ export function AutoCleanupPolicyPanel({
         </div>
       </div>
 
-      <div className="storage-policy-actions">
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          disabled={saving || running}
-          onClick={() => void savePolicy()}
-        >
-          {t("storage.policy.save")}
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={saving || running}
-          onClick={() => void runNow()}
-        >
-          {running ? t("storage.policy.running") : t("storage.policy.runNow")}
-        </button>
-        <span
-          className={`storage-policy-actions__status${error ? " is-error" : ""}`}
-          role={error ? "alert" : "status"}
-          aria-live="polite"
-        >
-          {error ?? status ?? ""}
-        </span>
-      </div>
+      <AutoCleanupActionsBar
+        t={t}
+        isSaving={saving}
+        isRunning={running}
+        error={error}
+        status={status}
+        onSave={() => void savePolicy()}
+        onRunNow={() => void runNow()}
+      />
     </section>
   );
 }
