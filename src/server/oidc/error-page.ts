@@ -38,14 +38,56 @@ function defaultOidcErrorTitle(status: number): string {
   return "Sign-in could not be completed";
 }
 
+export type OidcDenialReason =
+  "unconfigured_policy" | "missing_group" | "resource_mismatch";
+
+export interface OidcErrorDetails {
+  accountEmail?: string;
+  denialReason?: OidcDenialReason;
+  guidance?: string;
+}
+
+export interface ClearFlowErrorOptions extends OidcErrorDetails {
+  retryAfterSeconds?: number;
+  title?: string;
+}
+
+function defaultForbiddenGuidance(reason?: OidcDenialReason): string {
+  if (reason === "unconfigured_policy") {
+    return "This OpenCodex deployment does not have an OIDC role group policy configured yet. Ask your OpenCodex administrator to configure role groups, or sign out and switch accounts.";
+  }
+  if (reason === "resource_mismatch") {
+    return "Your identity token was not issued for this OpenCodex instance. Sign out and switch accounts, or ask an OpenCodex owner to verify the OIDC client configuration.";
+  }
+  return "Ask an OpenCodex owner to grant your account a role group, or sign out and switch to an authorized account.";
+}
+
 function renderOidcErrorHtml(
   status: number,
   title: string,
   message: string,
+  details?: OidcErrorDetails,
 ): string {
   const safeTitle = escapeHtml(title);
   const safeMessage = escapeHtml(message);
   const safeStatus = escapeHtml(String(status));
+  const rawEmail = details?.accountEmail?.trim();
+  const safeAccountEmail = rawEmail ? escapeHtml(rawEmail) : null;
+  const rawGuidance =
+    details?.guidance?.trim() ||
+    (status === 403 ? defaultForbiddenGuidance(details?.denialReason) : "");
+  const safeGuidance = rawGuidance ? escapeHtml(rawGuidance) : null;
+  const accountMarkup = safeAccountEmail
+    ? `\n    <div class="account">Signed in as <strong>${safeAccountEmail}</strong></div>`
+    : "";
+  const guidanceMarkup = safeGuidance
+    ? `\n    <p class="guidance">${safeGuidance}</p>`
+    : "";
+  const actionsMarkup =
+    status === 403
+      ? `<a class="primary" href="/oauth/logout">Sign out and switch account</a>`
+      : `<a class="primary" href="/oauth/login">Sign in again</a>
+      <a class="secondary" href="/">Back to dashboard</a>`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -97,9 +139,28 @@ function renderOidcErrorHtml(
     font-weight: 600;
   }
   p {
-    margin: 0 0 20px;
+    margin: 0 0 16px;
     font-size: 14px;
     color: light-dark(#444748, #c4c7c7);
+  }
+  .account {
+    margin: 0 0 14px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: light-dark(#f4f3ee, #262724);
+    border: 1px solid light-dark(#e0dfd8, #363836);
+    font-size: 13px;
+    color: light-dark(#444748, #c4c7c7);
+    overflow-wrap: anywhere;
+  }
+  .account strong {
+    color: light-dark(#1b1c1a, #f2f1ed);
+    font-weight: 600;
+  }
+  .guidance {
+    margin: 0 0 20px;
+    font-size: 13px;
+    color: light-dark(#5f5e5e, #a8a8a4);
   }
   .actions {
     display: flex;
@@ -132,11 +193,10 @@ function renderOidcErrorHtml(
       <span>opencodex</span>
       <span class="status">HTTP ${safeStatus}</span>
     </div>
-    <h1>${safeTitle}</h1>
-    <p>${safeMessage}</p>
+    <h1>${safeTitle}</h1>${accountMarkup}
+    <p>${safeMessage}</p>${guidanceMarkup}
     <div class="actions">
-      <a class="primary" href="/oauth/login">Sign in again</a>
-      <a class="secondary" href="/">Back to dashboard</a>
+      ${actionsMarkup}
     </div>
   </main>
 </body>
@@ -192,6 +252,9 @@ export function oidcErrorResponse(
     isClearFlowCookie?: boolean;
     title?: string;
     retryAfterSeconds?: number;
+    accountEmail?: string;
+    denialReason?: OidcDenialReason;
+    guidance?: string;
   },
 ): Response {
   const isHtml = wantsHtmlResponse(req);
@@ -219,6 +282,13 @@ export function oidcErrorResponse(
         status,
         options?.title ?? defaultOidcErrorTitle(status),
         message,
+        options
+          ? {
+              accountEmail: options.accountEmail,
+              denialReason: options.denialReason,
+              guidance: options.guidance,
+            }
+          : undefined,
       )
     : message;
   return new Response(body, { status, headers });
@@ -228,11 +298,15 @@ export function clearFlowErrorResponse(
   req: Request,
   status: number,
   message: string,
-  retryAfterSeconds?: number,
+  retryOrOptions?: number | ClearFlowErrorOptions,
 ): Response {
+  const options =
+    typeof retryOrOptions === "number"
+      ? { retryAfterSeconds: retryOrOptions }
+      : retryOrOptions;
   return oidcErrorResponse(req, status, message, {
     isClearFlowCookie: true,
-    ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+    ...options,
   });
 }
 

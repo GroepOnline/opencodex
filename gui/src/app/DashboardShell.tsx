@@ -13,8 +13,11 @@ import { canonicalHashFor, type Route } from "../app-routing";
 import {
   buildOidcLoginUrl,
   cancelAdminTokenRequest,
+  dismissPermissionDenied,
   getAdminTokenRequestState,
   getOidcSessionExpired,
+  getPermissionDeniedState,
+  subscribePermissionDenied,
   reopenAdminTokenRequest,
   settleAdminTokenRequestOnUnmount,
   submitAdminToken,
@@ -29,6 +32,7 @@ import { RoleProvider } from "../role-context";
 import ProductHeader from "./header/ProductHeader";
 import OfflineBanner from "./OfflineBanner";
 import SessionExpiredBanner from "./SessionExpiredBanner";
+import PermissionDeniedBanner from "./PermissionDeniedBanner";
 import AdminTokenBanner from "./AdminTokenBanner";
 import AdminTokenDialog from "./AdminTokenDialog";
 import RouteOutlet from "./RouteOutlet";
@@ -69,10 +73,16 @@ export default function DashboardShell({
     getAdminTokenRequestState,
     getAdminTokenRequestState,
   );
+  const permissionDenied = useSyncExternalStore(
+    subscribePermissionDenied,
+    getPermissionDeniedState,
+    getPermissionDeniedState,
+  );
   const signInHref = buildOidcLoginUrl(oidcExpired.loginUrl);
   const bannerVisibility = workspaceBannerVisibility({
     sessionExpired: oidcExpired.expired,
     adminTokenCancelled: adminTokenState.cancelled,
+    permissionDenied: permissionDenied.denied,
     proxyOffline: proxyOnline === false,
   });
 
@@ -118,6 +128,12 @@ export default function DashboardShell({
                 )}
                 {bannerVisibility.adminLocked && (
                   <AdminTokenBanner onUnlock={reopenAdminTokenRequest} />
+                )}
+                {bannerVisibility.permissionDenied && (
+                  <PermissionDeniedBanner
+                    state={permissionDenied}
+                    onDismiss={dismissPermissionDenied}
+                  />
                 )}
                 {bannerVisibility.proxyOffline && (
                   <OfflineBanner
