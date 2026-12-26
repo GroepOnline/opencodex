@@ -55,7 +55,6 @@ export function AutoCleanupPolicyPanel({
   /** True while a draft control is focused. */
   const editingRef = useRef(false);
   const loadGenerationRef = useRef(0);
-
   const applyPolicy = useCallback(
     (json: CleanupPolicy) => {
       const next = draftsFromPolicyResponse(json);
@@ -70,15 +69,12 @@ export function AutoCleanupPolicyPanel({
     },
     [cacheKey],
   );
-
   const markDirty = useCallback(() => {
     dirtyRef.current = true;
   }, []);
-
   const setEditing = useCallback((editing: boolean) => {
     editingRef.current = editing;
   }, []);
-
   const loadPolicy = useCallback(
     async (signal?: AbortSignal) => {
       const generation = ++loadGenerationRef.current;
@@ -482,20 +478,22 @@ export function AutoCleanupPolicyPanel({
 
         <fieldset className="field storage-policy-target">
           <legend className="field-label">{t("storage.policy.target")}</legend>
-          <label className="storage-policy-target-row">
-            <input
-              type="radio"
-              name="storage-policy-target"
-              checked={targetMode === "percent"}
-              disabled={saving || running}
-              onChange={() => {
-                markDirty();
-                setTargetMode("percent");
-              }}
-            />
-            <span className="storage-policy-target-label">
-              {t("storage.policy.targetPercent")}
-            </span>
+          <div className="storage-policy-target-row">
+            <label>
+              <input
+                type="radio"
+                name="storage-policy-target"
+                checked={targetMode === "percent"}
+                disabled={saving || running}
+                onChange={() => {
+                  markDirty();
+                  setTargetMode("percent");
+                }}
+              />
+              <span className="storage-policy-target-label">
+                {t("storage.policy.targetPercent")}
+              </span>
+            </label>
             {targetMode === "percent" && (
               <span
                 className="codex-auto-switch-input-wrap"
@@ -553,21 +551,23 @@ export function AutoCleanupPolicyPanel({
                 />
               </span>
             )}
-          </label>
-          <label className="storage-policy-target-row">
-            <input
-              type="radio"
-              name="storage-policy-target"
-              checked={targetMode === "reduce"}
-              disabled={saving || running}
-              onChange={() => {
-                markDirty();
-                setTargetMode("reduce");
-              }}
-            />
-            <span className="storage-policy-target-label">
-              {t("storage.policy.targetReduce")}
-            </span>
+          </div>
+          <div className="storage-policy-target-row">
+            <label>
+              <input
+                type="radio"
+                name="storage-policy-target"
+                checked={targetMode === "reduce"}
+                disabled={saving || running}
+                onChange={() => {
+                  markDirty();
+                  setTargetMode("reduce");
+                }}
+              />
+              <span className="storage-policy-target-label">
+                {t("storage.policy.targetReduce")}
+              </span>
+            </label>
             {targetMode === "reduce" && (
               <span
                 className="codex-auto-switch-input-wrap"
@@ -628,7 +628,7 @@ export function AutoCleanupPolicyPanel({
                 />
               </span>
             )}
-          </label>
+          </div>
         </fieldset>
 
         <div className="storage-policy-selects">
