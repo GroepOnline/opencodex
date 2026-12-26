@@ -21,7 +21,10 @@ import {
   resolveManagementRateLimitPrincipal,
   type ManagementAuthState,
 } from "./management-auth";
-import { resolveDataPlaneRateLimitPrincipal } from "./rate-limit-auth";
+import {
+  resolveDataPlaneRateLimitIdentity,
+  type ResolvedDataPlaneRateLimit,
+} from "./rate-limit-auth";
 import type { WsData } from "./ws-bridge";
 
 /**
@@ -275,15 +278,54 @@ export function createServerAdmissionControl(
   return {
     enabled: settings !== null,
     gate(surface, req, requestServer): AdmissionGate {
-      if (!settings) return NOOP_GATE;
       const address = trustedRemoteAddress(requestServer, req);
-      // Loopback bypass keys ONLY on the trusted socket address or the bound loopback listener.
-      // `Origin` and forwarded headers are caller-controlled and are never consulted here.
-      if (
-        settings.loopbackBypass &&
-        (settings.boundLoopback || isLoopbackSocketAddress(address))
-      ) {
-        return NOOP_GATE;
+      let dataPlaneIdentity: ResolvedDataPlaneRateLimit | null = null;
+      const getDataPlaneIdentity = (): ResolvedDataPlaneRateLimit => {
+        if (!dataPlaneIdentity) {
+          dataPlaneIdentity = resolveDataPlaneRateLimitIdentity(
+            req,
+            config,
+            address,
+          );
+        }
+        return dataPlaneIdentity;
+      };
+
+      const keyRpmLimit =
+        surface !== "management" ? getDataPlaneIdentity().rpmLimit : undefined;
+      const globalBypassed =
+        !settings ||
+        (settings.loopbackBypass &&
+          (settings.boundLoopback || isLoopbackSocketAddress(address)));
+
+      if (globalBypassed) {
+        if (keyRpmLimit === undefined) return NOOP_GATE;
+        const keyPolicy: RateLimitPolicy = {
+          requestsPerMinute: keyRpmLimit,
+          burst: keyRpmLimit,
+        };
+        let keyCharged = false;
+        return {
+          preAuthDeny: null,
+          authFailed: () => null,
+          commit: () => {
+            if (keyCharged) return null;
+            keyCharged = true;
+            const decision = tokenLimiter.consume(
+              surface,
+              getDataPlaneIdentity().principal,
+              keyPolicy,
+            );
+            return decision.allowed
+              ? null
+              : rateLimitedResponse(surface, decision);
+          },
+          reserveConcurrency: () => ({
+            release() {
+              // Concurrency guard disabled or bypassed.
+            },
+          }),
+        };
       }
 
       let principal: RateLimitPrincipal | null = null;
@@ -292,11 +334,15 @@ export function createServerAdmissionControl(
         principal =
           surface === "management"
             ? resolveManagementRateLimitPrincipal(req, managementAuth, address)
-            : resolveDataPlaneRateLimitPrincipal(req, config, address);
+            : getDataPlaneIdentity().principal;
         return principal;
       };
 
-      const policy = settings.policies[surface];
+      const surfacePolicy = settings.policies[surface];
+      const policy: RateLimitPolicy =
+        keyRpmLimit !== undefined
+          ? { requestsPerMinute: keyRpmLimit, burst: keyRpmLimit }
+          : surfacePolicy;
       const failedAuthPolicy = settings.policies["failed-auth"];
       // Failed auth means no validated credential exists yet: the bucket keys on the
       // trusted socket address (or one shared anonymous bucket), so a caller rotating
