@@ -629,3 +629,24 @@
     transition: none;
   }
 }
+
+.permission-denied-dismiss {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-1, 4px);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.permission-denied-dismiss:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.permission-denied-dismiss:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}

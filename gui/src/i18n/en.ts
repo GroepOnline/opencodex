@@ -72,6 +72,15 @@ export const en = {
   "session.signedInViaChefGroep": "Signed in via ChefGroep Auth",
   "session.signedInViaCloudflare": "Signed in via Cloudflare Access",
   "session.accountMenu": "Account menu for {email}",
+  "session.insufficientRoleBanner":
+    "This action requires the {requiredRole} role (your active role is {role}).",
+  "session.insufficientRoleBannerFallback":
+    "This action requires the {requiredRole} role.",
+  "session.insufficientRoleGeneric":
+    "Your account does not have the required role for this action.",
+  "session.oidcForbiddenBanner":
+    "Your group access for OpenCodex was revoked or denied. Ask an owner for access or switch accounts.",
+  "session.signOutSwitch": "Sign out and switch account",
   "session.accountMenuWithRole": "Account menu for {email} ({role})",
   "session.roleLabel": "Role: {role}",
   "session.signOut": "Sign out",
