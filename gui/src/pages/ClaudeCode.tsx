@@ -66,6 +66,7 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
   const [selectedSection, setSelectedSection] = useState("settings");
   const hasCacheRef = useRef(Boolean(seedClaudeCode(cacheKey)?.state));
   const loadGenerationRef = useRef(0);
+  const lastAppliedSuccessRef = useRef(0);
   const inFlightRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -78,9 +79,11 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
       const r = await readJsonOrThrow<
         ClaudeCodeState & { modelMap?: Record<string, string> }
       >(res);
-      if (generation !== loadGenerationRef.current) return;
+      if (generation < lastAppliedSuccessRef.current) return;
       if (!r) {
-        setLoadError(t("claude.loadFail"));
+        if (generation === loadGenerationRef.current) {
+          setLoadError(t("claude.loadFail"));
+        }
         return;
       }
       const nextState: ClaudeCodeState = {
@@ -105,6 +108,7 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
         from,
         to: String(to),
       }));
+      lastAppliedSuccessRef.current = generation;
       setState(nextState);
       setRows(nextRows);
       setLoadError(null);
@@ -115,7 +119,8 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
       setLoadError(extractErrorMessage(error, t("claude.loadFail")));
     } finally {
       inFlightRef.current = Math.max(0, inFlightRef.current - 1);
-      if (inFlightRef.current === 0) {
+      if (generation === loadGenerationRef.current) {
+        inFlightRef.current = 0;
         setLoading(false);
         setFetching(false);
       }
@@ -189,7 +194,7 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
           visionSidecar: serializeSidecarOverride(state.visionSidecar),
         }),
       });
-      await readJsonOrThrow(r);
+      await readJsonOrThrow(r, t("claude.saveFailed"));
       setOk(true);
       setStatus(t("claude.saved"));
       await load();

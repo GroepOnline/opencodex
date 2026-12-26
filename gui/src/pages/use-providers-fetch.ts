@@ -73,7 +73,7 @@ export function useProvidersFetch({
       if (configCacheKey) writeSessionListCache(configCacheKey, data);
     } catch (error) {
       availAbort.abort();
-      if (availPromise) await readAvailabilityProviders(availPromise);
+      if (setAvailability) setAvailability([]);
       const detail = extractErrorMessage(error, t("prov.loadConfigFail"));
       if (onConfigError) {
         onConfigError(detail);

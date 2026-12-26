@@ -57,7 +57,7 @@ export function extractErrorMessage(error: unknown, fallback = ""): string {
         : "";
   const firstLine =
     raw
-      .split(/\r?\n/)
+      .split(/\r\n|[\n\r\u2028\u2029]/)
       .map((line) => line.trim())
       .find((line) => line.length > 0) ?? "";
   if (!firstLine) return fallback;

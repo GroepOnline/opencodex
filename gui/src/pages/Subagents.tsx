@@ -40,6 +40,7 @@ export default function Subagents({ apiBase }: { apiBase: string }) {
   const hasCacheRef = useRef(Boolean(seedSubagents(cacheKey)));
   const hasFailedRef = useRef(false);
   const loadGenerationRef = useRef(0);
+  const lastAppliedSuccessRef = useRef(0);
   const inFlightRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -53,13 +54,19 @@ export default function Subagents({ apiBase }: { apiBase: string }) {
         available?: string[];
         chosen?: string[];
       }>(res);
-      if (generation !== loadGenerationRef.current) return;
-      if (!r) throw new Error(t("sub.loadFail"));
+      if (generation < lastAppliedSuccessRef.current) return;
+      if (!r) {
+        if (generation === loadGenerationRef.current) {
+          throw new Error(t("sub.loadFail"));
+        }
+        return;
+      }
       const avail: string[] = r.available ?? [];
       const availSet = new Set(avail);
       const nextChosen = (r.chosen ?? []).filter((m: string) =>
         availSet.has(m),
       );
+      lastAppliedSuccessRef.current = generation;
       setAvailable(avail);
       setChosen(nextChosen);
       setLoadError(null);
@@ -73,7 +80,8 @@ export default function Subagents({ apiBase }: { apiBase: string }) {
       setLoadError(extractErrorMessage(error, t("sub.loadFail")));
     } finally {
       inFlightRef.current = Math.max(0, inFlightRef.current - 1);
-      if (inFlightRef.current === 0) {
+      if (generation === loadGenerationRef.current) {
+        inFlightRef.current = 0;
         setLoading(false);
         setFetching(false);
       }

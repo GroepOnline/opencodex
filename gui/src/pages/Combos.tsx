@@ -213,17 +213,36 @@ export default function Combos({ apiBase }: { apiBase: string }) {
         }
         const combosJson = (combosResult as PromiseFulfilledResult<unknown>)
           .value;
-        const configJson = ((
+        if (!combosJson || typeof combosJson !== "object") {
+          throw new Error("/api/combos: empty response");
+        }
+        const configValue = (
           configResult as PromiseFulfilledResult<ConfigDto | undefined>
-        ).value ?? {}) as ConfigDto;
+        ).value;
+        if (
+          !configValue ||
+          typeof configValue !== "object" ||
+          Array.isArray(configValue)
+        ) {
+          throw new Error("/api/config: empty response");
+        }
+        const configJson = configValue as ConfigDto;
         // /api/models returns a bare array (not { models: [...] }).
         const modelsRaw = (modelsResult as PromiseFulfilledResult<unknown>)
           .value;
+        if (
+          !Array.isArray(modelsRaw) &&
+          !(
+            modelsRaw &&
+            typeof modelsRaw === "object" &&
+            Array.isArray((modelsRaw as { models?: unknown }).models)
+          )
+        ) {
+          throw new Error("/api/models: empty response");
+        }
         const modelRows = Array.isArray(modelsRaw)
           ? modelsRaw
-          : Array.isArray((modelsRaw as { models?: unknown })?.models)
-            ? (modelsRaw as { models: unknown[] }).models
-            : [];
+          : (modelsRaw as { models: unknown[] }).models;
 
         const nextCombos = parseComboList(combosJson);
         setCombos(nextCombos);
