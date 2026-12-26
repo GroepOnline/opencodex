@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "3af1cf3afdc7325ebf74c14fc288488f22636c82",
-  "headSha": "53d359e237a34e62fe1f166a7a6b6c7565b81139",
-  "treeSha": "28a384d1252d760ee7f234a6897b2d5089a1402a",
+  "baseSha": "32076fcbfd46b43181303e1498fd88e5ffa726fd",
+  "headSha": "c99d0ce26404f9160c1a054238f85cc8beca0a88",
+  "treeSha": "c77bd9c1d609743106b93230b6015e6ef844c7be",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -201,8 +201,8 @@
     {
       "path": "gui/src/components/provider-workspace/ProviderWorkspaceFilterMenu.tsx",
       "status": "added",
-      "sha256": "b02afbc1ce3087b50c7d016fa4d6018bcf5becd5d738ae45834477ac46fd11b0",
-      "sizeBytes": 5629
+      "sha256": "82d53355d8c0abdbbebdc81923267f92ec9c45aaf432f0c55def48a7f969032c",
+      "sizeBytes": 6259
     },
     {
       "path": "gui/src/components/provider-workspace/ProviderWorkspaceRailList.tsx",
