@@ -3,7 +3,7 @@ import { formatErrorResponse } from "../../bridge";
 import { websocketsEnabled } from "../../config";
 import {
   isAllowedRequestOrigin,
-  requireResponsesApiAuth,
+  resolveRequestDataPlaneCredential,
   withCors,
 } from "../auth-cors";
 import { isDraining } from "../lifecycle";
@@ -33,14 +33,28 @@ export function handleResponsesWsUpgrade(
   }
   const wsGate = admission.gate("responses-websocket", req, requestServer);
   if (wsGate.preAuthDeny) return withCors(wsGate.preAuthDeny, req, config);
-  const apiAuthError = requireResponsesApiAuth(req, config);
-  if (apiAuthError) {
+  const authResult = resolveRequestDataPlaneCredential(
+    req,
+    config,
+    "responses",
+    () =>
+      formatErrorResponse(
+        401,
+        "authentication_error",
+        "opencodex API key required",
+      ),
+  );
+  if (!authResult.ok) {
     return withCors(
-      wsGate.authFailed(apiAuthError) ?? apiAuthError,
+      wsGate.authFailed(authResult.response) ?? authResult.response,
       req,
       config,
     );
   }
+  const apiKey =
+    authResult.credential?.kind === "api_key"
+      ? authResult.credential.entry
+      : undefined;
   if (!isAllowedRequestOrigin(req, config)) {
     return withCors(
       formatErrorResponse(
@@ -63,7 +77,7 @@ export function handleResponsesWsUpgrade(
       config,
     );
   }
-  const wsBudgetDeny = budgetBlockResponse(req, config, "openai");
+  const wsBudgetDeny = budgetBlockResponse(req, config, "openai", apiKey);
   if (wsBudgetDeny) return wsBudgetDeny;
   const wsRateDeny = wsGate.commit();
   if (wsRateDeny) return withCors(wsRateDeny, req, config);
@@ -76,7 +90,10 @@ export function handleResponsesWsUpgrade(
       data: {
         headers: selectForwardHeaders(req.headers),
         clientAttribution: captureClientAttribution(req, requestServer),
+        ...(apiKey ? { apiKey } : {}),
         rateLimitRelease: wsReservation.release,
+        chargeTurnRateLimit: () =>
+          admission.gate("responses-websocket", req, requestServer).commit(),
       },
     })
   ) {
@@ -118,6 +135,7 @@ export async function handleLiveSidebandWsUpgrade(
   const logCtx: RequestLogContext = {
     model: "gpt-live",
     provider: "unknown",
+    ...(admitted.apiKey ? { apiKeyId: admitted.apiKey.id } : {}),
     ...captureClientAttribution(req, requestServer),
   };
   const resolved = await resolveLiveSidebandUpgrade(

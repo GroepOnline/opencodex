@@ -10,20 +10,24 @@ import {
 import {
   type ApiEndpointInfo,
   type ApiKeyEntry,
+  type ApiKeyPolicyDraft,
   type ModelTestState,
 } from "./api-keys-utils";
 import { DataList, DataRow } from "../components/primitives/data-list";
+import { ApiKeyCreatePolicyFields } from "./api-keys-policy-fields";
 import { CopyableExample, EndpointUrl } from "./api-keys-copy-helpers";
 
 export function ApiKeysManagePanel({
   keys,
   status,
   newName,
+  newPolicy,
   newKey,
   confirmDelete,
   localeTag,
   showKeyList = true,
   onNewNameChange,
+  onNewPolicyChange,
   onCreate,
   onDismissNewKey,
   onCopyKey,
@@ -39,12 +43,14 @@ export function ApiKeysManagePanel({
     copied: boolean;
   };
   newName: string;
+  newPolicy?: ApiKeyPolicyDraft;
   newKey: string | null;
   confirmDelete: string | null;
   localeTag?: string;
   /** When false, only generate / reveal-new-key UI is shown (workspace rail owns the list). */
   showKeyList?: boolean;
   onNewNameChange: (value: string) => void;
+  onNewPolicyChange?: (draft: ApiKeyPolicyDraft) => void;
   onCreate: () => void;
   onDismissNewKey: () => void;
   onCopyKey: () => void;
@@ -123,6 +129,13 @@ export function ApiKeysManagePanel({
         </div>
         {!ownerGate.allowed && ownerGate.reason && (
           <p className="role-gate-hint">{ownerGate.reason}</p>
+        )}
+        {newPolicy && onNewPolicyChange && (
+          <ApiKeyCreatePolicyFields
+            policy={newPolicy}
+            onChange={onNewPolicyChange}
+            disabled={ownerGate.disabled}
+          />
         )}
       </div>
 

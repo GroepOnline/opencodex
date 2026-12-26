@@ -44,10 +44,12 @@ function CopyOnClickTip({
     null,
   );
   const copiedTimer = useRef<number | null>(null);
+  const mountedRef = useRef(true);
   const showTip = hover || copied;
 
   useEffect(
     () => () => {
+      mountedRef.current = false;
       if (copiedTimer.current !== null)
         window.clearTimeout(copiedTimer.current);
     },
@@ -80,15 +82,27 @@ function CopyOnClickTip({
   const openTip = () => setHover(true);
   const closeTip = () => setHover(false);
 
+  const clearCopiedState = () => {
+    if (copiedTimer.current !== null) {
+      window.clearTimeout(copiedTimer.current);
+      copiedTimer.current = null;
+    }
+    setCopied(false);
+  };
+
   const copyText = async () => {
     try {
       await navigator.clipboard.writeText(text);
+      if (!mountedRef.current) return;
       setCopied(true);
       if (copiedTimer.current !== null)
         window.clearTimeout(copiedTimer.current);
-      copiedTimer.current = window.setTimeout(() => setCopied(false), 1500);
+      copiedTimer.current = window.setTimeout(() => {
+        copiedTimer.current = null;
+        if (mountedRef.current) setCopied(false);
+      }, 1500);
     } catch {
-      setCopied(false);
+      if (mountedRef.current) setCopied(false);
     }
   };
 
@@ -120,8 +134,17 @@ function CopyOnClickTip({
       clientX: number;
       clientY: number;
     }) => {
-      if (typeof window !== "undefined" && window.getSelection()?.toString())
-        return;
+      if (typeof window !== "undefined") {
+        const selection = window.getSelection();
+        if (
+          selection?.toString() &&
+          ((selection.anchorNode &&
+            event.currentTarget.contains(selection.anchorNode)) ||
+            (selection.focusNode &&
+              event.currentTarget.contains(selection.focusNode)))
+        )
+          return;
+      }
       const target = event.target;
       if (target instanceof HTMLElement && target !== event.currentTarget) {
         const rect = target.getBoundingClientRect();
@@ -139,7 +162,10 @@ function CopyOnClickTip({
       void copyText();
     },
     onKeyDown: (event: { key: string; preventDefault: () => void }) => {
-      if (event.key === "Escape") closeTip();
+      if (event.key === "Escape") {
+        closeTip();
+        clearCopiedState();
+      }
     },
     "aria-label": t(hintKey),
     "aria-describedby": showTip ? tipId : undefined,

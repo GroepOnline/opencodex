@@ -33,11 +33,8 @@ import {
   parseAccountPoolStrategy,
 } from "../../codex/pool-rotation";
 import { jsonResponse } from "../auth-cors";
-import {
-  readJsonBodyCapped,
-  readJsonBodyCappedOr,
-} from "../../lib/request-body";
-import { buildApiAccessEndpoints } from "./api-access";
+import { readJsonBodyCappedOr } from "../../lib/request-body";
+import { handleApiKeyRoutes } from "./api-key-routes";
 import { isPlainRecord } from "./shared";
 import { queueManagementConfigWrite } from "./write-lock";
 import type { ManagementContext } from "./context";
@@ -843,72 +840,9 @@ export async function handleOauthAccountRoutes(
     return jsonResponse({ ok: true });
   }
 
-  // ---------------------------------------------------------------------------
   // API Keys management
-  // ---------------------------------------------------------------------------
-  if (url.pathname === "/api/keys" && req.method === "GET") {
-    const keys = config.apiKeys ?? [];
-    const endpoints = buildApiAccessEndpoints(config, {
-      requestUrl: req.url,
-      requestHost: req.headers.get("host"),
-      requestOrigin: req.headers.get("origin"),
-    });
-    return jsonResponse(
-      {
-        keys: keys.map((k) => ({
-          id: k.id,
-          name: k.name,
-          prefix: k.key.slice(0, 8) + "...",
-          createdAt: k.createdAt,
-        })),
-        ...endpoints,
-      },
-      200,
-      req,
-      config,
-    );
-  }
-
-  if (url.pathname === "/api/keys" && req.method === "POST") {
-    const body = (await readJsonBodyCapped(req)) as { name?: string };
-    const name = (body.name ?? "").trim() || "default";
-    // Generate key from provider keys hash + random salt
-    const providerKeys = Object.values(config.providers)
-      .map((p) => p.apiKey ?? "")
-      .filter(Boolean)
-      .join("|");
-    const salt = crypto.randomUUID();
-    const hashInput = `${providerKeys}|${salt}|${Date.now()}`;
-    const hashBuf = new Bun.CryptoHasher("sha256").update(hashInput).digest();
-    const key = "ocx_data_" + Buffer.from(hashBuf).toString("hex").slice(0, 40);
-    const entry = {
-      id: crypto.randomUUID(),
-      name,
-      key,
-      createdAt: new Date().toISOString(),
-    };
-    config.apiKeys = [...(config.apiKeys ?? []), entry];
-    saveConfigPreservingClaudeCode(config);
-    return jsonResponse(
-      {
-        id: entry.id,
-        name: entry.name,
-        key: entry.key,
-        createdAt: entry.createdAt,
-      },
-      201,
-      req,
-      config,
-    );
-  }
-
-  if (url.pathname === "/api/keys" && req.method === "DELETE") {
-    const body = (await readJsonBodyCapped(req)) as { id?: string };
-    if (!body.id)
-      return jsonResponse({ error: "id required" }, 400, req, config);
-    config.apiKeys = (config.apiKeys ?? []).filter((k) => k.id !== body.id);
-    saveConfigPreservingClaudeCode(config);
-    return jsonResponse({ success: true }, 200, req, config);
+  if (url.pathname === "/api/keys" || url.pathname.startsWith("/api/keys/")) {
+    return handleApiKeyRoutes(req, url, config);
   }
   return null;
 }

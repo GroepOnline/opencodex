@@ -9,10 +9,15 @@ import { useRoleGate } from "../../role-context";
 import type { ExternalModelRow } from "../../api-access-models";
 import {
   formatCreatedDate,
+  formatUsd,
+  isKeyExpired,
   type ApiEndpointInfo,
   type ApiKeyEntry,
+  type ApiKeyPolicyDraft,
+  type ApiKeyPolicyPayload,
   type ModelTestState,
 } from "../../pages/api-keys-utils";
+import { KeyPolicyEditor } from "./KeyPolicyEditor";
 import {
   ApiKeysEndpointsPanel,
   ApiKeysManagePanel,
@@ -28,6 +33,7 @@ export interface ApiKeysWorkspaceProps {
   claudeCodeEnabled: boolean;
   localeTag?: string;
   newName: string;
+  newPolicy?: ApiKeyPolicyDraft;
   creating: boolean;
   newKey: string | null;
   copied: boolean;
@@ -38,7 +44,12 @@ export interface ApiKeysWorkspaceProps {
   copiedModelId: string | null;
   modelTests: Record<string, { state: ModelTestState; detail?: string }>;
   onNewNameChange: (value: string) => void;
+  onNewPolicyChange?: (draft: ApiKeyPolicyDraft) => void;
   onCreate: () => void;
+  onUpdate?: (
+    id: string,
+    payload: ApiKeyPolicyPayload,
+  ) => Promise<{ ok: boolean; error?: string }>;
   onDismissNewKey: () => void;
   onCopyKey: () => void;
   onDelete: (id: string) => void;
@@ -57,6 +68,7 @@ export default function ApiKeysWorkspace({
   claudeCodeEnabled,
   localeTag,
   newName,
+  newPolicy,
   creating,
   newKey,
   copied,
@@ -67,7 +79,9 @@ export default function ApiKeysWorkspace({
   copiedModelId,
   modelTests,
   onNewNameChange,
+  onNewPolicyChange,
   onCreate,
+  onUpdate,
   onDismissNewKey,
   onCopyKey,
   onDelete,
@@ -87,6 +101,7 @@ export default function ApiKeysWorkspace({
   const selected = selectedId
     ? (keys.find((k) => k.id === selectedId) ?? null)
     : null;
+  const activeSelectedId = selected ? selected.id : null;
 
   const clearDeleteConfirm = () => {
     setConfirmDelete(false);
@@ -132,9 +147,9 @@ export default function ApiKeysWorkspace({
           <div className="apikeys-workspace-rail-list ocx-reveal-list">
             <button
               type="button"
-              className={`apikeys-workspace-rail-row${selectedId === null ? " apikeys-workspace-rail-row--selected" : ""}`}
+              className={`apikeys-workspace-rail-row${activeSelectedId === null ? " apikeys-workspace-rail-row--selected" : ""}`}
               onClick={showOverview}
-              aria-current={selectedId === null ? "page" : undefined}
+              aria-current={activeSelectedId === null ? "page" : undefined}
             >
               <span className="apikeys-workspace-rail-name">
                 {t("api.workspace.overview")}
@@ -256,8 +271,71 @@ export default function ApiKeysWorkspace({
                         {formatCreatedDate(selected.createdAt, localeTag)}
                       </dd>
                     </div>
+                    <div className="awi-kv-row">
+                      <dt>{t("api.policy.spend")}</dt>
+                      <dd>
+                        <span>
+                          {formatUsd(selected.spentUsd)}
+                          {selected.budgetUsd !== undefined
+                            ? ` / ${formatUsd(selected.budgetUsd)}`
+                            : ` (${t("api.policy.unlimited")})`}
+                        </span>
+                        {selected.budgetUsd !== undefined &&
+                          selected.budgetUsd > 0 && (
+                            <div className="awi-spend-bar" aria-hidden="true">
+                              <div
+                                className="awi-spend-bar-fill"
+                                style={{
+                                  width: `${Math.min(100, Math.round(((selected.spentUsd ?? 0) / selected.budgetUsd) * 100))}%`,
+                                }}
+                              />
+                            </div>
+                          )}
+                      </dd>
+                    </div>
+                    <div className="awi-kv-row">
+                      <dt>{t("api.policy.allowedModels")}</dt>
+                      <dd>
+                        {selected.allowedModels &&
+                        selected.allowedModels.length > 0
+                          ? selected.allowedModels.join(", ")
+                          : t("api.policy.unrestricted")}
+                      </dd>
+                    </div>
+                    <div className="awi-kv-row">
+                      <dt>{t("api.policy.rpmLimit")}</dt>
+                      <dd>
+                        {selected.rpmLimit !== undefined
+                          ? t("api.policy.rpmValue", { rpm: selected.rpmLimit })
+                          : t("api.policy.defaultRpm")}
+                      </dd>
+                    </div>
+                    <div className="awi-kv-row">
+                      <dt>{t("api.policy.expiresAt")}</dt>
+                      <dd>
+                        {selected.expiresAt ? (
+                          <>
+                            <code>{selected.expiresAt}</code>
+                            {isKeyExpired(selected) && (
+                              <span className="awi-badge-expired">
+                                {t("api.policy.expired")}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          t("api.policy.neverExpires")
+                        )}
+                      </dd>
+                    </div>
                   </dl>
                 </div>
+                {onUpdate && (
+                  <KeyPolicyEditor
+                    key={selected.id}
+                    entry={selected}
+                    onUpdate={onUpdate}
+                  />
+                )}
               </div>
             </div>
           ) : (
@@ -272,11 +350,13 @@ export default function ApiKeysWorkspace({
                     copied,
                   }}
                   newName={newName}
+                  newPolicy={newPolicy}
                   newKey={newKey}
                   confirmDelete={null}
                   localeTag={localeTag}
                   showKeyList={false}
                   onNewNameChange={onNewNameChange}
+                  onNewPolicyChange={onNewPolicyChange}
                   onCreate={onCreate}
                   onDismissNewKey={onDismissNewKey}
                   onCopyKey={onCopyKey}
