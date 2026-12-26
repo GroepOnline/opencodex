@@ -43,7 +43,7 @@ export function KeyPolicyEditor({
       } else {
         setFeedback({
           tone: "err",
-          text: result.error ?? t("api.policy.updateFailed"),
+          text: result.error || t("api.policy.updateFailed"),
         });
       }
     } catch {
