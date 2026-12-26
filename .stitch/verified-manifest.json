@@ -2,14 +2,14 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "daab33b784076dcc454bd8fd7a2a61629c793c82",
-  "headSha": "7e83e0be4b751e3fefbd21177d6cca1db5719928",
-  "treeSha": "7a1894a7e74f4c9508218693c301370dad9d3808",
+  "baseSha": "3af1cf3afdc7325ebf74c14fc288488f22636c82",
+  "headSha": "bd7cf4cee5dbeb31f128b5988b24a3e6d342a950",
+  "treeSha": "3ad8ac748902b26295460a538a9d3376b459b894",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "ceee01ccb97c695fc8b14915d4091465ce47d852332d1d0945950c4b7bb74fb2",
+      "sha256": "77c25567e2d8b2d3cd5580e0c78284b0246ac5d6258a695c94384def7c5dc091",
       "sizeBytes": 7848
     },
     {
@@ -27,8 +27,8 @@
     {
       "path": "gui/src/components/apikeys-workspace/ApiKeysWorkspace.tsx",
       "status": "modified",
-      "sha256": "2612ba7a37263a3af78b2968be80cfb8460e67102786f3e933d515d1df14942d",
-      "sizeBytes": 11996
+      "sha256": "aea4755478235be3a43321bd89a2532c30fab188662eab34915e4a8c6555a4d2",
+      "sizeBytes": 15391
     },
     {
       "path": "gui/src/components/primitives/load-error-state.tsx",
@@ -43,22 +43,22 @@
       "sizeBytes": 3283
     },
     {
-      "path": "gui/src/pages/api-keys-copy-tip.tsx",
-      "status": "added",
-      "sha256": "343d43a9e34702cf4d9843c5cb89d13e59a828919e53405a634443a31084fff9",
-      "sizeBytes": 4820
-    },
-    {
       "path": "gui/src/pages/api-keys-panels.tsx",
       "status": "modified",
-      "sha256": "9bc812593a590d3fec5cf774a00b0a691dcc1a7642c67040152ff1f695e351dc",
-      "sizeBytes": 14794
+      "sha256": "4209ec912e894c4c7a3fdff73324ac48ef0cce9068dadcd462287601135d27f4",
+      "sizeBytes": 15195
+    },
+    {
+      "path": "gui/src/pages/api-keys-utils.ts",
+      "status": "modified",
+      "sha256": "cb88ecde680d3abdf8cef71c160e2471e5c3353fec48bfcbd7441b98e8571a44",
+      "sizeBytes": 5182
     },
     {
       "path": "gui/src/pages/ApiKeys.tsx",
       "status": "modified",
-      "sha256": "d64aee3d9f358e957d72dc45af5794af4d0dcd0941db1ba0aa05bd4ae8295dfe",
-      "sizeBytes": 15570
+      "sha256": "a24c4ebb12f0dc0d7ce3c675f2f4ea3837fa12f0469ae291f673bf79f8f82da5",
+      "sizeBytes": 16001
     },
     {
       "path": "gui/src/pages/ClaudeCode.tsx",
