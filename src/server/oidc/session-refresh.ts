@@ -247,6 +247,7 @@ async function performSessionRefresh(
     token,
     {
       identity: nextIdentity,
+      ...(refreshed.idToken ? { idToken: refreshed.idToken } : {}),
       accessToken: refreshed.accessToken,
       refreshToken: refreshed.refreshToken ?? current.refreshToken,
       accessTokenExpiresAt: refreshed.accessTokenExpiresAt,
@@ -318,6 +319,7 @@ function sameSessionValidationState(
   right: OidcSessionRecord,
 ): boolean {
   return (
+    left.idToken === right.idToken &&
     left.accessToken === right.accessToken &&
     left.refreshToken === right.refreshToken &&
     left.accessTokenExpiresAt === right.accessTokenExpiresAt &&

@@ -15,10 +15,14 @@ import {
 } from "../session-list-cache";
 import ApiKeysWorkspace from "../components/apikeys-workspace/ApiKeysWorkspace";
 import {
+  buildPolicyPayload,
   DEFAULT_ENDPOINTS,
   deriveApiEndpoints,
+  EMPTY_POLICY_DRAFT,
   type ApiEndpointInfo,
   type ApiKeyEntry,
+  type ApiKeyPolicyDraft,
+  type ApiKeyPolicyPayload,
   type ModelTestState,
 } from "./api-keys-utils";
 
@@ -135,6 +139,8 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
     Record<string, { state: ModelTestState; detail?: string }>
   >({});
   const [newName, setNewName] = useState("");
+  const [newPolicy, setNewPolicy] =
+    useState<ApiKeyPolicyDraft>(EMPTY_POLICY_DRAFT);
   const [creating, setCreating] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -230,6 +236,11 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
 
   const handleCreate = async (name?: string): Promise<boolean> => {
     if (creatingRef.current) return false;
+    const built = buildPolicyPayload(newPolicy, false);
+    if (!built.ok) {
+      setActionError(built.error);
+      return false;
+    }
     creatingRef.current = true;
     setCreating(true);
     setActionError(null);
@@ -238,7 +249,10 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
       const res = await fetch(`${apiBase}/api/keys`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: effectiveName || "default" }),
+        body: JSON.stringify({
+          name: effectiveName || "default",
+          ...built.payload,
+        }),
       });
       const data = await readJsonOrThrow<CreateKeyResponse>(
         res,
@@ -250,14 +264,42 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
       }
       setNewKey(data.key);
       setNewName("");
+      setNewPolicy(EMPTY_POLICY_DRAFT);
       void fetchKeys();
       return true;
-    } catch {
-      setActionError(t("api.createFailed"));
+    } catch (error) {
+      setActionError(
+        error instanceof Error && error.message
+          ? error.message
+          : t("api.createFailed"),
+      );
       return false;
     } finally {
       creatingRef.current = false;
       setCreating(false);
+    }
+  };
+
+  const handleUpdate = async (
+    id: string,
+    payload: ApiKeyPolicyPayload,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    setActionError(null);
+    try {
+      const res = await fetch(`${apiBase}/api/keys/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      await readJsonOrThrow<ApiKeyEntry>(res, t("api.policy.updateFailed"));
+      void fetchKeys();
+      return { ok: true };
+    } catch (error) {
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : t("api.policy.updateFailed");
+      return { ok: false, error: message };
     }
   };
 
@@ -380,6 +422,7 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
         claudeCodeEnabled={claudeCodeEnabled}
         localeTag={localeTag}
         newName={newName}
+        newPolicy={newPolicy}
         creating={creating}
         newKey={newKey}
         copied={copied}
@@ -390,9 +433,11 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
         copiedModelId={copiedModelId}
         modelTests={modelTests}
         onNewNameChange={setNewName}
+        onNewPolicyChange={setNewPolicy}
         onCreate={() => {
           void handleCreate();
         }}
+        onUpdate={handleUpdate}
         onDismissNewKey={() => setNewKey(null)}
         onCopyKey={copyKey}
         onDelete={(id) => {

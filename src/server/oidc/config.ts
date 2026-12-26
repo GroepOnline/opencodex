@@ -237,6 +237,9 @@ export function oidcResource(): string | null {
     ) {
       return null;
     }
+    if (parsed.pathname === "/" && !parsed.search) {
+      return raw.endsWith("/") ? parsed.toString() : parsed.origin;
+    }
     return parsed.toString();
   } catch {
     return null;
