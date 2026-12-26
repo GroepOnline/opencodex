@@ -8,12 +8,14 @@ import {
 import {
   type ApiEndpointInfo,
   type ApiKeyEntry,
+  type ApiKeyPolicyDraft,
   type ModelTestState,
 } from "./api-keys-utils";
 import { DataList, DataRow } from "../components/primitives/data-list";
 import { LoadErrorState } from "../components/primitives/load-error-state";
 import { Timestamp } from "../components/primitives/timestamp";
-import { CopyableExample, EndpointUrl } from "./api-keys-copy-tip";
+import { ApiKeyCreatePolicyFields } from "./api-keys-policy-fields";
+import { CopyableExample, EndpointUrl } from "./api-keys-copy-helpers";
 
 export function ApiKeysEndpointsPanel({
   endpoints,
@@ -65,6 +67,7 @@ export function ApiKeysManagePanel({
   keysLoading = false,
   keysLoadFailed,
   newName,
+  newPolicy,
   creating,
   newKey,
   copied,
@@ -72,6 +75,7 @@ export function ApiKeysManagePanel({
   localeTag,
   showKeyList = true,
   onNewNameChange,
+  onNewPolicyChange,
   onCreate,
   onDismissNewKey,
   onCopyKey,
@@ -83,6 +87,7 @@ export function ApiKeysManagePanel({
   keysLoading?: boolean;
   keysLoadFailed: boolean;
   newName: string;
+  newPolicy?: ApiKeyPolicyDraft;
   creating: boolean;
   newKey: string | null;
   copied: boolean;
@@ -91,6 +96,7 @@ export function ApiKeysManagePanel({
   /** When false, only generate / reveal-new-key UI is shown (workspace rail owns the list). */
   showKeyList?: boolean;
   onNewNameChange: (value: string) => void;
+  onNewPolicyChange?: (draft: ApiKeyPolicyDraft) => void;
   onCreate: () => void;
   onDismissNewKey: () => void;
   onCopyKey: () => void;
@@ -159,6 +165,12 @@ export function ApiKeysManagePanel({
             <IconPlus /> {creating ? t("api.generating") : t("api.generate")}
           </button>
         </div>
+        {newPolicy && onNewPolicyChange && (
+          <ApiKeyCreatePolicyFields
+            policy={newPolicy}
+            onChange={onNewPolicyChange}
+          />
+        )}
       </div>
 
       {showKeyList && (

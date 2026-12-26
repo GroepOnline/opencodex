@@ -20,7 +20,14 @@ import { recordOwnedConfigPath } from "../lib/config-ownership";
 import { sanitizeUsageDurationMs } from "./duration";
 import { assertUsageLogPathIsolatedForTests } from "./isolation";
 import { usageDisplayTotalTokens } from "./totals";
+import { optionalApiKeyIdField } from "../api-key-types";
 import type { OcxUsage } from "../types";
+import {
+  buildUsageAppendObservation,
+  type UsageAppendObservation,
+  type UsageAppendObserver,
+} from "./log-observation";
+export type { UsageAppendObservation, UsageAppendObserver };
 import {
   normalizePromptCacheRequestObservation,
   type PromptCacheRequestObservation,
@@ -98,6 +105,7 @@ export interface PersistedUsageEntry {
    * Absent on rows whose provider carries no account suffix.
    */
   account?: string;
+  apiKeyId?: string;
   /**
    * Account identity for attribution. OAuth and key-pool rows carry the stable store id;
    * Codex rows carry a privacy-safe pseudonym (`main` or `p<hex6>`), never the raw store id.
@@ -436,6 +444,7 @@ function normalizeUsageEntry(entry: PersistedUsageEntry): PersistedUsageEntry {
     ...(typeof entry.account === "string" && entry.account.trim()
       ? { account: capMetadataString(entry.account.trim()) }
       : {}),
+    ...optionalApiKeyIdField(entry.apiKeyId, capMetadataString),
     ...(typeof entry.providerAccountId === "string" &&
     entry.providerAccountId.trim()
       ? { providerAccountId: capMetadataString(entry.providerAccountId.trim()) }
@@ -517,27 +526,6 @@ function ensureUsageLogDir(): void {
   }
 }
 
-/**
- * Bounded structural observation of one successfully appended usage row.
- *
- * Carries fixed enums, scalar counts, and provider/model identifiers needed by
- * usage-derived observers (runtime metrics and budget tracking). Request IDs,
- * accounts, conversations, errors, attempts, paths, and free-form metadata
- * never appear here.
- */
-export interface UsageAppendObservation {
-  surface?: NonNullable<PersistedUsageEntry["surface"]>;
-  provider?: string;
-  model?: string;
-  status: number;
-  durationMs: number;
-  firstOutputMs?: number;
-  terminalStatus?: "completed" | "incomplete" | "failed";
-  usage?: OcxUsage;
-}
-
-export type UsageAppendObserver = (observation: UsageAppendObservation) => void;
-
 interface BufferedUsageRow {
   /** Log path captured at append time; a later config-dir switch cannot misdirect the row. */
   path: string;
@@ -586,38 +574,10 @@ export function subscribeUsageAppends(
   };
 }
 
-function usageAppendObservation(
-  entry: PersistedUsageEntry,
-): UsageAppendObservation {
-  // `entry` is the already-normalized row that was appended. Copy only the bounded
-  // structural fields; the usage object is cloned so no observer can mutate another
-  // observer's payload or retained state.
-  return {
-    ...(isKnownUsageSurface(entry.surface) ? { surface: entry.surface } : {}),
-    ...(typeof entry.provider === "string" && entry.provider.trim()
-      ? { provider: entry.provider }
-      : {}),
-    ...(typeof entry.model === "string" && entry.model.trim()
-      ? { model: entry.model }
-      : {}),
-    status: entry.status,
-    durationMs: entry.durationMs,
-    ...(isNonNegativeFiniteNumber(entry.firstOutputMs)
-      ? { firstOutputMs: entry.firstOutputMs }
-      : {}),
-    ...(entry.terminalStatus === "completed" ||
-    entry.terminalStatus === "incomplete" ||
-    entry.terminalStatus === "failed"
-      ? { terminalStatus: entry.terminalStatus }
-      : {}),
-    ...(entry.usage ? { usage: { ...entry.usage } } : {}),
-  };
-}
-
 function notifyUsageAppendObservers(entry: PersistedUsageEntry): void {
   for (const observer of [...usageAppendObservers]) {
     try {
-      observer(usageAppendObservation(entry));
+      observer(buildUsageAppendObservation(entry, isKnownUsageSurface));
     } catch {
       // Observer defects are isolated: a successful usage append must never fail,
       // and later observers still run in order.

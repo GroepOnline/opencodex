@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import { formatErrorResponse } from "../bridge";
 import {
   apiKeyTransportConfigError,
@@ -27,6 +27,7 @@ import { providerConfigSeed } from "../providers/derive";
 import { configuredKeyCount } from "../providers/api-keys";
 import { activeProviderCooldowns } from "../providers/cap-cooldown";
 import type { OcxConfig, OcxProviderConfig } from "../types";
+import * as apiKeyAuth from "./api-key-admission";
 import { sanitizeBudgetConfig } from "../usage/budgets";
 import { openRouterRoutingConfigError } from "../providers/openrouter-routing";
 import { isDashboardTrustedHost } from "./dashboard-trust";
@@ -339,11 +340,11 @@ export function assertServerAuthConfig(config: OcxConfig): void {
   }
 }
 
-function secretEquals(actual: string, expected: string | undefined): boolean {
-  if (!expected) return false;
-  const actualDigest = createHash("sha256").update(actual, "utf8").digest();
-  const expectedDigest = createHash("sha256").update(expected, "utf8").digest();
-  return timingSafeEqual(actualDigest, expectedDigest);
+export function resolveDataPlaneAdmissionCredential(
+  token: string,
+  config: OcxConfig,
+): apiKeyAuth.ResolvedDataPlaneCredential | null {
+  return apiKeyAuth.resolveCred(token, config, configuredApiAuthToken(config));
 }
 
 /** Whether `token` is a data-plane admission secret. */
@@ -351,19 +352,15 @@ export function isDataPlaneAdmissionSecret(
   token: string,
   config: OcxConfig,
 ): boolean {
-  const actual = token.trim();
-  if (!actual) return false;
-  if (secretEquals(actual, configuredApiAuthToken(config))) return true;
-  for (const k of config.apiKeys ?? []) {
-    if (secretEquals(actual, k.key)) return true;
-  }
-  return false;
+  return resolveDataPlaneAdmissionCredential(token, config) !== null;
 }
 
 /** Whether `token` is the environment-provided management secret. */
 export function isManagementAdmissionSecret(token: string): boolean {
   const actual = token.trim();
-  return !!actual && secretEquals(actual, configuredAdminAuthToken());
+  return (
+    !!actual && apiKeyAuth.secretEquals(actual, configuredAdminAuthToken())
+  );
 }
 
 /** Whether `token` is one of the proxy's own admission secrets and must never reach an upstream. */
@@ -403,28 +400,28 @@ export function validateForwardAdmissionCredential(
     throw new ForwardAdmissionCredentialError();
 }
 
-export function hasValidApiAuth(req: Request, config: OcxConfig): boolean {
-  if (!isApiAuthRequired(config)) return true;
-  const actual =
-    req.headers.get("x-opencodex-api-key")?.trim() ||
-    req.headers
-      .get("authorization")
-      ?.replace(/^Bearer\s+/i, "")
-      .trim() ||
-    // Anthropic-SDK clients (Claude Code with ANTHROPIC_API_KEY) authenticate via x-api-key.
-    req.headers.get("x-api-key")?.trim();
-  if (!actual) return false;
-  return isDataPlaneAdmissionSecret(actual, config);
+export function resolveRequestDataPlaneCredential(
+  req: Request,
+  config: OcxConfig,
+  mode: "responses" | "api" | "data-plane-admission" | "anthropic",
+  missingAuthResponse: () => Response,
+): apiKeyAuth.DataPlaneCredentialCheckResult {
+  return apiKeyAuth.checkRequestDataPlaneCredential(
+    req,
+    config,
+    mode,
+    missingAuthResponse,
+    configuredApiAuthToken(config),
+    isApiAuthRequired(config),
+  );
 }
 
-function extractDataPlaneAdmissionToken(req: Request): string | undefined {
-  return (
-    req.headers.get("x-opencodex-api-key")?.trim() ||
-    req.headers
-      .get("authorization")
-      ?.replace(/^Bearer\s+/i, "")
-      .trim() ||
-    req.headers.get("x-api-key")?.trim()
+export function hasValidApiAuth(req: Request, config: OcxConfig): boolean {
+  return apiKeyAuth.checkHasValidApiAuth(
+    req,
+    config,
+    configuredApiAuthToken(config),
+    isApiAuthRequired(config),
   );
 }
 
@@ -445,7 +442,7 @@ export function requireDataPlaneAdmissionAuth(
   req: Request,
   config: OcxConfig,
 ): Response | null {
-  const actual = extractDataPlaneAdmissionToken(req);
+  const actual = apiKeyAuth.extractDataPlaneAdmissionToken(req);
   if (actual && isDataPlaneAdmissionSecret(actual, config)) return null;
   return formatErrorResponse(
     401,

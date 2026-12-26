@@ -1,5 +1,6 @@
 import type { Server } from "bun";
 import type { CacheHit } from "../../cache/response-cache-middleware";
+import type { OcxApiKeyEntry } from "../../api-key-types";
 import type { OcxConfig } from "../../types";
 import { formatErrorResponse } from "../../bridge";
 import { anthropicErrorResponse } from "../../claude/outbound";
@@ -7,14 +8,11 @@ import { beginTrace, noteTraceCacheHit } from "../../trace/capture";
 import { getBudgetTracker } from "../../usage/budgets";
 import {
   corsHeaders,
-  hasValidApiAuth,
   isAllowedManagementOrigin,
   isAllowedRequestOrigin,
   jsonResponse,
   managementCorsHeaders,
-  requireApiAuth,
-  requireDataPlaneAdmissionAuth,
-  requireResponsesApiAuth,
+  resolveRequestDataPlaneCredential,
   withCors,
 } from "../auth-cors";
 import { isDraining } from "../lifecycle";
@@ -54,7 +52,8 @@ export interface DataPlaneAdmissionOptions {
 }
 
 export type DataPlaneAdmissionResult =
-  { ok: true; gate: AdmissionGate } | { ok: false; response: Response };
+  | { ok: true; gate: AdmissionGate; apiKey?: OcxApiKeyEntry }
+  | { ok: false; response: Response };
 
 export async function tryIssueGuiSession(
   req: Request,
@@ -146,8 +145,12 @@ export function budgetBlockResponse(
   req: Request,
   config: OcxConfig,
   format: "openai" | "anthropic" = "openai",
+  apiKey?: OcxApiKeyEntry,
 ): Response | null {
-  const decision = getBudgetTracker(config.budgets).checkEnforcement();
+  const tracker = getBudgetTracker(config.budgets);
+  const decision =
+    tracker.checkEnforcement() ??
+    (apiKey ? tracker.checkApiKeyBudget(apiKey) : null);
   if (!decision) return null;
   const body =
     format === "anthropic"
@@ -205,20 +208,25 @@ function checkDataPlaneAuth(
   req: Request,
   config: OcxConfig,
   mode: DataPlaneAuthMode,
-): Response | null {
-  if (mode === "responses") return requireResponsesApiAuth(req, config);
-  if (mode === "api") return requireApiAuth(req, config);
-  if (mode === "data-plane-admission") {
-    return requireDataPlaneAdmissionAuth(req, config);
-  }
-  if (!hasValidApiAuth(req, config)) {
-    return anthropicErrorResponse(
-      401,
-      "opencodex API key required",
-      "authentication_error",
-    );
-  }
-  return null;
+) {
+  const missingAuthResponse = () =>
+    mode === "anthropic"
+      ? anthropicErrorResponse(
+          401,
+          "opencodex API key required",
+          "authentication_error",
+        )
+      : formatErrorResponse(
+          401,
+          "authentication_error",
+          "opencodex API key required",
+        );
+  return resolveRequestDataPlaneCredential(
+    req,
+    config,
+    mode,
+    missingAuthResponse,
+  );
 }
 
 export function admitDataPlaneRequest(
@@ -236,13 +244,19 @@ export function admitDataPlaneRequest(
   if (gate.preAuthDeny) {
     return { ok: false, response: wrap(gate.preAuthDeny) };
   }
-  const authError = checkDataPlaneAuth(req, config, opts.authMode);
-  if (authError) {
+  const authResult = checkDataPlaneAuth(req, config, opts.authMode);
+  if (!authResult.ok) {
     return {
       ok: false,
-      response: wrap(gate.authFailed(authError) ?? authError),
+      response: wrap(
+        gate.authFailed(authResult.response) ?? authResult.response,
+      ),
     };
   }
+  const apiKey =
+    authResult.credential?.kind === "api_key"
+      ? authResult.credential.entry
+      : undefined;
   if (!isAllowedRequestOrigin(req, config)) {
     const originResponse =
       opts.authMode === "anthropic"
@@ -259,12 +273,12 @@ export function admitDataPlaneRequest(
     return { ok: false, response: wrap(originResponse) };
   }
   if (opts.budget) {
-    const budgetDeny = budgetBlockResponse(req, config, opts.budget);
+    const budgetDeny = budgetBlockResponse(req, config, opts.budget, apiKey);
     if (budgetDeny) return { ok: false, response: budgetDeny };
   }
   if (!opts.skipCommit) {
     const rateDeny = gate.commit();
     if (rateDeny) return { ok: false, response: wrap(rateDeny) };
   }
-  return { ok: true, gate };
+  return { ok: true, gate, ...(apiKey ? { apiKey } : {}) };
 }

@@ -47,19 +47,16 @@ function CopyOnClickTip({
   const mountedRef = useRef(true);
   const showTip = hover || copied;
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
+  useEffect(
+    () => () => {
       mountedRef.current = false;
       if (copiedTimer.current !== null)
         window.clearTimeout(copiedTimer.current);
-    };
-  }, []);
+    },
+    [],
+  );
 
   useLayoutEffect(() => {
-    // No reset on close: the portal and aria-describedby are already gated on showTip,
-    // and reopening remeasures in this same layout effect before paint. Clearing here
-    // only forced a second render.
     if (!showTip) return;
     const update = () => {
       const el = anchorRef.current;
@@ -82,6 +79,14 @@ function CopyOnClickTip({
   const openTip = () => setHover(true);
   const closeTip = () => setHover(false);
 
+  const clearCopiedState = () => {
+    if (copiedTimer.current !== null) {
+      window.clearTimeout(copiedTimer.current);
+      copiedTimer.current = null;
+    }
+    setCopied(false);
+  };
+
   const copyText = async () => {
     try {
       await navigator.clipboard.writeText(text);
@@ -90,6 +95,7 @@ function CopyOnClickTip({
       if (copiedTimer.current !== null)
         window.clearTimeout(copiedTimer.current);
       copiedTimer.current = window.setTimeout(() => {
+        copiedTimer.current = null;
         if (mountedRef.current) setCopied(false);
       }, 1500);
     } catch {
@@ -125,8 +131,17 @@ function CopyOnClickTip({
       clientX: number;
       clientY: number;
     }) => {
-      if (typeof window !== "undefined" && window.getSelection()?.toString())
-        return;
+      if (typeof window !== "undefined") {
+        const selection = window.getSelection();
+        if (
+          selection?.toString() &&
+          ((selection.anchorNode &&
+            event.currentTarget.contains(selection.anchorNode)) ||
+            (selection.focusNode &&
+              event.currentTarget.contains(selection.focusNode)))
+        )
+          return;
+      }
       const target = event.target;
       if (target instanceof HTMLElement && target !== event.currentTarget) {
         const rect = target.getBoundingClientRect();
@@ -146,13 +161,10 @@ function CopyOnClickTip({
     onKeyDown: (event: { key: string; preventDefault: () => void }) => {
       if (event.key === "Escape") {
         closeTip();
-        setCopied(false);
-        if (copiedTimer.current !== null) {
-          window.clearTimeout(copiedTimer.current);
-          copiedTimer.current = null;
-        }
+        clearCopiedState();
       }
     },
+    "aria-label": t(hintKey),
     "aria-describedby": showTip ? tipId : undefined,
   };
 

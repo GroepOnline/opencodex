@@ -5,7 +5,6 @@ import { LoadErrorState } from "../components/primitives/load-error-state";
 import { extractErrorMessage, readJsonOrThrow } from "../fetch-json";
 import {
   classifyExternalModel,
-  externalModelFromAdminRow,
   externalModelId,
   type ExternalModelRow,
 } from "../api-access-models";
@@ -15,10 +14,15 @@ import {
 } from "../session-list-cache";
 import ApiKeysWorkspace from "../components/apikeys-workspace/ApiKeysWorkspace";
 import {
+  buildPolicyPayload,
   DEFAULT_ENDPOINTS,
   deriveApiEndpoints,
+  EMPTY_POLICY_DRAFT,
+  fetchAdminModelRows,
   type ApiEndpointInfo,
   type ApiKeyEntry,
+  type ApiKeyPolicyDraft,
+  type ApiKeyPolicyPayload,
   type ModelTestState,
 } from "./api-keys-utils";
 
@@ -43,11 +47,7 @@ type CachedKeysShape = {
   claudeCodeEnabled: boolean;
 };
 
-/**
- * Public catalog via the data plane. Fails (null) on non-loopback binds because the
- * GUI holds a management session, not a data-plane key; the caller then falls back
- * to the management catalog below.
- */
+/** Public catalog via data plane; falls back to management catalog on non-loopback binds. */
 async function fetchPublicModelRows(
   apiBase: string,
 ): Promise<ExternalModelRow[] | null> {
@@ -73,25 +73,6 @@ async function fetchPublicModelRows(
       .map((row) => classifyExternalModel(row));
   } catch {
     return null;
-  }
-}
-
-/** Management catalog fallback: session-authenticated, filtered to callable rows. */
-async function fetchAdminModelRows(
-  apiBase: string,
-): Promise<{ rows: ExternalModelRow[] | null; error: string | null }> {
-  try {
-    const res = await fetch(`${apiBase}/api/models`);
-    const data = await readJsonOrThrow<unknown>(res);
-    if (!Array.isArray(data)) return { rows: null, error: null };
-    return {
-      rows: data
-        .map((row) => externalModelFromAdminRow(row))
-        .filter((row): row is ExternalModelRow => row !== null),
-      error: null,
-    };
-  } catch (error) {
-    return { rows: null, error: extractErrorMessage(error) || null };
   }
 }
 
@@ -144,6 +125,8 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
     Record<string, { state: ModelTestState; detail?: string }>
   >({});
   const [newName, setNewName] = useState("");
+  const [newPolicy, setNewPolicy] =
+    useState<ApiKeyPolicyDraft>(EMPTY_POLICY_DRAFT);
   const [creating, setCreating] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -266,6 +249,11 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
 
   const handleCreate = async (name?: string): Promise<boolean> => {
     if (creatingRef.current) return false;
+    const built = buildPolicyPayload(newPolicy, false);
+    if (!built.ok) {
+      setActionError({ title: t("api.createFailed"), detail: built.error });
+      return false;
+    }
     creatingRef.current = true;
     setCreating(true);
     setActionError(null);
@@ -274,7 +262,10 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
       const res = await fetch(`${apiBase}/api/keys`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: effectiveName || "default" }),
+        body: JSON.stringify({
+          name: effectiveName || "default",
+          ...built.payload,
+        }),
       });
       const data = await readJsonOrThrow<CreateKeyResponse>(res);
       if (typeof data?.key !== "string" || data.key.length === 0) {
@@ -283,6 +274,7 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
       }
       setNewKey(data.key);
       setNewName("");
+      setNewPolicy(EMPTY_POLICY_DRAFT);
       void fetchKeys();
       return true;
     } catch (error) {
@@ -294,6 +286,26 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
     } finally {
       creatingRef.current = false;
       setCreating(false);
+    }
+  };
+
+  const handleUpdate = async (
+    id: string,
+    payload: ApiKeyPolicyPayload,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    setActionError(null);
+    try {
+      const res = await fetch(`${apiBase}/api/keys/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      await readJsonOrThrow<ApiKeyEntry>(res, t("api.policy.updateFailed"));
+      void fetchKeys();
+      return { ok: true };
+    } catch (error) {
+      const message = extractErrorMessage(error, t("api.policy.updateFailed"));
+      return { ok: false, error: message };
     }
   };
 
@@ -436,6 +448,7 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
         claudeCodeEnabled={claudeCodeEnabled}
         localeTag={localeTag}
         newName={newName}
+        newPolicy={newPolicy}
         creating={creating}
         newKey={newKey}
         copied={copied}
@@ -451,9 +464,11 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
         copiedModelId={copiedModelId}
         modelTests={modelTests}
         onNewNameChange={setNewName}
+        onNewPolicyChange={setNewPolicy}
         onCreate={() => {
           void handleCreate();
         }}
+        onUpdate={handleUpdate}
         onDismissNewKey={() => setNewKey(null)}
         onCopyKey={copyKey}
         onDelete={(id) => {
