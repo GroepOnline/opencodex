@@ -42,7 +42,7 @@ interface LoggedCall {
 interface ReleaseScenario {
   extraArgs?: string[];
   fullCiFails?: boolean;
-  nativePrCiRequiresApproval?: boolean;
+  isNativePrCiApprovalRequired?: boolean;
   freshCiFailsAfterStaleSuccess?: boolean;
   denyPrCreate?: boolean;
   denyPrMerge?: boolean;
@@ -454,7 +454,7 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
         FAKE_RELEASE_LOG: logPath,
         FAKE_GIT_STATE: statePath,
         FAKE_FULL_CI_FAILS: scenario.fullCiFails ? "1" : "0",
-        FAKE_NATIVE_PR_CI_REQUIRES_APPROVAL: scenario.nativePrCiRequiresApproval
+        FAKE_NATIVE_PR_CI_REQUIRES_APPROVAL: scenario.isNativePrCiApprovalRequired
           ? "1"
           : "0",
         FAKE_FRESH_CI_FAILS_AFTER_STALE_SUCCESS:
@@ -580,7 +580,7 @@ describe("release helper", () => {
 
   test("native PR approval stops before supplemental CI, merge, or release dispatch", () => {
     const { calls, result } = runRelease("9.9.9", {
-      nativePrCiRequiresApproval: true,
+      isNativePrCiApprovalRequired: true,
     });
     expect(result.status).not.toBe(0);
     expect(result.stdout + result.stderr).toContain(
