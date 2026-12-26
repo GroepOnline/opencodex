@@ -45,6 +45,14 @@ interface FixtureOptions {
   asyncPendingBypass?: boolean | "missing" | "nonboolean";
   asyncPendingInvalidUuid?: boolean;
   ciFails?: boolean;
+  nativeCi?: (
+    | "success"
+    | "action_required"
+    | "failure"
+    | "in_progress"
+    | "wrong-head"
+    | "dispatch-only"
+  )[];
   changedPrHead?: boolean;
   changedPrBase?: boolean;
   changedMain?: boolean;
@@ -71,6 +79,7 @@ function fixture(options: FixtureOptions = {}) {
   const ciShas: string[] = [];
   const ciAfterRunIds: (number | undefined)[] = [];
   const ciEvents: string[] = [];
+  let nativeReadCount = 0;
   const state = {
     main: BASE,
     topic: options.existingBranch ?? options.legacyBranch ?? "",
@@ -281,6 +290,44 @@ function fixture(options: FixtureOptions = {}) {
         const page = pageOf();
         return ok(JSON.stringify(items.slice((page - 1) * 100, page * 100)));
       };
+      if (
+        method === "GET" &&
+        path.includes("/actions/workflows/ci.yml/runs?")
+      ) {
+        const q = new URLSearchParams(path.split("?")[1]);
+        expect(q.get("event")).toBe("pull_request");
+        expect(q.get("head_sha")).toBe(state.topic);
+        expect(q.get("branch")).toBe(
+          (state.pr?.head && (state.pr.head as { ref: string }).ref) as
+            string | null,
+        );
+        const configured = options.nativeCi ?? ["success"];
+        const value =
+          configured[Math.min(nativeReadCount++, configured.length - 1)];
+        return ok(
+          JSON.stringify({
+            workflow_runs: [
+              {
+                id: 501,
+                event:
+                  value === "dispatch-only"
+                    ? "workflow_dispatch"
+                    : "pull_request",
+                head_sha: value === "wrong-head" ? OTHER : state.topic,
+                head_branch: q.get("branch"),
+                head_repository: { full_name: REPO },
+                status: value === "in_progress" ? "in_progress" : "completed",
+                conclusion:
+                  value === "in_progress"
+                    ? null
+                    : value === "wrong-head" || value === "dispatch-only"
+                      ? "success"
+                      : value,
+              },
+            ],
+          }),
+        );
+      }
       if (method === "GET" && path.includes("?state=open")) {
         return pageItems(
           (options.openReleasePrRefs ?? []).map((ref, index) => ({
@@ -473,6 +520,48 @@ describe("protected release bump PR", () => {
           c.args[0] === "git",
       ),
     ).toBe(false);
+  });
+
+  test("leaves the same release PR open when GitHub holds native PR CI for approval", async () => {
+    const f = fixture({
+      existingBranch: EXISTING,
+      existingPr: true,
+      nativeCi: ["action_required"],
+    });
+    await expect(f.land()).rejects.toThrow("Approve workflows to run");
+    expect(f.ciEvents).toEqual([]);
+    expect(writes(f.calls, "PUT")).toEqual([]);
+    expect(writes(f.calls, "POST")).toEqual([]);
+    expect(pushes(f.calls)).toEqual([]);
+    expect(f.state.pr?.state).toBe("open");
+  });
+
+  test("does not mistake green supplemental CI or CI for another head for native admission", async () => {
+    for (const nativeCi of [["dispatch-only"], ["wrong-head"]] as const) {
+      const f = fixture({ nativeCi: [...nativeCi] });
+      await expect(f.land()).rejects.toThrow(
+        "No successful required pull_request CI",
+      );
+      expect(f.ciEvents).toEqual(["watermark", "dispatch"]);
+      expect(writes(f.calls, "PUT")).toEqual([]);
+    }
+  });
+
+  test("waits for native PR CI separately after supplemental CI", async () => {
+    const f = fixture({ nativeCi: ["in_progress", "in_progress", "success"] });
+    expect(await f.land()).toBe(MERGED);
+    expect(
+      f.calls.filter((c) =>
+        c.args[4]?.includes("/actions/workflows/ci.yml/runs?"),
+      ),
+    ).toHaveLength(3);
+  });
+
+  test("refuses merge if native PR CI fails while supplemental verification runs", async () => {
+    const f = fixture({ nativeCi: ["in_progress", "failure"] });
+    await expect(f.land()).rejects.toThrow("did not pass");
+    expect(f.ciEvents).toEqual(["watermark", "dispatch"]);
+    expect(writes(f.calls, "PUT")).toEqual([]);
   });
 
   test("passes the pre-dispatch provider run-id watermark to exact CI validation", async () => {

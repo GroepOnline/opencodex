@@ -42,6 +42,7 @@ interface LoggedCall {
 interface ReleaseScenario {
   extraArgs?: string[];
   fullCiFails?: boolean;
+  isNativePrCiApprovalRequired?: boolean;
   freshCiFailsAfterStaleSuccess?: boolean;
   denyPrCreate?: boolean;
   denyPrMerge?: boolean;
@@ -237,7 +238,21 @@ if (args[0] === "repo" && args[1] === "view") {
 if (args[0] === "api") {
   const method = args[2];
   const path = args[3];
-  if (method === "GET" && path.includes("?state=open")) {
+  if (method === "GET" && path.includes("/actions/workflows/ci.yml/runs?")) {
+    const query = new URLSearchParams(path.split("?")[1]);
+    if (query.get("event") !== "pull_request" ||
+        query.get("head_sha") !== state.topicSha ||
+        query.get("branch") !== state.topicBranch) {
+      throw new Error("fixture requires native PR CI for the exact topic head");
+    }
+    const approvalRequired = process.env.FAKE_NATIVE_PR_CI_REQUIRES_APPROVAL === "1";
+    stdout(JSON.stringify({ workflow_runs: [{
+      id: 501, event: "pull_request", head_sha: state.topicSha,
+      head_branch: state.topicBranch,
+      head_repository: { full_name: "GroepOnline/opencodex" },
+      status: "completed", conclusion: approvalRequired ? "action_required" : "success",
+    }] }));
+  } else if (method === "GET" && path.includes("?state=open")) {
     stdout("[]");
   } else if (method === "GET" && path.includes("?state=all")) {
     const pulls = (state.pulls ?? []).map((item, index) => ({
@@ -439,6 +454,8 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
         FAKE_RELEASE_LOG: logPath,
         FAKE_GIT_STATE: statePath,
         FAKE_FULL_CI_FAILS: scenario.fullCiFails ? "1" : "0",
+        FAKE_NATIVE_PR_CI_REQUIRES_APPROVAL:
+          scenario.isNativePrCiApprovalRequired ? "1" : "0",
         FAKE_FRESH_CI_FAILS_AFTER_STALE_SUCCESS:
           scenario.freshCiFailsAfterStaleSuccess ? "1" : "0",
         FAKE_GIT_BRANCH: scenario.branch ?? "main",
@@ -557,6 +574,22 @@ describe("release helper", () => {
       calls.some((call) =>
         call.args.some((arg) => arg.includes("actions/permissions/workflow")),
       ),
+    ).toBe(false);
+  });
+
+  test("native PR approval stops before supplemental CI, merge, or release dispatch", () => {
+    const { calls, result } = runRelease("9.9.9", {
+      isNativePrCiApprovalRequired: true,
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stdout + result.stderr).toContain(
+      "Approve workflows to run on https://github.com/GroepOnline/opencodex/pull/42",
+    );
+    expect(
+      calls.some((call) => call.name === "gh" && call.args[0] === "workflow"),
+    ).toBe(false);
+    expect(
+      calls.some((call) => call.name === "gh" && call.args.includes("PUT")),
     ).toBe(false);
   });
 
