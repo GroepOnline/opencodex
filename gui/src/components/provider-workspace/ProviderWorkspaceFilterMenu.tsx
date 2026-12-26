@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useId, type Dispatch, type SetStateAction } from "react";
 import { useT } from "../../i18n/shared";
 import type {
   ProviderSortMode,
@@ -54,6 +54,9 @@ export default function ProviderWorkspaceFilterMenu({
   onResetFilters: () => void;
 }) {
   const t = useT();
+  const statusFilterHeadId = useId();
+  const pricingFilterHeadId = useId();
+  const typeFilterHeadId = useId();
   const statusFilterOptions = [
     {
       key: "ready" as const,
@@ -80,90 +83,102 @@ export default function ProviderWorkspaceFilterMenu({
       aria-label={t("pws.providerFiltersAria")}
     >
       <div className="pws-filter-title">{t("pws.filters")}</div>
-      <div className="pws-filter-head">{t("pws.filterStatus")}</div>
-      {statusFilterOptions.map(({ key, label, count }) => (
-        <label key={key} className="pws-filter-option">
+      <div id={statusFilterHeadId} className="pws-filter-head">
+        {t("pws.filterStatus")}
+      </div>
+      <div role="group" aria-labelledby={statusFilterHeadId}>
+        {statusFilterOptions.map(({ key, label, count }) => (
+          <label key={key} className="pws-filter-option">
+            <input
+              type="checkbox"
+              checked={statusFilter[key]}
+              onChange={() =>
+                setStatusFilter((prev) => ({
+                  ...prev,
+                  [key]: !prev[key],
+                }))
+              }
+            />
+            <span className="pws-filter-label">{label}</span>
+            <span className="pws-filter-count">{count}</span>
+          </label>
+        ))}
+      </div>
+      <div id={pricingFilterHeadId} className="pws-filter-head">
+        {t("pws.pricing")}
+      </div>
+      <div role="group" aria-labelledby={pricingFilterHeadId}>
+        <label className="pws-filter-option">
           <input
             type="checkbox"
-            checked={statusFilter[key]}
+            checked={pricingFilter.free}
             onChange={() =>
-              setStatusFilter((prev) => ({
+              setPricingFilter((prev) => ({
                 ...prev,
-                [key]: !prev[key],
+                free: !prev.free,
               }))
             }
           />
-          <span className="pws-filter-label">{label}</span>
-          <span className="pws-filter-count">{count}</span>
+          <span className="pws-filter-label">{t("modal.badge.free")}</span>
+          <span className="pws-filter-count">{freeCount}</span>
         </label>
-      ))}
-      <div className="pws-filter-head">{t("pws.pricing")}</div>
-      <label className="pws-filter-option">
-        <input
-          type="checkbox"
-          checked={pricingFilter.free}
-          onChange={() =>
-            setPricingFilter((prev) => ({
-              ...prev,
-              free: !prev.free,
-            }))
-          }
-        />
-        <span className="pws-filter-label">{t("modal.badge.free")}</span>
-        <span className="pws-filter-count">{freeCount}</span>
-      </label>
-      <label className="pws-filter-option">
-        <input
-          type="checkbox"
-          checked={pricingFilter.paid}
-          onChange={() =>
-            setPricingFilter((prev) => ({
-              ...prev,
-              paid: !prev.paid,
-            }))
-          }
-        />
-        <span className="pws-filter-label">{t("pws.paid")}</span>
-        <span className="pws-filter-count">{paidCount}</span>
-      </label>
-      <div className="pws-filter-head">{t("pws.filterType")}</div>
-      {[
-        {
-          key: "cloud" as const,
-          label: t("pws.type.cloud"),
-          count: typeCounts.cloud,
-        },
-        {
-          key: "local" as const,
-          label: t("pws.type.local"),
-          count: typeCounts.local,
-        },
-        {
-          key: "selfHosted" as const,
-          label: t("pws.type.selfHosted"),
-          count: typeCounts.selfHosted,
-        },
-        {
-          key: "login" as const,
-          label: t("pws.type.login"),
-          count: typeCounts.login,
-        },
-      ].map(({ key, label, count }) => (
-        <label key={key} className="pws-filter-option">
+        <label className="pws-filter-option">
           <input
             type="checkbox"
-            checked={typeFilter[key]}
+            checked={pricingFilter.paid}
             onChange={() =>
-              setTypeFilter((prev) => ({
+              setPricingFilter((prev) => ({
                 ...prev,
-                [key]: !prev[key],
+                paid: !prev.paid,
               }))
             }
           />
-          <span className="pws-filter-label">{label}</span>
-          <span className="pws-filter-count">{count}</span>
+          <span className="pws-filter-label">{t("pws.paid")}</span>
+          <span className="pws-filter-count">{paidCount}</span>
         </label>
-      ))}
+      </div>
+      <div id={typeFilterHeadId} className="pws-filter-head">
+        {t("pws.filterType")}
+      </div>
+      <div role="group" aria-labelledby={typeFilterHeadId}>
+        {[
+          {
+            key: "cloud" as const,
+            label: t("pws.type.cloud"),
+            count: typeCounts.cloud,
+          },
+          {
+            key: "local" as const,
+            label: t("pws.type.local"),
+            count: typeCounts.local,
+          },
+          {
+            key: "selfHosted" as const,
+            label: t("pws.type.selfHosted"),
+            count: typeCounts.selfHosted,
+          },
+          {
+            key: "login" as const,
+            label: t("pws.type.login"),
+            count: typeCounts.login,
+          },
+        ].map(({ key, label, count }) => (
+          <label key={key} className="pws-filter-option">
+            <input
+              type="checkbox"
+              checked={typeFilter[key]}
+              onChange={() =>
+                setTypeFilter((prev) => ({
+                  ...prev,
+                  [key]: !prev[key],
+                }))
+              }
+            />
+            <span className="pws-filter-label">{label}</span>
+            <span className="pws-filter-count">{count}</span>
+          </label>
+        ))}
+      </div>
       <div className="pws-filter-head">{t("pws.sort")}</div>
       <div
         className="pws-sort-grid"
