@@ -68,7 +68,11 @@ export function Notice({
       className={`notice ${tone === "ok" ? "notice-ok" : "notice-err"}`}
       role="status"
     >
-      {tone === "ok" ? <IconCheck /> : <IconAlert />}
+      {tone === "ok" ? (
+        <IconCheck aria-hidden="true" />
+      ) : (
+        <IconAlert aria-hidden="true" />
+      )}
       <span>{children}</span>
     </div>
   );
