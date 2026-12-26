@@ -146,8 +146,10 @@ test("prepare script skips cleanly outside git repos and fails closed when husky
       ? `${process.env.SystemRoot ?? "C:\\Windows"}\\System32`
       : "/usr/bin:/bin";
 
+    const prepareScript = prepareCmd.match(/^bun -e "([\s\S]*)"$/)?.[1];
+    expect(prepareScript).toBeTruthy();
     const shellArgs = isWindows
-      ? ["cmd", "/d", "/s", "/c", prepareCmd]
+      ? [process.execPath, "-e", prepareScript!]
       : ["/bin/sh", "-c", prepareCmd];
 
     const bunBinDir = join(repoRoot, "node_modules/.bin");
