@@ -1,0 +1,122 @@
+name: Actions Cache Cleanup
+
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      max_gb:
+        description: 'Target cache ceiling in GB for scheduled/manual prune'
+        required: false
+        default: '6'
+        type: string
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: actions-cache-cleanup-${{ github.event.pull_request.number || 'scheduled' }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup-pr-caches:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Delete caches for closed PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          for ref in "refs/pull/${PR_NUMBER}/merge" "refs/pull/${PR_NUMBER}/head"; do
+            echo "Checking caches for ${ref}..."
+            ids=$(gh api --paginate "repos/${REPO}/actions/caches?ref=${ref}&per_page=100" --jq '.actions_caches[].id' || true)
+            for id in $ids; do
+              echo "Deleting cache ${id} (${ref})"
+              gh api --method DELETE "repos/${REPO}/actions/caches/${id}" >/dev/null || true
+            done
+          done
+
+  prune-stale-caches:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Prune stale PR caches and enforce cache ceiling
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          MAX_GB: ${{ inputs.max_gb || '6' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from collections import defaultdict
+          from datetime import datetime, timezone, timedelta
+
+          repo = os.environ["REPO"]
+          default_ref = f"refs/heads/{os.environ['DEFAULT_BRANCH']}"
+          max_bytes = int(float(os.environ.get("MAX_GB", "6")) * (1024 ** 3))
+          cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+
+          raw = subprocess.check_output(
+              ["gh", "api", "--paginate", "--slurp", f"repos/{repo}/actions/caches?per_page=100"],
+              text=True,
+          )
+          pages = json.loads(raw)
+          caches = [c for page in pages for c in page.get("actions_caches", [])]
+          total_bytes = sum(c.get("size_in_bytes", 0) for c in caches)
+          print(f"Found {len(caches)} caches ({total_bytes / (1024**3):.2f} GB) on {repo}")
+
+          def delete_cache(cid, reason):
+              print(f"Deleting {cid} ({reason})")
+              subprocess.run(
+                  ["gh", "api", "--method", "DELETE", f"repos/{repo}/actions/caches/{cid}"],
+                  check=False,
+                  stdout=subprocess.DEVNULL,
+              )
+
+          def key_family(key: str) -> str:
+              k = re.sub(r"-[0-9a-f]{7,}", "", key)
+              k = re.sub(r"-\d{6,}(-\d+)?$", "", k)
+              return k
+
+          kept = []
+          for c in caches:
+              ref = c.get("ref") or ""
+              ts = datetime.fromisoformat((c.get("last_accessed_at") or c.get("created_at")).replace("Z", "+00:00"))
+              if ref.startswith("refs/pull/") and ts < cutoff:
+                  delete_cache(c["id"], f"stale PR {ref}")
+              else:
+                  kept.append(c)
+
+          # Deduplicate default-branch caches per key family (keep newest 1)
+          primary = [c for c in kept if c.get("ref") == default_ref]
+          others = [c for c in kept if c.get("ref") != default_ref]
+          by_fam = defaultdict(list)
+          for c in primary:
+              by_fam[key_family(c.get("key", ""))].append(c)
+
+          survivors = list(others)
+          for fam, items in by_fam.items():
+              items.sort(key=lambda x: (x.get("last_accessed_at", ""), x.get("created_at", "")), reverse=True)
+              survivors.append(items[0])
+              for old in items[1:]:
+                  delete_cache(old["id"], f"superseded {fam}")
+
+          # Enforce ceiling by evicting least-recently-accessed caches
+          survivors.sort(key=lambda x: (x.get("last_accessed_at", ""), x.get("created_at", "")))
+          cur_bytes = sum(c.get("size_in_bytes", 0) for c in survivors)
+          while survivors and cur_bytes > max_bytes:
+              victim = survivors.pop(0)
+              cur_bytes -= victim.get("size_in_bytes", 0)
+              delete_cache(victim["id"], f"over {max_bytes / (1024**3):.1f} GB cap")
+
+          print(f"Remaining: {len(survivors)} caches ({cur_bytes / (1024**3):.2f} GB)")
+          PY
