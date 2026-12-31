@@ -3,14 +3,62 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "f4d7004c26aa12d9ed858e88dde04fc6f2431324",
-  "headSha": "ea25b743678f55cdfaba7ce34c3cd0c0be2228f9",
-  "treeSha": "ca8d904bdea7d83bf3dd0bb6ba847f8b6fc9f5f4",
+  "headSha": "f40d38f250b86fb1761a2633c19edcfd5c56c91f",
+  "treeSha": "4533cdeff25d52718e2b396407bec2f6e94ed34f",
   "changedFiles": [
+    {
+      "path": ".bun-version",
+      "status": "modified",
+      "sha256": "d03d8b268b4171328ac2458ce8ca82d69a1fde38469d4e4faae4f8fa8d8a5e35",
+      "sizeBytes": 6
+    },
+    {
+      "path": ".cursor/environment.json",
+      "status": "modified",
+      "sha256": "09f14c53d1661706834358db16e2123ede63f6ac825deaa9da865ffa9b35c7fd",
+      "sizeBytes": 1172
+    },
+    {
+      "path": ".devcontainer/Dockerfile",
+      "status": "modified",
+      "sha256": "208cd9bacec3b534e2c3c0061b04216f44f80aee6e2444df753ae3a71fe6f384",
+      "sizeBytes": 235
+    },
+    {
+      "path": "bun.lock",
+      "status": "modified",
+      "sha256": "ade3c5e80c18f46d4b45de58b20ac0827cc0ffad12359fa41211faa7530feead",
+      "sizeBytes": 53844
+    },
     {
       "path": "ci/source-quality.json",
       "status": "modified",
       "sha256": "f7c72b844e29c148c2183202c59c59b0b4593556ce153ebb90b948940e805f41",
       "sizeBytes": 7732
+    },
+    {
+      "path": "Dockerfile",
+      "status": "modified",
+      "sha256": "380584b858de4cd6276f83c64ac092ea126c71345ad1679a895befd594b5b775",
+      "sizeBytes": 3044
+    },
+    {
+      "path": "gui/bun.lock",
+      "status": "modified",
+      "sha256": "b85bfdf42e25f765798b6e6be269e8ad482c1835413116fbea2f1a9f79a796d9",
+      "sizeBytes": 68354
+    },
+    {
+      "path": "gui/package.json",
+      "status": "modified",
+      "sha256": "0c41ea617179183e8e44e51b61e8f3abca13c7162f3e8b3c680257b1f2f22fe4",
+      "sizeBytes": 2187
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "sha256": "ef4ead543ea21ae7562d876240d38798e89243ddf63c7407cac0e39b47c417b3",
+      "sizeBytes": 4425
     },
     {
       "path": "src/adapters/openai-chat-cache.ts",
@@ -49,6 +97,12 @@
       "sizeBytes": 3397
     },
     {
+      "path": "tests/install-scripts.test.ts",
+      "status": "modified",
+      "sha256": "8fe24ad02b001b341b491925d3c2840605ed93c59fcf694833f8fa327ccf066b",
+      "sizeBytes": 6635
+    },
+    {
       "path": "tests/openai-chat-claude-cache.test.ts",
       "status": "added",
       "sha256": "a5ac10a689d41b22927ae9623968932d9d02ab1f171bb4afa76efbcb3ef65bce",
@@ -71,7 +125,7 @@
       "skipped": 0
     },
     {
-      "name": "domain-proof:opencodex-domain-proof",
+      "name": "proof:opencodex-domain-proof",
       "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0

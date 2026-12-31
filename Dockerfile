@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.7
 
-ARG BUN_VERSION=1.4.3
-# Multi-arch manifest-list digest for oven/bun:1.4.3-slim; update with BUN_VERSION bumps
+ARG BUN_VERSION=1.4.4
+# Multi-arch manifest-list digest for oven/bun:1.4.4-slim; update with BUN_VERSION bumps
 # (docker buildx imagetools inspect oven/bun:<version>-slim).
-ARG BUN_IMAGE_DIGEST=sha256:14a223fa35747ec728bce300ef85888bc5f7958164d15bbba6a54b22b52a3288
+ARG BUN_IMAGE_DIGEST=sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
 
 FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION}-slim@${BUN_IMAGE_DIGEST} AS root-deps
 WORKDIR /app
