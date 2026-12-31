@@ -30,7 +30,7 @@ describe("install scripts", () => {
     expect(pkg.exports?.["."]?.bun).toBe("./src/index.ts");
     expect(pkg.exports?.["."]?.default).toBe("./bin/package-main.mjs");
     expect(pkg.dependencies?.zod).toBe("4.6.7");
-    expect(pkg.dependencies?.bun).toBe("1.4.3");
+    expect(pkg.dependencies?.bun).toBe("1.4.4");
     expect(pkg.devDependencies?.typescript).toBe("5.9.3");
     expect(pkg.devDependencies?.["@types/bun"]).toBe(pkg.dependencies?.bun);
     expect(pkg.scripts?.dev).toBe("bun run src/cli/index.ts start");

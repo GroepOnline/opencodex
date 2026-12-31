@@ -21,7 +21,7 @@
     "src/adapters/cursor/tool-definitions.ts": 505,
     "src/adapters/google.ts": 763,
     "src/adapters/kiro.ts": 2145,
-    "src/adapters/openai-chat.ts": 1030,
+    "src/adapters/openai-chat.ts": 1015,
     "src/adapters/openai-responses.ts": 1075,
     "src/bridge.ts": 1223,
     "src/chat/outbound.ts": 890,
