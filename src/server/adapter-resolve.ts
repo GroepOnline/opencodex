@@ -56,7 +56,7 @@ export function resolveAdapter(
 ) {
   switch (providerConfig.adapter) {
     case "openai-chat":
-      return createOpenAIChatAdapter(providerConfig);
+      return createOpenAIChatAdapter(providerConfig, cacheRetention);
     case "anthropic":
       return createAnthropicAdapter(providerConfig, cacheRetention);
     case "openai-responses":
