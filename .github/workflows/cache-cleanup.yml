@@ -43,7 +43,7 @@ jobs:
               echo "Deleting cache ${id} (${ref})"
               if err=$(gh api --method DELETE "repos/${REPO}/actions/caches/${id}" 2>&1 >/dev/null); then
                 continue
-              elif [[ "$err" == *"404"* ]]; then
+              elif [[ "$err" == *"HTTP 404"* ]]; then
                 echo "Cache ${id} already deleted (404)"
               else
                 echo "::error::Failed to delete cache ${id} (${ref}): ${err}"
@@ -101,7 +101,7 @@ jobs:
               )
               if res.returncode == 0:
                   return True
-              if "404" in (res.stderr or ""):
+              if "HTTP 404" in (res.stderr or ""):
                   print(f"Cache {cid} already deleted (404)")
                   return True
               print(f"::error::Failed to delete cache {cid} ({reason}): {(res.stderr or '').strip()}", file=sys.stderr)
