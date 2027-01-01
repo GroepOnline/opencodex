@@ -27,7 +27,7 @@
     "cn": "0.3.0",
     "lucide-react": "1.47.0",
     "motion": "13.4.0",
-    "posthog-js": "^1.438.12",
+    "posthog-js": "^1.468.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.186.0",
