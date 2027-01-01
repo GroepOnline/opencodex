@@ -22,7 +22,8 @@ export type MaxTokensField = "max_tokens" | "max_completion_tokens";
  * Session stickiness hint for OpenAI-compatible gateways.
  * Orthogonal to OCX OAuth account-pool affinity (Codex/Anthropic/Antigravity/Cursor).
  */
-export type SessionAffinityFormat = "none" | "prompt-cache-key" | "x-session-id";
+export type SessionAffinityFormat =
+  "none" | "prompt-cache-key" | "x-session-id";
 
 export interface ProviderCompat {
   thinkingFormat?: ThinkingFormat;
@@ -30,9 +31,18 @@ export interface ProviderCompat {
   /** When true, prefer `strict: true` on tools that omit an explicit strict bit. */
   supportsStrictMode?: boolean;
   maxTokensField?: MaxTokensField;
+  /**
+   * When false, disables Anthropic-style `cache_control` breakpoint injection for Claude models
+   * routed over `openai-chat`. Defaults to enabled (`undefined` / `true`).
+   */
+  claudePromptCaching?: boolean;
 }
 
-export const DEFAULT_PROVIDER_COMPAT: Readonly<Required<ProviderCompat>> = {
+export type ResolvedProviderCompat = Required<
+  Omit<ProviderCompat, "claudePromptCaching">
+>;
+
+export const DEFAULT_PROVIDER_COMPAT: Readonly<ResolvedProviderCompat> = {
   thinkingFormat: "openai",
   sessionAffinity: "none",
   supportsStrictMode: false,
@@ -64,21 +74,33 @@ export const OMNIROUTE_DOCKER_RUN = [
 
 export function resolveProviderCompat(
   compat: ProviderCompat | undefined,
-): Required<ProviderCompat> {
+): ResolvedProviderCompat {
   return {
-    thinkingFormat: compat?.thinkingFormat ?? DEFAULT_PROVIDER_COMPAT.thinkingFormat,
-    sessionAffinity: compat?.sessionAffinity ?? DEFAULT_PROVIDER_COMPAT.sessionAffinity,
-    supportsStrictMode: compat?.supportsStrictMode ?? DEFAULT_PROVIDER_COMPAT.supportsStrictMode,
-    maxTokensField: compat?.maxTokensField ?? DEFAULT_PROVIDER_COMPAT.maxTokensField,
+    thinkingFormat:
+      compat?.thinkingFormat ?? DEFAULT_PROVIDER_COMPAT.thinkingFormat,
+    sessionAffinity:
+      compat?.sessionAffinity ?? DEFAULT_PROVIDER_COMPAT.sessionAffinity,
+    supportsStrictMode:
+      compat?.supportsStrictMode ?? DEFAULT_PROVIDER_COMPAT.supportsStrictMode,
+    maxTokensField:
+      compat?.maxTokensField ?? DEFAULT_PROVIDER_COMPAT.maxTokensField,
   };
 }
 
-export function cloneProviderCompat(compat: ProviderCompat | undefined): ProviderCompat | undefined {
+export function cloneProviderCompat(
+  compat: ProviderCompat | undefined,
+): ProviderCompat | undefined {
   if (!compat) return undefined;
   const out: ProviderCompat = {};
-  if (compat.thinkingFormat !== undefined) out.thinkingFormat = compat.thinkingFormat;
-  if (compat.sessionAffinity !== undefined) out.sessionAffinity = compat.sessionAffinity;
-  if (compat.supportsStrictMode !== undefined) out.supportsStrictMode = compat.supportsStrictMode;
-  if (compat.maxTokensField !== undefined) out.maxTokensField = compat.maxTokensField;
+  if (compat.thinkingFormat !== undefined)
+    out.thinkingFormat = compat.thinkingFormat;
+  if (compat.sessionAffinity !== undefined)
+    out.sessionAffinity = compat.sessionAffinity;
+  if (compat.supportsStrictMode !== undefined)
+    out.supportsStrictMode = compat.supportsStrictMode;
+  if (compat.maxTokensField !== undefined)
+    out.maxTokensField = compat.maxTokensField;
+  if (compat.claudePromptCaching !== undefined)
+    out.claudePromptCaching = compat.claudePromptCaching;
   return out;
 }

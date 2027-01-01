@@ -69,12 +69,12 @@
     "@bufbuild/protobuf": "^2.16.0",
     "@modelcontextprotocol/sdk": "^1.31.0",
     "@sentry/bun": "10.75.0",
-    "bun": "1.4.3",
+    "bun": "1.4.4",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/bun": "1.4.3",
+    "@types/bun": "1.4.4",
     "eslint": "^10.13.0",
     "globals": "^17.13.0",
     "husky": "^9.1.7",
