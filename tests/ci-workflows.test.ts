@@ -1249,7 +1249,7 @@ describe("GitHub Actions hardening", () => {
     expect(productionSteps[0]?.run).toContain('if [ -z "$APP_ID" ]');
     const appToken = productionSteps[1]!;
     expect(appToken.uses).toBe(
-      "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc",
+      "actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e",
     );
     expect(appToken.with).toMatchObject({
       owner: "GroepOnline",
