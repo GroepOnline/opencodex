@@ -642,7 +642,7 @@ describe("GitHub Actions hardening", () => {
       "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
     );
     expect(workflow).toContain(
-      "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
     );
     // Both test paths must go through the canonical isolated-environment entry points, never a
     // bare `bun test` that inherits the runner's real HOME and configuration.
@@ -1249,7 +1249,7 @@ describe("GitHub Actions hardening", () => {
     expect(productionSteps[0]?.run).toContain('if [ -z "$APP_ID" ]');
     const appToken = productionSteps[1]!;
     expect(appToken.uses).toBe(
-      "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc",
+      "actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e",
     );
     expect(appToken.with).toMatchObject({
       owner: "GroepOnline",
@@ -1406,7 +1406,7 @@ describe("GitHub Actions hardening", () => {
       "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
     );
     expect(workflow).toContain(
-      "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
     );
     expect(workflow).not.toMatch(/uses:\s+\S+@(?:v\d+|main|master)\b/);
 
@@ -4050,7 +4050,7 @@ describe("GitHub Actions hardening", () => {
     expect(setupNodeIndex).toBeLessThan(npmInstallIndex);
     const setupNodeStep = npmSmokeSteps[setupNodeIndex]!;
     expect(setupNodeStep.uses).toBe(
-      "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+      "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
     );
     expect(setupNodeStep.with?.cache).toBe("npm");
     expect(setupNodeStep.with?.["cache-dependency-path"]).toBe("package.json");

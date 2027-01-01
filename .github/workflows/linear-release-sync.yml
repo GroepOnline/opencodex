@@ -23,7 +23,7 @@ concurrency:
 jobs:
   sync:
     if: github.repository == 'GroepOnline/opencodex' && startsWith(github.ref, 'refs/tags/v')
-    uses: GroepOnline/opencodex/.github/workflows/linear-release-producer.yml@07fd3c31f284da0ab1fa252205da6a6148cddac8 # producer v2
+    uses: GroepOnline/opencodex/.github/workflows/linear-release-producer.yml@b56c9f715cc949d48eb887736aa30e2c628946b6 # producer v2
     with:
       auth-origin: ${{ inputs.target == 'development' && 'https://auth-dev.chefgroep.online' || 'https://auth.chefgroep.online' }}
       expected-sha: ${{ inputs.expected-sha }}

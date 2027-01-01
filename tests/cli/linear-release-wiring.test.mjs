@@ -13,7 +13,7 @@ const producer = await readFile(
   "utf8",
 );
 const publisher = await readFile(new URL("release.yml", workflowRoot), "utf8");
-const expectedProducerCommit = "07fd3c31f284da0ab1fa252205da6a6148cddac8";
+const expectedProducerCommit = "b56c9f715cc949d48eb887736aa30e2c628946b6";
 const pin = wrapper.match(
   /uses: (GroepOnline\/([^/]+))\/\.github\/workflows\/linear-release-producer\.yml@([a-f0-9]{40})/,
 );
